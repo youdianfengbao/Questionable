@@ -54,7 +54,8 @@ internal sealed class PluginConfigComponent
                     _L("Combat and boss mechanics"),
                     new("https://github.com/awgil/ffxiv_bossmod"),
                     new("https://puni.sh/api/repository/veyn"),
-                    "/vbm")
+                    "/vbm",
+                    AlternateInternalNames: ["BossModReborn"])
             },
             {
                 ECombatModule.WrathCombo,
@@ -316,6 +317,13 @@ internal sealed class PluginConfigComponent
                 plugin.ConfigCommand
             );
 
+        // CN: Boss Mod Reborn 顶替 Boss Mod 时，显示名与配置命令随之切换
+        bool viaReborn = plugin.InternalName == "BossMod"
+                         && installedPlugin != null
+                         && string.Equals(installedPlugin.InternalName, "BossModReborn", StringComparison.OrdinalIgnoreCase);
+        if (viaReborn && plugin.ConfigCommand == "/vbm")
+            plugin = plugin with { ConfigCommand = "/bmr" };
+        string displayName = viaReborn ? "Boss Mod (Reborn)" : plugin.DisplayName;
         bool allDetailsOk = plugin.DetailsToCheck?.All(x => x.Predicate()) ?? true;
 
         ImGui.TableNextRow();
@@ -325,8 +333,8 @@ internal sealed class PluginConfigComponent
         ImGui.TableNextColumn();
         ImGui.AlignTextToFramePadding();
         ImGui.TextUnformatted(installedPlugin != null
-            ? $"{plugin.DisplayName} v{installedPlugin.Version}"
-            : plugin.DisplayName);
+            ? $"{displayName} v{installedPlugin.Version}"
+            : displayName);
         if (picked)
         {
             ImGui.SameLine();
@@ -708,7 +716,21 @@ internal sealed class PluginConfigComponent
     }
 
     private IExposedPlugin? FindInstalledPlugin(PluginInfo pluginInfo, bool requireLoaded = true)
-        => FindInstalledPlugin(_pluginInterface.InstalledPlugins, pluginInfo.InternalName, requireLoaded);
+    {
+        IExposedPlugin? installedPlugin =
+            FindInstalledPlugin(_pluginInterface.InstalledPlugins, pluginInfo.InternalName, requireLoaded);
+        if (installedPlugin == null && pluginInfo.AlternateInternalNames is { Length: > 0 } alternates)
+        {
+            foreach (string alternate in alternates)
+            {
+                installedPlugin = FindInstalledPlugin(_pluginInterface.InstalledPlugins, alternate, requireLoaded);
+                if (installedPlugin != null)
+                    break;
+            }
+        }
+
+        return installedPlugin;
+    }
 
     internal static IExposedPlugin? FindInstalledPlugin(IEnumerable<IExposedPlugin> installedPlugins, string internalName,
         bool requireLoaded = true)
@@ -824,7 +846,9 @@ internal sealed class PluginConfigComponent
         Uri? DalamudRepositoryUri,
         string? ConfigCommand = null,
         List<PluginDetailInfo>? DetailsToCheck = null,
-        string[]? MirrorUrls = null)
+        string[]? MirrorUrls = null,
+        // CN: 满足必需项的替代插件（如 BossMod Reborn 可替代 Boss Mod）
+        string[]? AlternateInternalNames = null)
     {
         public IReadOnlyList<string> RepositoryUrls
         {
