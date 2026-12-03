@@ -12,8 +12,8 @@ internal sealed class PathDataUpdater : IDisposable, IAsyncDisposable
         "github.com",
     ];
     private static readonly HashSet<string> AllowedHosts = new(Domains, StringComparer.OrdinalIgnoreCase);
-    // CN: 指向国服仓库，避免运行时从上游下载路径包覆盖本地修复
-    private const string RepositoryPath = "/youdianfengbao/Questionable";
+    // CN: 跟随上游仓库下载路径包（16.0 新格式的路径数据仅上游发布）
+    private const string RepositoryPath = "/PunishXIV/Questionable";
 
     private readonly IDalamudPluginInterface _pluginInterface;
     private readonly Configuration _configuration;
