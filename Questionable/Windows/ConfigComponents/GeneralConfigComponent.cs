@@ -762,6 +762,13 @@ internal sealed class GeneralConfigComponent : ConfigComponent
             if (ImGui.Button(_L("立即检查路径更新")))
                 _pathDataUpdater.CheckForUpdatesManually();
 
+            // CN: 本地 dev 加载不走 testing 通道时，可手动强制拉取上游 testing 路径数据
+            ImGui.SameLine();
+            if (ImGui.Button(_L("获取测试路径更新")))
+                _pathDataUpdater.CheckForTestingUpdates();
+            if (ImGui.IsItemHovered())
+                QstWidgets.Tooltip(_L("强制从上游 testing 通道下载路径数据，会覆盖已下载的路径包（用于本地 dev 加载或测试上游 testing 分支）。"));
+
             ImGui.SameLine();
             ImGui.TextColored(QstTheme.TextMuted, _pathDataUpdater.Status);
 

@@ -136,7 +136,10 @@ internal sealed class PathDataUpdater : IDisposable, IAsyncDisposable
 
     public void CheckForUpdatesManually() => StartUpdateCheck();
 
-    private void StartUpdateCheck()
+    // CN: 强制从上游 testing 通道获取路径更新（本地 dev 加载不走 testing 通道时使用）
+    public void CheckForTestingUpdates() => StartUpdateCheck("testing");
+
+    private void StartUpdateCheck(string? channel = null)
     {
         lock (_lifetimeLock)
         {
@@ -148,7 +151,7 @@ internal sealed class PathDataUpdater : IDisposable, IAsyncDisposable
                 try
                 {
                     _shutdownToken.ThrowIfCancellationRequested();
-                    await CheckForUpdatesAsync().ConfigureAwait(false);
+                    await CheckForUpdatesAsync(1, channel).ConfigureAwait(false);
                 }
                 catch (Exception) when (_shutdownToken.IsCancellationRequested)
                 {
@@ -186,7 +189,7 @@ internal sealed class PathDataUpdater : IDisposable, IAsyncDisposable
         _configuration.PathData.BundlePluginVersion = null;
     }
 
-    private async Task RetryAfterDelayAsync(int retryCount = 1)
+    private async Task RetryAfterDelayAsync(int retryCount = 1, string? channel = null)
     {
         _shutdownToken.ThrowIfCancellationRequested();
         if (retryCount >= 10)
@@ -200,23 +203,24 @@ internal sealed class PathDataUpdater : IDisposable, IAsyncDisposable
 
             Status = _L("Update check failed; trying again in 10 minutes");
             await _delay(TimeSpan.FromMinutes(10), _shutdownToken).ConfigureAwait(false);
-            await CheckForUpdatesAsync().ConfigureAwait(false);
+            await CheckForUpdatesAsync(1, channel).ConfigureAwait(false);
             return;
         }
         int delayMilliseconds = Math.Min(1000 * (1 << retryCount), 60_000);
         await _delay(TimeSpan.FromMilliseconds(delayMilliseconds), _shutdownToken).ConfigureAwait(false);
         retryCount++;
-        await CheckForUpdatesAsync(retryCount).ConfigureAwait(false);
+        await CheckForUpdatesAsync(retryCount, channel).ConfigureAwait(false);
     }
 
-    private async Task CheckForUpdatesAsync(int retryCount = 1)
+    private async Task CheckForUpdatesAsync(int retryCount = 1, string? channel = null)
     {
         _shutdownToken.ThrowIfCancellationRequested();
         Status = _L("Checking for path updates...");
         using HttpClient http = _createHttpClient();
 
         string host = Domains[retryCount % Domains.Length];
-        string manifestUrl = $"https://{host}{RepositoryPath}/releases/download/paths-{_channel}/manifest-{_channel}.json";
+        string effectiveChannel = channel ?? _channel;
+        string manifestUrl = $"https://{host}{RepositoryPath}/releases/download/paths-{effectiveChannel}/manifest-{effectiveChannel}.json";
         _logger.LogDebug("Requesting path updates from {ManifestUrl}", manifestUrl);
         string manifestJson;
         PathDataManifest? manifest;
@@ -229,7 +233,7 @@ internal sealed class PathDataUpdater : IDisposable, IAsyncDisposable
         {
             _logger.LogWarning(e, "Failed to fetch the path data manifest; retrying");
             Status = _L("Update check failed") + string.Create(CultureInfo.CurrentCulture, $" ({retryCount})");
-            await RetryAfterDelayAsync(retryCount).ConfigureAwait(false);
+            await RetryAfterDelayAsync(retryCount, channel).ConfigureAwait(false);
             return;
         }
 
@@ -237,7 +241,7 @@ internal sealed class PathDataUpdater : IDisposable, IAsyncDisposable
         {
             _logger.LogWarning("manifest was null; retrying");
             Status = _L("Update check failed") + string.Create(CultureInfo.CurrentCulture, $" ({retryCount})");
-            await RetryAfterDelayAsync(retryCount).ConfigureAwait(false);
+            await RetryAfterDelayAsync(retryCount, channel).ConfigureAwait(false);
             return;
         }
 
@@ -262,7 +266,8 @@ internal sealed class PathDataUpdater : IDisposable, IAsyncDisposable
             return;
         }
 
-        if (manifest.DataVersion <= _configuration.PathData.InstalledDataVersion)
+        // CN: 强制指定通道时不比较已安装版本，确保按下按钮一定重新拉取
+        if (channel == null && manifest.DataVersion <= _configuration.PathData.InstalledDataVersion)
         {
             int questCount = 0;
             await OnGameThread(() => questCount = _questCount()).ConfigureAwait(false);
@@ -283,7 +288,7 @@ internal sealed class PathDataUpdater : IDisposable, IAsyncDisposable
         {
             Status = _L("Update check failed: bundle download URL is invalid");
             _logger.LogWarning("Bundle URL had invalid domain: {Url}", manifest.BundleUrl);
-            await RetryAfterDelayAsync(retryCount).ConfigureAwait(false);
+            await RetryAfterDelayAsync(retryCount, channel).ConfigureAwait(false);
             return;
         }
 
@@ -297,7 +302,7 @@ internal sealed class PathDataUpdater : IDisposable, IAsyncDisposable
         {
             _logger.LogWarning(e, "Failed to download the path data bundle; retrying");
             Status = _L("Download failed") + string.Create(CultureInfo.CurrentCulture, $" ({retryCount})");
-            await RetryAfterDelayAsync(retryCount).ConfigureAwait(false);
+            await RetryAfterDelayAsync(retryCount, channel).ConfigureAwait(false);
             return;
         }
 
@@ -308,7 +313,7 @@ internal sealed class PathDataUpdater : IDisposable, IAsyncDisposable
             {
                 _logger.LogWarning("Path data bundle checksum mismatch; retrying");
                 Status = _L("Download failed (checksum mismatch)") + string.Create(CultureInfo.CurrentCulture, $" ({retryCount})");
-                await RetryAfterDelayAsync(retryCount).ConfigureAwait(false);
+                await RetryAfterDelayAsync(retryCount, channel).ConfigureAwait(false);
                 return;
             }
         }
@@ -331,7 +336,7 @@ internal sealed class PathDataUpdater : IDisposable, IAsyncDisposable
         {
             _logger.LogWarning(e, "Failed to install the downloaded path data bundle; retrying");
             Status = _L("Install failed") + string.Create(CultureInfo.CurrentCulture, $" ({retryCount})");
-            await RetryAfterDelayAsync(retryCount).ConfigureAwait(false);
+            await RetryAfterDelayAsync(retryCount, channel).ConfigureAwait(false);
             return;
         }
         finally
