@@ -1,9 +1,24 @@
 using ECommons.ExcelServices;
+using FFXIVClientStructs.FFXIV.Client.Game.UI;
+using Lumina.Excel.Sheets;
 
 namespace Questionable.Data;
 
 internal static class JobExtensions
 {
+    // SelectRecipe indexes these by job, so the order must stay CRP to CUL with RowId 0 for missing recipes.
+    public static RowRef<Recipe>[] ByCrafter(this RecipeLookup lookup) =>
+        [lookup.CRP, lookup.BSM, lookup.ARM, lookup.GSM, lookup.LTW, lookup.WVR, lookup.ALC, lookup.CUL];
+
+    public static unsafe short Level(this Job classJob)
+    {
+        PlayerState* playerState = PlayerState.Instance();
+        int index = classJob.GetData().ExpArrayIndex;
+        return playerState != null && index >= 0 && index < playerState->ClassJobLevels.Length
+            ? playerState->ClassJobLevels[index]
+            : (short)0;
+    }
+
     public static bool IsClass(this Job classJob)
     {
         return classJob is >= Job.GLA and <= Job.THM
@@ -76,54 +91,9 @@ internal static class JobExtensions
 
     public static bool IsGatherer(this Job classJob) => classJob.IsDol();
 
-    public static string ToFriendlyString(this Job classJob)
-    {
-        return classJob switch
-        {
-            Job.ADV => "冒险者",
-            Job.GLA => "剑术师",
-            Job.PGL => "格斗家",
-            Job.MRD => "斧术师",
-            Job.LNC => "枪术师",
-            Job.ARC => "弓箭手",
-            Job.CNJ => "幻术师",
-            Job.THM => "咒术师",
-            Job.CRP => "刻木匠",
-            Job.BSM => "锻铁匠",
-            Job.ARM => "铸甲匠",
-            Job.GSM => "雕金匠",
-            Job.LTW => "制革匠",
-            Job.WVR => "裁衣匠",
-            Job.ALC => "炼金术士",
-            Job.CUL => "烹调师",
-            Job.MIN => "采矿工",
-            Job.BTN => "园艺工",
-            Job.FSH => "捕鱼人",
-            Job.PLD => "骑士",
-            Job.MNK => "武僧",
-            Job.WAR => "战士",
-            Job.DRG => "龙骑士",
-            Job.BRD => "吟游诗人",
-            Job.WHM => "白魔法师",
-            Job.BLM => "黑魔法师",
-            Job.ACN => "秘术师",
-            Job.SMN => "召唤师",
-            Job.SCH => "学者",
-            Job.ROG => "双剑师",
-            Job.NIN => "忍者",
-            Job.MCH => "机工士",
-            Job.DRK => "暗黑骑士",
-            Job.AST => "占星术士",
-            Job.SAM => "武士",
-            Job.RDM => "赤魔法师",
-            Job.BLU => "青魔法师",
-            Job.GNB => "绝枪战士",
-            Job.DNC => "舞者",
-            Job.RPR => "钐镰客",
-            Job.SGE => "贤者",
-            Job.VPR => "蝰蛇剑士",
-            Job.PCT => "绘灵法师",
-            var _ => classJob.ToString()
-        };
-    }
+    // The game's own name in the client language; the sheet writes English names in lower case.
+    public static string ToFriendlyString(this Job classJob) =>
+        Svc.Data.GetExcelSheet<ClassJob>().GetRowOrDefault((uint)classJob)?.Name.ExtractText() is { Length: > 0 } name
+            ? CultureInfo.CurrentCulture.TextInfo.ToTitleCase(name)
+            : classJob.ToString();
 }

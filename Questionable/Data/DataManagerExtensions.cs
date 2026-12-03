@@ -5,6 +5,14 @@ namespace Questionable.Data;
 
 public static class DataManagerExtensions
 {
+    public static string ItemName(this IDataManager dataManager, uint itemId)
+    {
+        string? name = itemId >= 2_000_000
+            ? dataManager.GetExcelSheet<Lumina.Excel.Sheets.EventItem>().GetRowOrDefault(itemId)?.Singular.ExtractText()
+            : dataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>().GetRowOrDefault(itemId)?.Name.ExtractText();
+        return string.IsNullOrEmpty(name) ? itemId.ToString(CultureInfo.InvariantCulture) : name;
+    }
+
     public static ReadOnlySeString? GetSeString<T>(this IDataManager dataManager, uint rowId, Func<T, ReadOnlySeString?> mapper)
     where T : struct, IExcelRow<T>
     {
@@ -22,7 +30,7 @@ public static class DataManagerExtensions
         IPluginLog? pluginLog = null)
     where T : struct, IExcelRow<T>
     {
-        string? text = dataManager.GetSeString(rowId, mapper)?.WithCertainMacroCodeReplacements();
+        string? text = dataManager.GetSeString(rowId, mapper)?.WithMacrosReplaced();
 
         pluginLog?.Verbose($"{typeof(T).Name}.{rowId} => {text}");
         return text;
@@ -52,7 +60,7 @@ public static class DataManagerExtensions
         })), RegexOptions.CultureInvariant, matchTimeout: TimeSpan.FromMilliseconds(1000));
     }
 
-    public static string WithCertainMacroCodeReplacements(this ReadOnlySeString text)
+    public static string WithMacrosReplaced(this ReadOnlySeString text)
     {
         return string.Join("", text.Select(payload =>
         {

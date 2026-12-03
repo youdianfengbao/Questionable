@@ -1,16 +1,7 @@
-using Dalamud.Bindings.ImGui;
-using Dalamud.Game.Text;
-using Dalamud.Interface;
-using Dalamud.Interface.Utility.Raii;
-using Questionable.Windows.Common.Ui;
 namespace Questionable.Windows.ConfigComponents;
 
 internal abstract class ConfigComponent(IDalamudPluginInterface pluginInterface, Configuration configuration)
 {
-    protected const char DutyClipboardSeparator = ';';
-    protected const char DutyWhitelistPrefix = '+';
-    protected const char DutyBlacklistPrefix = '-';
-
     private readonly IDalamudPluginInterface _pluginInterface = pluginInterface;
 
     protected readonly string[] SupportedCfcOptions =
@@ -29,14 +20,8 @@ internal abstract class ConfigComponent(IDalamudPluginInterface pluginInterface,
 
     protected Configuration Configuration { get; } = configuration;
 
-    public abstract void DrawTab();
-
     protected void Save() => _pluginInterface.SavePluginConfig(Configuration);
 
-    /// <summary>
-    ///     Draws an ImGui combo that maps a configuration value to/from an entry in <paramref name="values"/>.
-    ///     If the current value is not in <paramref name="values"/>, resets to <paramref name="values"/>[0] and saves.
-    /// </summary>
     protected void DrawComboOption<T>(string label, T[] values, string[] labels, Func<T> get, Action<T> set)
     {
         if (values.Length == 0)
@@ -55,6 +40,23 @@ internal abstract class ConfigComponent(IDalamudPluginInterface pluginInterface,
             set(values[index]);
             Save();
         }
+    }
+
+    protected bool DrawCheckbox(string label, Func<bool> get, Action<bool> set, string? help = null)
+    {
+        bool value = get();
+        if (ImGui.Checkbox(label, ref value))
+        {
+            set(value);
+            Save();
+        }
+
+        if (help != null)
+        {
+            ImGuiComponents.HelpMarker(help);
+        }
+
+        return value;
     }
 
     protected static string FormatLevel(int level, bool includePrefix = true)
@@ -87,5 +89,15 @@ internal abstract class ConfigComponent(IDalamudPluginInterface pluginInterface,
             _L("在我们测试时发现了以下问题:"));
         foreach (string note in notes)
             ImGui.BulletText(note);
+    }
+
+    protected void DrawResetButton(HashSet<uint> whitelisted, HashSet<uint> blacklisted)
+    {
+        if (ImGuiComponentsLocal.CtrlIconButtonWithText(FontAwesomeIcon.Undo, _L("Reset to default"), _L("Hold CTRL to enable this button.")))
+        {
+            whitelisted.Clear();
+            blacklisted.Clear();
+            Save();
+        }
     }
 }

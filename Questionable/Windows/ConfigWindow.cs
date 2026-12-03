@@ -1,9 +1,5 @@
-﻿using System.Diagnostics;
-using Dalamud.Bindings.ImGui;
-using Dalamud.Interface;
-using Dalamud.Interface.Utility.Raii;
-using PunishLib.ImGuiMethods;
-using Questionable.Windows.Common;
+﻿using Dalamud.Interface.Colors;
+
 namespace Questionable.Windows;
 
 [RegisterSingleton]
@@ -14,34 +10,63 @@ internal sealed class ConfigWindow
     private readonly DebugConfigComponent _debugConfigComponent;
     private readonly DutyConfigComponent _dutyConfigComponent;
     private readonly GeneralConfigComponent _generalConfigComponent;
-    private readonly NotificationConfigComponent _notificationConfigComponent;
     private readonly PluginConfigComponent _pluginConfigComponent;
+    private readonly ProfileController _profileController;
+    private readonly ProfilesConfigComponent _profilesConfigComponent;
     private readonly IDalamudPluginInterface _pluginInterface;
-    private readonly SinglePlayerDutyConfigComponent _singlePlayerDutyConfigComponent;
     private readonly StopConditionComponent _stopConditionComponent;
+    private readonly NotificationConfigComponent _notificationConfigComponent;
+    private readonly GameIcons _gameIcons;
+    private readonly QstWidgets.MenuPage[] _pages;
+    private readonly QstWidgets.MenuSearch _search = new();
+    private readonly List<(string Page, string? Card, string Text)> _index = [];
+    private Dictionary<string, (int Hits, HashSet<string> Cards)>? _matches;
+    private string _matchedFor = string.Empty;
 
     public ConfigWindow(
     IDalamudPluginInterface pluginInterface,
     GeneralConfigComponent generalConfigComponent,
     PluginConfigComponent pluginConfigComponent,
+    ProfilesConfigComponent profilesConfigComponent,
+    ProfileController profileController,
     DutyConfigComponent dutyConfigComponent,
-    SinglePlayerDutyConfigComponent singlePlayerDutyConfigComponent,
     StopConditionComponent stopConditionComponent,
     NotificationConfigComponent notificationConfigComponent,
     DebugConfigComponent debugConfigComponent,
-    Configuration configuration) : base(_L("设置 - Questionable") + "###QuestionableConfig")
+    GameIcons gameIcons,
+    Configuration configuration) : base(_L("Config - Questionable") + "###QuestionableConfig")
     {
         _configuration = configuration;
         _debugConfigComponent = debugConfigComponent;
         _dutyConfigComponent = dutyConfigComponent;
         _generalConfigComponent = generalConfigComponent;
-        _notificationConfigComponent = notificationConfigComponent;
         _pluginConfigComponent = pluginConfigComponent;
+        _profilesConfigComponent = profilesConfigComponent;
+        _profileController = profileController;
         _pluginInterface = pluginInterface;
-        _singlePlayerDutyConfigComponent = singlePlayerDutyConfigComponent;
         _stopConditionComponent = stopConditionComponent;
+        _notificationConfigComponent = notificationConfigComponent;
+        _gameIcons = gameIcons;
 
-        Size = new Vector2(400, 400);
+        // Page ids are saved as the last open page; don't rename them.
+        string playing = _L("Playing"), content = _L("Content"), automation = _L("Automation"), plugin = _L("Setup");
+        _pages =
+        [
+            new(playing, "General", _L("Basics"), FontAwesomeIcon.SlidersH),
+            new(playing, "Questing", _L("Questing"), FontAwesomeIcon.Scroll),
+            new(playing, "Rewards", _L("Loot & gear"), FontAwesomeIcon.Coins),
+            new(content, "Dungeons", _L("Dungeons & trials"), FontAwesomeIcon.Dragon),
+            new(content, "QuestBattles", _L("Quest battles"), FontAwesomeIcon.UserShield),
+            new(automation, "Stop", _L("Stopping"), FontAwesomeIcon.HandPaper),
+            new(automation, "Notifications", _L("Alerts"), FontAwesomeIcon.Bullhorn),
+            new(automation, "Retainers", _L("Retainers"), FontAwesomeIcon.Users),
+            new(automation, "Profiles", _L("Profiles"), FontAwesomeIcon.IdCard),
+            new(plugin, "Plugins", _L("Plugins"), FontAwesomeIcon.PuzzlePiece),
+            new(plugin, "Advanced", _L("Expert"), FontAwesomeIcon.Wrench),
+            new(plugin, "About", _L("About"), FontAwesomeIcon.InfoCircle),
+        ];
+
+        Size = new Vector2(760, 600);
         SizeCondition = ImGuiCond.Once;
         SizeConstraints = new WindowSizeConstraints
         {
@@ -49,40 +74,178 @@ internal sealed class ConfigWindow
             MaximumSize = default
         };
 
-        if (!_configuration.General.HideSponsorButton)
-            TitleBarButtons.Add(new()
-            {
-                Icon = FontAwesomeIcon.Heart,
-                IconOffset = TitleBarIconOffset,
-                Click = _ => Process.Start(new ProcessStartInfo { FileName = "https://ko-fi.com/alydev", UseShellExecute = true }),
-                Priority = TitleBarButtonPriority,
-                ShowTooltip = () =>
-                {
-                    using ImRaii.TooltipDisposable _ = ImRaii.Tooltip();
-                    ImGui.Text(_L("Sponsor QST development"));
-                }
-            });
+        AddSponsorButton();
     }
     public WindowConfig WindowConfig => _configuration.ConfigWindowConfig;
 
     public void SaveWindowConfig() => _pluginInterface.SavePluginConfig(_configuration);
 
+    // the profiles tab may have switched profiles for editing; go back to the one this character uses
+    public override void OnClose()
+    {
+        _profileController.ActivateCharacterProfile();
+        _search.Text = string.Empty;
+    }
+
     public override void DrawContent()
     {
-        using ImRaii.TabBarDisposable tabBar = ImRaii.TabBar("QuestionableConfigTabs");
-        if (!tabBar)
+        string page = WindowConfig.Page;
+        if (UpdateSearch() && _matches is { Count: > 0 })
+        {
+            if (!_matches.ContainsKey(page))
+                page = _pages.First(x => _matches.ContainsKey(x.Id)).Id;
+            QstWidgets.ScrollToMark = true;
+        }
+
+        bool collapsed = WindowConfig.MenuCollapsed;
+        using QstWidgets.PageScope content =
+            QstWidgets.SideMenu("QuestionableConfig", _pages, ref page, ref collapsed, _gameIcons.PluginIcon(), _search);
+        if (page != WindowConfig.Page || collapsed != WindowConfig.MenuCollapsed)
+        {
+            QstWidgets.ScrollToMark |= page != WindowConfig.Page && _matches != null;
+            WindowConfig.Page = page;
+            WindowConfig.MenuCollapsed = collapsed;
+            SaveWindowConfig();
+        }
+
+        if (!content)
             return;
 
-        _generalConfigComponent.DrawTab();
-        _pluginConfigComponent.DrawTab();
-        _dutyConfigComponent.DrawTab();
-        _singlePlayerDutyConfigComponent.DrawTab();
-        _stopConditionComponent.DrawTab();
-        _notificationConfigComponent.DrawTab();
-        _debugConfigComponent.DrawTab();
-        using ImRaii.TabItemDisposable tab = ImRaii.TabItem(_L("About") + "###QuestionableConfigTabs");
-        if (!tab)
-            return;
-        AboutTab.Draw("Questionable");
+        if (_configuration.Profiles.Count > 0 && page is not ("Plugins" or "Profiles" or "About"))
+        {
+            if (_configuration.ActiveProfileName is { } profileName)
+                ImGui.TextColored(QstTheme.Amber, _LF("Editing profile '{0}': changes only apply to this profile.", profileName));
+            else
+                ImGui.TextDisabled(_L("Editing the default settings."));
+        }
+
+        QstWidgets.MarkedCards = _matches?.GetValueOrDefault(page).Cards;
+        try
+        {
+            DrawPage(page);
+        }
+        finally
+        {
+            QstWidgets.MarkedCards = null;
+            QstWidgets.ScrollToMark = false;
+        }
+    }
+
+    private bool UpdateSearch()
+    {
+        string query = _search.Text.Trim();
+        if (query.Length < 2)
+        {
+            _matches = null;
+            _search.Hits = null;
+            _matchedFor = string.Empty;
+            return false;
+        }
+
+        if (_matches == null)
+            BuildIndex();
+        if (_matches != null && query == _matchedFor)
+            return false;
+
+        _matches = Match(_index, query);
+        _search.Hits = _matches.ToDictionary(x => x.Key, x => x.Value.Hits, StringComparer.Ordinal);
+        _matchedFor = query;
+        return true;
+    }
+
+    private void BuildIndex()
+    {
+        _index.Clear();
+        Vector2 cursor = ImGui.GetCursorPos();
+        // At alpha 0 ImGui skips the child's items, so nothing would be recorded.
+        using (ImRaii.PushStyle(ImGuiStyleVar.Alpha, 0.001f))
+        using (ImRaii.ChildDisposable child = ImRaii.Child("SearchIndex", new Vector2(ImGui.GetContentRegionAvail().X, 1), false,
+                   ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoNav))
+        {
+            if (child)
+            {
+                foreach (QstWidgets.MenuPage page in _pages.Where(x => x.Id != "About"))
+                {
+                    string? card = null;
+                    int start = _index.Count;
+                    _index.Add((page.Id, null, page.Label));
+                    LocalizeShortcut.Recorder = text => _index.Add((page.Id, card, text));
+                    QstWidgets.CardStarted = title =>
+                    {
+                        // The title went through _L just before the card started, so it was filed under the previous card.
+                        if (_index.Count > start && _index[^1].Text == title)
+                            _index[^1] = (page.Id, title, title);
+                        card = title;
+                    };
+                    try
+                    {
+                        DrawPage(page.Id);
+                    }
+                    finally
+                    {
+                        LocalizeShortcut.Recorder = null;
+                        QstWidgets.CardStarted = null;
+                    }
+                }
+            }
+        }
+
+        ImGui.SetCursorPos(cursor);
+    }
+
+    internal static Dictionary<string, (int Hits, HashSet<string> Cards)> Match(
+        IEnumerable<(string Page, string? Card, string Text)> index, string query) =>
+        index.Where(x => x.Text.Contains(query, StringComparison.CurrentCultureIgnoreCase))
+            .GroupBy(x => x.Page)
+            .ToDictionary(x => x.Key,
+                x => (x.Select(y => y.Text).Distinct(StringComparer.Ordinal).Count(),
+                    x.Select(y => y.Card).OfType<string>().ToHashSet(StringComparer.Ordinal)),
+                StringComparer.Ordinal);
+
+    private void DrawPage(string page)
+    {
+        switch (page)
+        {
+            case "General": _generalConfigComponent.DrawGeneral(); break;
+            case "Questing": _generalConfigComponent.DrawQuestingPage(); break;
+            case "Rewards": _generalConfigComponent.DrawRewardsPage(); break;
+            case "Dungeons": _dutyConfigComponent.DrawDuties(); break;
+            case "QuestBattles": _dutyConfigComponent.DrawQuestBattles(); break;
+            case "Stop": _stopConditionComponent.Draw(); break;
+            case "Notifications": _notificationConfigComponent.Draw(); break;
+            case "Retainers": _generalConfigComponent.DrawRetainersPage(); break;
+            case "Profiles": _profilesConfigComponent.Draw(); break;
+            case "Plugins": _pluginConfigComponent.DrawPage(); break;
+            case "Advanced": _debugConfigComponent.Draw(); break;
+            case "About": DrawAbout(); break;
+        }
+    }
+
+    // CN: 国服关于页（原 AboutConfigComponent，16.0 改为页面制后并入此处）
+    private void DrawAbout()
+    {
+        ImGui.TextColored(ImGuiColors.DalamudRed, "本汉化插件完全开源免费，从未委托任何人在任何渠道售卖。");
+        ImGui.TextColored(ImGuiColors.DalamudRed, "如果你是付费购买的本汉化插件，请立即退款并差评举报。");
+
+        ImGui.Text("插件作者：");
+        ImGui.SameLine();
+        ImGui.TextColored(ImGuiColors.DalamudOrange, "Liza Carvelli");
+
+        ImGui.Text("汉化&国服维护：");
+        ImGui.SameLine();
+        ImGui.TextColored(ImGuiColors.DalamudOrange, "youdianfengbao");
+
+        if (ImGui.Button("问题反馈（只处理汉化&国服特有的问题）"))
+        {
+            Dalamud.Utility.Util.OpenLink("https://github.com/youdianfengbao/Questionable/issues/new");
+        }
+        ImGui.SameLine();
+        if (ImGui.Button("汉化作者维护的更多插件"))
+        {
+            Dalamud.Utility.Util.OpenLink("https://github.com/decorwdyun/DalamudPlugins");
+        }
+
+        ImGui.Separator();
+        PunishLib.ImGuiMethods.AboutTab.Draw("Questionable");
     }
 }

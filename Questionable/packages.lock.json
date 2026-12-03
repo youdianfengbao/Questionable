@@ -37,9 +37,9 @@
       },
       "Injectio": {
         "type": "Direct",
-        "requested": "[6.2.0, )",
-        "resolved": "6.2.0",
-        "contentHash": "MgtjdaL1LJojuOTG5Wak9/zrQWnk1o2NYFZZlOLX1AMqcvZj7DCIot31N/e7e9e81iEsQRyEV0ClKIdkozqkqA=="
+        "requested": "[6.3.0, )",
+        "resolved": "6.3.0",
+        "contentHash": "Bv3jWmaU2U4DHq3ekTzE/8Dmp0KpMzgfoxtml1cDwBG7ZT4Jl1HNV4yHceckNUf6KsBN8cm++/UUzT1A4QV43w=="
       },
       "JetBrains.Annotations": {
         "type": "Direct",
@@ -58,9 +58,9 @@
       },
       "Meziantou.Analyzer": {
         "type": "Direct",
-        "requested": "[3.0.296, )",
-        "resolved": "3.0.296",
-        "contentHash": "1Yp/6OK/Ev66hE2YLe9UvIgtJrKOX/xvoGDe0UbdtuG2ZxUoDoyONdEn+HWCDuy02Mu8SmglHEd/9SGPrM1qYg=="
+        "requested": "[3.0.341, )",
+        "resolved": "3.0.341",
+        "contentHash": "zpogT6IwYBgNRa9+oETzs7aTU6Te3M/Osdkk/HN1TlJTDjz9dZwoUgh/yWqovT3jTofQGGLB1JqEK8I4uA6+yA=="
       },
       "Microsoft.Extensions.DependencyInjection": {
         "type": "Direct",
@@ -76,27 +76,6 @@
         "requested": "[1.0.0.4, )",
         "resolved": "1.0.0.4",
         "contentHash": "i9WU0oWvybpmlFkagxiCLSpBHSZlvJbBe5QMP8WaCV7dSRtZg/kQf59xxTb/BsdFN9DXEKcTQ0OCCAVe9N/qEg=="
-      },
-      "PunishLib": {
-        "type": "Direct",
-        "requested": "[2.0.0.1, )",
-        "resolved": "2.0.0.1",
-        "contentHash": "1wr+HPnJAywcO82+4/FyPW9m/cAzpE5L8gz+TFe2+gHpbDUJRuw3Od+JQNNzkcw3WDi73Z8fXW2n8n2Tjjvv2A==",
-        "dependencies": {
-          "ECommons": "3.2.0.11"
-        }
-      },
-      "SixLabors.ImageSharp": {
-        "type": "Direct",
-        "requested": "[3.1.12, )",
-        "resolved": "3.1.12",
-        "contentHash": "iAg6zifihXEFS/t7fiHhZBGAdCp3FavsF4i2ZIDp0JfeYeDVzvmlbY1CNhhIKimaIzrzSi5M/NBFcWvZT2rB/A=="
-      },
-      "System.Text.Json": {
-        "type": "Direct",
-        "requested": "[10.0.12, )",
-        "resolved": "10.0.12",
-        "contentHash": "AHlVpUiY96eC6Oar1Gf0YbafU7E2NUU9D80O2Xk5v7ryL3kpSsbI0EusJBE8kQfwPuDdUDoKUItArzXQHxomCg=="
       },
       "WrathCombo.API": {
         "type": "Direct",
@@ -160,10 +139,10 @@
         "resolved": "8.0.0",
         "contentHash": "bXJEZrW9ny8vjMF1JV253WeLhpEVzFo1lyaZu1vQ4ZxWUlVvknZ/+ftFgVheLubb4eZPSwwxBeqS1JkCOjxd8g=="
       },
-      "gatheringpaths": {
+      "punishlib": {
         "type": "Project",
         "dependencies": {
-          "Questionable.Model": "[15.756.3.63-cn, )"
+          "ECommons": "[3.2.0.11, )"
         }
       },
       "questionable.model": {
@@ -172,7 +151,7 @@
       "questpaths": {
         "type": "Project",
         "dependencies": {
-          "Questionable.Model": "[15.756.3.63-cn, )"
+          "Questionable.Model": "[16.0.0.18, )"
         }
       }
     }

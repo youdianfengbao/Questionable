@@ -1,0 +1,154 @@
+using System.Numerics;
+using Questionable.Controller.Steps;
+using Questionable.Controller.Steps.Movement;
+using Questionable.Domain;
+using Questionable.Tests.TestData;
+using Questionable.Model.Questing;
+using Xunit;
+
+namespace Questionable.Tests.Steps;
+
+public sealed class TravelTests
+{
+    [Fact]
+    public void LostMount_FindsIssuer()
+    {
+        QuestStep issuer = new(EInteractionType.Interact, 1052562, null, 1189);
+        QuestSequence lights = QuestTestData.Seq(2, new QuestStep(EInteractionType.Action, 2014724, null, 1189));
+        Quest quest = QuestTestData.CreateQuest(new QuestId(5273),
+            QuestTestData.Seq(0, new QuestStep(EInteractionType.AcceptQuest, 1052562, null, 1189)),
+            QuestTestData.Seq(1, issuer), lights);
+
+        Assert.Same(issuer, QuestCleanUp.Issuer(quest, lights, [1052562]));
+        Assert.Null(QuestCleanUp.Issuer(quest, quest.FindSequence(1)!, [1052562]));
+        Assert.Null(QuestCleanUp.Issuer(quest, lights, [1016087]));
+    }
+
+    [Theory]
+    [InlineData(true, 3.5f, false, true)]
+    [InlineData(true, 3, false, false)]
+    [InlineData(false, 4.5f, false, false)]
+    [InlineData(false, 5.5f, false, true)]
+    [InlineData(true, 2.5f, true, true)]
+    [InlineData(false, 2.5f, true, true)]
+    [InlineData(false, 2, true, false)]
+    public void KeepWalking_StaysNearNpc(bool walking, float gap, bool resting, bool expected) =>
+        Assert.Equal(expected, Travel.Executor.KeepWalking(walking, gap, resting));
+
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    public void KeepsRoute_OnlyWhileMtrRuns(bool routeOpen, bool pathing, bool expected) =>
+        Assert.Equal(expected, Travel.Executor.KeepsRoute(routeOpen, pathing));
+
+    [Theory]
+    [InlineData(EInteractionType.Interact, null, true)]
+    [InlineData(EInteractionType.WaitForNpcAtPosition, null, false)]
+    [InlineData(EInteractionType.Combat, EEnemySpawnType.AutoOnEnterArea, false)]
+    [InlineData(EInteractionType.Combat, EEnemySpawnType.AfterInteraction, true)]
+    public void InteractTarget_OnlyWhereTheTargetMatters(EInteractionType type, EEnemySpawnType? spawn, bool byId) =>
+        Assert.Equal(byId ? 1007541u : null,
+            Travel.InteractTarget(new QuestStep { InteractionType = type, EnemySpawnType = spawn, DataId = 1007541 }));
+
+    [Theory]
+    [InlineData(0.15f, true)]
+    [InlineData(2.9f, true)]
+    [InlineData(5f, false)]
+    public void FailedRoute_NextToTarget_Arrives(float gap, bool expected) =>
+        Assert.Equal(expected, Travel.Executor.CloseEnough(new(10, 0, 10), new(10, gap, 10)));
+
+    [Theory]
+    [InlineData(true, 0, true)]
+    [InlineData(true, 14, true)]
+    [InlineData(true, 15, false)]
+    [InlineData(false, 0, false)]
+    public void OldRoute_WaitsUpTo15Seconds(bool pathing, int seconds, bool expected) =>
+        Assert.Equal(expected, Travel.Executor.WaitsForOldRoute(pathing, TimeSpan.FromSeconds(seconds)));
+
+    [Theory]
+    [InlineData(EInteractionType.WalkTo, false, true)]
+    [InlineData(EInteractionType.WaitForNpcAtPosition, false, true)]
+    [InlineData(EInteractionType.WalkTo, null, false)]
+    [InlineData(EInteractionType.AcceptQuest, false, false)]
+    [InlineData(EInteractionType.Interact, false, false)]
+    public void Follows_OnlyNoMountFollowSteps(EInteractionType type, bool? mount, bool expected) =>
+        Assert.Equal(expected, Travel.Follows(new QuestStep { InteractionType = type, Mount = mount }));
+
+    [Theory]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    public void Fight_InterruptsOnlyBeforeRoute(bool started, bool vnav, bool expected) =>
+        Assert.Equal(expected, Travel.Executor.BeforeRoute(started, vnav));
+
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    public void FailedInFight_RetriesAfterFight(bool faulted, bool inCombat, bool expected) =>
+        Assert.Equal(expected, Travel.Executor.FightBrokeRoute(faulted, inCombat));
+
+    [Theory]
+    [InlineData(60f, true, 9.5f, true)]
+    [InlineData(60f, true, 80f, false)]
+    [InlineData(60f, false, 9.5f, false)]
+    [InlineData(0f, true, 0f, false)]
+    public void FollowStep_HoldsBack(float stopWithin, bool inStepZone, float gap, bool expected) =>
+        Assert.Equal(expected, Travel.Executor.IsHeldBack(stopWithin, inStepZone, gap));
+
+    [Theory]
+    [InlineData(EInteractionType.WaitForNpcAtPosition, 60f)]
+    [InlineData(EInteractionType.WalkTo, 60f)]
+    [InlineData(EInteractionType.Interact, 0f)]
+    public void HoldBack_OnlyOnFollowSteps(EInteractionType type, float expected) =>
+        Assert.Equal(expected, Travel.HoldBack(new QuestStep { InteractionType = type, StopDistance = 60 }));
+
+    [Theory]
+    [InlineData(false, true, true, true)]
+    [InlineData(true, false, true, true)]
+    [InlineData(false, true, false, false)]
+    [InlineData(false, false, true, false)]
+    public void NoMountStep_WalksOnlyInItsZone(bool walk, bool onFoot, bool inStepZone, bool expected) =>
+        Assert.Equal(expected, Travel.Executor.WalksHere(walk, onFoot, inStepZone));
+
+    [Theory]
+    [InlineData(true, true, true, false, true)]
+    [InlineData(false, true, true, false, false)]
+    [InlineData(true, false, true, false, false)]
+    [InlineData(true, true, false, false, false)]
+    [InlineData(true, true, true, true, false)]
+    public void MountFalse_GetsOffAtStep(bool onFoot, bool mounted, bool inStepZone, bool questMount, bool expected) =>
+        Assert.Equal(expected, Travel.Executor.GetsOff(onFoot, mounted, inStepZone, questMount));
+
+    [Theory]
+    [InlineData(212u, false, 129u, true)]
+    [InlineData(140u, true, 129u, true)]
+    [InlineData(140u, false, 129u, false)]
+    [InlineData(212u, false, 140u, false)]
+    public void VesperBayTrip_UsesTicket(uint targetZone, bool nearVesperBay, uint currentZone, bool expected) =>
+        Assert.Equal(expected, Travel.Executor.UsesVesperTicket(targetZone,
+            nearVesperBay ? Travel.Executor.VesperBay + new Vector3(50, 0, 50) : new Vector3(250, 0, 300), currentZone));
+
+    [Fact]
+    public void QuestMountAndCarry_NeverTeleport()
+    {
+        foreach (var options in new[] { Travel.Executor.QuestMountOptions, Travel.Executor.CarryOptions })
+        {
+            Assert.False(options.UseAetherytes);
+            Assert.False(options.UseAethernet);
+            Assert.False(options.UseWarps);
+            Assert.False(options.UseChocoboPorter);
+        }
+
+        Assert.True(Travel.Executor.QuestMountOptions.UseMount);
+        Assert.False(Travel.Executor.CarryOptions.UseMount);
+    }
+
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    public void Carrying_WalksInStepZone(bool inStepZone, bool mountBlocked, bool expected) =>
+        Assert.Equal(expected, Travel.Executor.WalksCarrying(inStepZone, mountBlocked));
+}

@@ -1,8 +1,8 @@
 ﻿{
   "Name": "Questionable",
-  "Author": "liza, qstxiv, & various contributors, decorwdyun(汉化)",
-  "Punchline": "一个小小的的自动任务插件。.",
-  "Description": "一个小小的的自动任务插件，可以在尽可能的情况下自动完成游戏任务。使用寻路自动前面任务目标点，并尽量自动完成所有步骤。\n\n但是并非所有任务都受支持，请查看Discord或Git仓库以获取最新的支持任务列表。\n\n所需插件：vnavmesh, TextAdvance, Lifestream",
+  "Author": "the Puni.sh Quest Squad, youdianfengbao(汉化)",
+  "Punchline": "一个小小的自动任务插件",
+  "Description": "一个小小的自动任务插件，可以在尽可能的情况下自动完成游戏任务。使用寻路自动前往任务目标点，并尽量自动完成所有步骤。\n\n但是并非所有任务都受支持，请查看Git仓库以获取最新的支持任务列表。\n\n所需插件：vnavmesh, TextAdvance, Lifestream",
   "Tags": [
     "qst",
     "quests",

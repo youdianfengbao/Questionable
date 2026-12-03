@@ -1,1 +1,8 @@
-- Fix seasonal ipc trying to do completed seasonal quests - Kage
+- Change: Bought quest items now come from the closest vendor instead of one Knightshopper picked, which could be in a city the character can't reach yet (needs the latest Knightshopper and MappingTheRealm). -Kage
+- Bug fix: Do dailies no longer stops when a daily accepted before the daily reset is handed in after it. -Kage
+- Change: Questionable no longer starts a route again when vnavmesh stops partway; MappingTheRealm does its own retries. -Kage
+- Bug fix: Quests where you trail an NPC without being seen (A Brother's Duty and nine others) keep their distance again instead of walking up to the NPC. -Kage
+- Bug fix: Buying a quest item right after switching quests no longer fails with "MappingTheRealm is already executing a route". -Kage
+- Bug fix: Beastmaster quests no longer stop with "Unable to use action" when the beast for that battlehorn is already out (Hearts Aligned). -Kage
+- Change: A stop by `/qst stop` is now reported to other plugins as stopped by the player. -Kage
+- Change: A fight step reached on a crafter or gatherer now stops with a message to switch to a combat job, instead of an error from the combat plugin. -Kage
