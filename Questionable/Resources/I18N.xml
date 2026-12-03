@@ -8748,9 +8748,6 @@ Right click: Copy without .json</Value>
     <Value lang="ja-jp">Questionable は Boss Mod Reborn と互換性がありません！</Value>
     <Value lang="zh-cn">Questionable 与 Boss Mod Reborn 不兼容！</Value>
     <Value lang="zh-tw">Questionable 與 Boss Mod Reborn 不相容！</Value>
-    <Value lang="ja-jp">QuestionableはBoss Mod Rebornと互換性がありません！</Value>
-    <Value lang="zh-cn">Questionable 与 Boss Mod Reborn 不兼容！</Value>
-    <Value lang="zh-tw">Questionable 與 Boss Mod Reborn 不相容！</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/QuestWindow.cs -->
