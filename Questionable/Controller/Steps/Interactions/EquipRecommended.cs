@@ -19,7 +19,6 @@ internal static class EquipRecommended
         {
             ref readonly InventoryItem item = ref equipped[i];
             ref RaptureGearsetModule.GearsetItem recorded = ref saved.Items[i];
-            // Equipped slots normally hold real items. Let the game handle unresolved linked items.
             if (item.IsSymbolic)
                 return false;
             uint itemId = item.ItemId;
@@ -94,7 +93,7 @@ internal static class EquipRecommended
         private DateTime _continueAt = DateTime.MinValue;
         private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
         private long? _stylistBusySince;
-        // The source for this task only; a missing Stylist must not overwrite the saved preference.
+        // A missing Stylist must not overwrite the saved preference.
         private EGearsetUpdateSource _source;
 
         protected override bool Start()
@@ -110,7 +109,7 @@ internal static class EquipRecommended
             {
                 if (!stylist.WarnedMissing)
                 {
-                    chatGui.Print("You've set Stylist to manage equipped gear, but it is not installed. Using Vanilla until it is.", CommandHandler.MessageTag, CommandHandler.TagColor);
+                    chatGui.Print(_L("You've set Stylist to manage equipped gear, but it is not installed. Using Vanilla until it is."), CommandHandler.MessageTag, CommandHandler.TagColor);
                     stylist.WarnedMissing = true;
                 }
 
@@ -135,7 +134,7 @@ internal static class EquipRecommended
             InventoryManager* inventory = InventoryManager.Instance();
             PlayerState* player = PlayerState.Instance();
             if (gearsets == null || inventory == null || player == null)
-                throw new TaskException("Current equipment is unavailable.");
+                throw new TaskException(_LE("Current equipment is unavailable."));
 
             int index = gearsets->CurrentGearsetIndex;
             if (index < 0 || index >= gearsets->Entries.Length || !gearsets->IsValidGearset(index))
@@ -143,7 +142,7 @@ internal static class EquipRecommended
 
             InventoryContainer* equipped = inventory->GetInventoryContainer(InventoryType.EquippedItems);
             if (equipped == null || equipped->Items == null)
-                throw new TaskException("Current equipment is unavailable.");
+                throw new TaskException(_LE("Current equipment is unavailable."));
 
             if (!GearsetMatches(ref gearsets->Entries[index],
                     new ReadOnlySpan<InventoryItem>(equipped->Items, equipped->Size), player->CurrentClassJobId))
@@ -172,7 +171,7 @@ internal static class EquipRecommended
                     {
                         if (!IsRecommendedGearEquipped())
                         {
-                            chatGui.Print("正在穿上推荐装备（一键最强）", CommandHandler.MessageTag, CommandHandler.TagColor);
+                            chatGui.Print(_L("正在穿上推荐装备（一键最强）"), CommandHandler.MessageTag, CommandHandler.TagColor);
                             recommendedEquipModule->EquipRecommendedGear();
                             _continueAt = DateTime.Now.AddSeconds(0.25);
                         }
@@ -196,12 +195,11 @@ internal static class EquipRecommended
             if (busy)
             {
                 _stylistBusySince ??= _clock.GetTimestamp();
-                // Stylist may still be changing equipment; do not start a competing Vanilla update.
                 if (_clock.GetElapsedTime(_stylistBusySince.Value) < TimeSpan.FromSeconds(30))
                     return ETaskResult.StillRunning;
 
                 logger.LogWarning("Stylist stayed busy for 30 seconds; skipping the gear update");
-                chatGui.Print("Stylist stayed busy for 30 seconds, so the gear update was skipped this time.",
+                chatGui.Print(_L("Stylist stayed busy for 30 seconds, so the gear update was skipped this time."),
                     CommandHandler.MessageTag, CommandHandler.TagColor);
                 return ETaskResult.TaskComplete;
             }

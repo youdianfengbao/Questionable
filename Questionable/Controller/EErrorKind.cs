@@ -17,7 +17,7 @@ internal enum EErrorKind
 
 internal static class ErrorKinds
 {
-    // Failures another plugin reports start with its name; QST's own checks must not, or they leave the "step" zips.
+    // A message starting with a plugin's name counts as that plugin's failure.
     private static readonly (string Prefix, EErrorKind Kind)[] Plugins =
     [
         ("MappingTheRealm", EErrorKind.MappingTheRealm),
@@ -28,8 +28,11 @@ internal static class ErrorKinds
         ("Knightshopper", EErrorKind.Knightshopper),
     ];
 
+    internal static EErrorKind Of(Exception e) => e is TaskException { Kind: { } kind } ? kind : FromMessage(e.Message);
+
     internal static EErrorKind FromMessage(string message) =>
-        message.StartsWith("vnavmesh", StringComparison.Ordinal) ? EErrorKind.Vnavmesh :
+        message.StartsWith("vnavmesh", StringComparison.Ordinal) ||
+        message.Contains("loop occurred during the pathfind", StringComparison.Ordinal) ? EErrorKind.Vnavmesh :
         Plugins.FirstOrDefault(x => message.StartsWith(x.Prefix, StringComparison.Ordinal)) is { Prefix: not null } plugin
             ? plugin.Kind
             : EErrorKind.Step;

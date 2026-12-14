@@ -33,13 +33,25 @@ internal sealed record MountsPrerequisite(params ushort[] MountIds) : QuestPrere
 internal sealed record ChocoboRankPrerequisite(byte Rank) : QuestPrerequisite
 {
     public override string? GetUnmetReason(IPrerequisiteState state) =>
-        state.ChocoboRacingRank >= Rank ? null : _LF("Needs chocobo racing rank {0}", Rank);
+        state.HasRetiredChocobo || state.ChocoboRacingRank >= Rank ? null : _LF("Needs chocobo racing rank {0}", Rank);
 }
 
 internal sealed record UnlockLinkPrerequisite(ushort UnlockLinkId) : QuestPrerequisite
 {
     public override string? GetUnmetReason(IPrerequisiteState state) =>
         state.IsUnlockLinkUnlocked(UnlockLinkId) ? null : _L("Needs an earlier unlock");
+}
+
+internal sealed record DeliveryRankPrerequisite(byte NpcRowId, byte Rank) : QuestPrerequisite
+{
+    public override string? GetUnmetReason(IPrerequisiteState state) =>
+        state.GetDeliveryRank(NpcRowId) >= Rank ? null : _LF("Needs custom delivery rank {0}", Rank);
+}
+
+internal sealed record AnyQuestPrerequisite(params ushort[] QuestIds) : QuestPrerequisite
+{
+    public override string? GetUnmetReason(IPrerequisiteState state) =>
+        QuestIds.Any(state.IsQuestComplete) ? null : _L("Needs a level 50 job quest");
 }
 
 internal sealed record DomanEnclavePrerequisite(byte Milestone) : QuestPrerequisite
@@ -70,12 +82,15 @@ internal static class PreviousQuestReason
 internal interface IPrerequisiteState
 {
     byte ChocoboRacingRank { get; }
+    bool HasRetiredChocobo { get; }
 
     // Null while the game hasn't loaded the enclave's state.
     byte? DomanEnclaveMilestone { get; }
 
+    byte GetDeliveryRank(byte npcRowId);
     bool IsAchievementComplete(int[] achievementIds);
     bool IsMountUnlocked(ushort mountId);
+    bool IsQuestComplete(ushort questId);
     bool IsUnlockLinkUnlocked(ushort unlockLinkId);
     string AchievementName(int achievementId);
     string MountName(ushort mountId);

@@ -15,6 +15,7 @@ internal sealed class QuestionableIpc : IDisposable
     private const string IpcIsQuestLockedReason = "Questionable.IsQuestLockedReason";
     private const string IpcIsQuestComplete = "Questionable.IsQuestComplete";
     private const string IpcIsReadyToAcceptQuest = "Questionable.IsReadyToAcceptQuest";
+    private const string IpcCanRedoQuest = "Questionable.CanRedoQuest";
     private const string IpcIsQuestAccepted = "Questionable.IsQuestAccepted";
     private const string IpcIsQuestUnobtainable = "Questionable.IsQuestUnobtainable";
     private const string IpcImportQuestPriority = "Questionable.ImportQuestPriority";
@@ -28,6 +29,7 @@ internal sealed class QuestionableIpc : IDisposable
     private const string IpcGetStopReason = "Questionable.GetStopReason";
     private const string IpcStartEventQuests = "Questionable.StartEventQuests";
     private const string IpcGetStopKind = "Questionable.GetStopKind";
+    private const string IpcGetSetAsideQuests = "Questionable.GetSetAsideQuests";
     private const string IpcIsWaitingOnPlayer = "Questionable.IsWaitingOnPlayer";
     private const string IpcHasQuestPath = "Questionable.HasQuestPath";
     private const string IpcSkipStep = "Questionable.SkipStep";
@@ -59,6 +61,7 @@ internal sealed class QuestionableIpc : IDisposable
     private readonly ICallGateProvider<string, bool> _setSessionProfile;
     private readonly ICallGateProvider<bool> _clearSessionProfile;
     private readonly ICallGateProvider<string> _getStopKind;
+    private readonly ICallGateProvider<List<string>> _getSetAsideQuests;
     private readonly ICallGateProvider<bool> _isWaitingOnPlayer;
     private readonly ICallGateProvider<string, bool> _hasQuestPath;
     private readonly ICallGateProvider<bool> _skipStep;
@@ -89,6 +92,7 @@ internal sealed class QuestionableIpc : IDisposable
     private readonly ICallGateProvider<string, (bool, string)> _isQuestLockedReason;
     private readonly ICallGateProvider<string, bool> _isQuestUnobtainable;
     private readonly ICallGateProvider<string, bool> _isReadyToAcceptQuest;
+    private readonly ICallGateProvider<string, bool> _canRedoQuest;
 
     private readonly ICallGateProvider<bool> _isRunning;
     private readonly ILogger<QuestionableIpc> _logger;
@@ -161,6 +165,8 @@ internal sealed class QuestionableIpc : IDisposable
 
         _isReadyToAcceptQuest = pluginInterface.GetIpcProvider<string, bool>(IpcIsReadyToAcceptQuest);
         _isReadyToAcceptQuest.RegisterFunc(IsReadyToAcceptQuest);
+        _canRedoQuest = pluginInterface.GetIpcProvider<string, bool>(IpcCanRedoQuest);
+        _canRedoQuest.RegisterFunc(CanRedoQuest);
 
         _isQuestAccepted = pluginInterface.GetIpcProvider<string, bool>(IpcIsQuestAccepted);
         _isQuestAccepted.RegisterFunc(IsQuestAccepted);
@@ -203,6 +209,9 @@ internal sealed class QuestionableIpc : IDisposable
 
         _getStopKind = pluginInterface.GetIpcProvider<string>(IpcGetStopKind);
         _getStopKind.RegisterFunc(() => questController.StopKind);
+
+        _getSetAsideQuests = pluginInterface.GetIpcProvider<List<string>>(IpcGetSetAsideQuests);
+        _getSetAsideQuests.RegisterFunc(() => [.. SetAsideQuests.All.Keys.Select(x => x.ToString())]);
 
         _isWaitingOnPlayer = pluginInterface.GetIpcProvider<bool>(IpcIsWaitingOnPlayer);
         _isWaitingOnPlayer.RegisterFunc(() => questController.IsWaitingOnPlayer);
@@ -330,7 +339,7 @@ internal sealed class QuestionableIpc : IDisposable
         return true;
     }
 
-    // Unknown names fail the whole call, so a typo doesn't quietly drop a society.
+    // Unknown names fail the whole call, so a typo doesn't drop a society.
     internal static List<EAlliedSociety>? ParseSocieties(IEnumerable<string> names)
     {
         List<EAlliedSociety> result = [];
@@ -357,6 +366,7 @@ internal sealed class QuestionableIpc : IDisposable
         _isQuestLockedReason.UnregisterFunc();
         _isQuestComplete.UnregisterFunc();
         _isReadyToAcceptQuest.UnregisterFunc();
+        _canRedoQuest.UnregisterFunc();
         _isQuestAccepted.UnregisterFunc();
         _isQuestUnobtainable.UnregisterFunc();
         _importQuestPriority.UnregisterFunc();
@@ -370,6 +380,7 @@ internal sealed class QuestionableIpc : IDisposable
         _getStopReason.UnregisterFunc();
         _startEventQuests.UnregisterFunc();
         _getStopKind.UnregisterFunc();
+        _getSetAsideQuests.UnregisterFunc();
         _isWaitingOnPlayer.UnregisterFunc();
         _hasQuestPath.UnregisterFunc();
         _skipStep.UnregisterFunc();
@@ -417,7 +428,7 @@ internal sealed class QuestionableIpc : IDisposable
             _questRegistry.TryGetQuest(elementId, out Quest? quest))
         {
             if (single && !_questFunctions.IsQuestAccepted(elementId) &&
-                !_questFunctions.IsReadyToAcceptQuest(elementId))
+                !_questFunctions.IsReadyToAcceptQuest(elementId) && !_questFunctions.CanRedoQuest(elementId))
             {
                 _logger.LogWarning("Cannot start single quest {QuestId}: it is neither accepted nor ready to accept", questId);
                 return false;
@@ -427,7 +438,7 @@ internal sealed class QuestionableIpc : IDisposable
                 return false;
 
             MarkPassRun();
-            _questController.SetNextQuest(quest);
+            _questController.SetNextQuest(quest, redo: single);
             if (single)
                 _questStarter.StartSingleQuest("IPCQuestSelection");
             else
@@ -438,7 +449,7 @@ internal sealed class QuestionableIpc : IDisposable
         return false;
     }
 
-    // Automaton's AutoRetainer x Questionable runs event quests on each character mid-pass; that must not cancel the pass.
+    // Automaton runs event quests mid-pass; that must not cancel the pass.
     private void MarkPassRun()
     {
         if (!_retainerPass.IsActive)
@@ -514,6 +525,9 @@ internal sealed class QuestionableIpc : IDisposable
             return _questFunctions.IsReadyToAcceptQuest(elementId);
         return false;
     }
+
+    private bool CanRedoQuest(string questId) =>
+        ElementId.TryFromString(questId, out ElementId? elementId) && elementId != null && _questFunctions.CanRedoQuest(elementId);
 
     private bool IsQuestAccepted(string questId)
     {

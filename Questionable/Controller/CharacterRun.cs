@@ -15,6 +15,15 @@ internal sealed class CharacterRun : IDisposable
         Starting,
     }
 
+    // Saved as numbers.
+    internal enum EResult
+    {
+        Condition,
+        NothingLeft,
+        Duty,
+        Problem,
+    }
+
     // /li auto and a fresh login need a moment before the next step.
     private static readonly TimeSpan SettleTime = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan RetryTime = TimeSpan.FromSeconds(2);
@@ -43,12 +52,18 @@ internal sealed class CharacterRun : IDisposable
     private readonly AetheryteFunctions _aetheryteFunctions;
     private int _shareTrips;
     private bool _innTried;
+    private readonly IQuestGameState _gameState;
+    private readonly IDalamudPluginInterface _pluginInterface;
+    private DateTime _nextResultCheck;
 
     public CharacterRun(Configuration configuration, AutoRetainerIpc autoRetainer, LifestreamIpc lifestream,
         NotificationMasterIpc notifications, QuestController questController, QuestStarter questStarter,
         ConfigShare configShare, AetheryteFunctions aetheryteFunctions, ICommandManager commandManager, QuestStopPolicy stopPolicy, IClientState clientState, IObjectTable objectTable, ICondition condition,
-        IFramework framework, IChatGui chatGui, ILogger<CharacterRun> logger)
+        IFramework framework, IChatGui chatGui, ILogger<CharacterRun> logger, IQuestGameState gameState,
+        IDalamudPluginInterface pluginInterface)
     {
+        _gameState = gameState;
+        _pluginInterface = pluginInterface;
         _configuration = configuration;
         _autoRetainer = autoRetainer;
         _lifestream = lifestream;
@@ -114,6 +129,18 @@ internal sealed class CharacterRun : IDisposable
     internal static int? NextIndex(bool canContinue, int index, int count) =>
         canContinue && index + 1 < count ? index + 1 : null;
 
+    public Configuration.CharacterResult? ResultOf(ulong contentId) =>
+        _configuration.Characters.Results.GetValueOrDefault(contentId);
+
+    internal static bool SameQuests(IEnumerable<ushort> before, IEnumerable<ushort> now) =>
+        before.ToHashSet().SetEquals(now);
+
+    internal static EResult GetResult(string stopKind, string reason, bool setAside) =>
+        stopKind != QuestController.FinishedReason ? EResult.Problem
+        : reason == QuestController.GroupDutyReason || (setAside && reason == QuestController.NoQuestReason) ? EResult.Duty
+        : reason is QuestController.NoQuestReason or QuestController.LevelTooHighReason ? EResult.NothingLeft
+        : EResult.Condition;
+
     public void Start()
     {
         if (!CanStart)
@@ -168,6 +195,9 @@ internal sealed class CharacterRun : IDisposable
         if (State != EState.Questing)
             return false;
 
+        // Read now: a character switch clears the set-aside quests.
+        SaveResult(GetResult(_questController.StopKind, _questController.StopReason, SetAsideQuests.All.Count > 0),
+            _questController.StopReason);
         if (NextIndex(canContinue, _index, _queue.Count) is not { } next)
         {
             End(canContinue
@@ -183,11 +213,12 @@ internal sealed class CharacterRun : IDisposable
 
     private void Update(IFramework framework)
     {
-        _stopPolicy.Update(DateTime.Now);
+        DateTime now = DateTime.Now;
+        _stopPolicy.Update(now);
+        ClearOldResult(now);
         if (State is EState.Idle or EState.Questing)
             return;
 
-        DateTime now = DateTime.Now;
         if (now >= _deadline)
         {
             Fail(_LF("Character list stopped: could not get to {0}.", _queue[_index].Name));
@@ -234,7 +265,6 @@ internal sealed class CharacterRun : IDisposable
                 if (!IsCurrent(target) || !IsPlayerReady() || !_questController.CanPrepareQuestTasks())
                     break;
 
-                // Shared settings first; Config Share's own steps can take longer than one try.
                 if (_configShare.IsBusy || _lifestream.IsBusy)
                 {
                     _deadline = now + Timeout;
@@ -249,7 +279,40 @@ internal sealed class CharacterRun : IDisposable
         }
     }
 
-    // A new character has no city or inn to go to until it reaches its starting city; it gets the settings on a later run.
+    private List<ushort> Journal => [.. _gameState.NormalQuests.Select(x => x.QuestId)];
+
+    private void SaveResult(EResult result, string? reason)
+    {
+        ulong id = _queue[_index].ContentId;
+        _configuration.Characters.Results[id] = new()
+        {
+            Result = result,
+            Reason = reason ?? string.Empty,
+            Quests = CurrentId == id ? Journal : ResultOf(id)?.Quests ?? [],
+        };
+        _pluginInterface.SavePluginConfig(_configuration);
+    }
+
+    private void ClearOldResult(DateTime now)
+    {
+        // The journal is still empty while a character logs in.
+        if (!IsPlayerReady())
+        {
+            _nextResultCheck = now + SettleTime;
+            return;
+        }
+
+        if (now < _nextResultCheck)
+            return;
+
+        _nextResultCheck = now + RetryTime;
+        if (CurrentId is not { } id || ResultOf(id) is not { } result || SameQuests(result.Quests, Journal))
+            return;
+
+        _configuration.Characters.Results.Remove(id);
+        _pluginInterface.SavePluginConfig(_configuration);
+    }
+
     private bool LeftStartingArea() =>
         _aetheryteFunctions.IsAetheryteUnlocked(EAetheryteLocation.Limsa) ||
         _aetheryteFunctions.IsAetheryteUnlocked(EAetheryteLocation.Gridania) ||
@@ -263,7 +326,6 @@ internal sealed class CharacterRun : IDisposable
         Inn,
     }
 
-    // One inn try: Lifestream answers a locked inn in red each time.
     internal static EShareTrip ShareTrip(bool homeWorld, bool sanctuary, int trips, bool innTried) =>
         homeWorld && sanctuary ? EShareTrip.Apply
         : trips >= 3 || innTried ? EShareTrip.Skip
@@ -333,6 +395,8 @@ internal sealed class CharacterRun : IDisposable
     private void Fail(string message)
     {
         _logger.LogWarning("Character list failed in state {State}: {Message}", State, message);
+        if (_queue.Count > 0)
+            SaveResult(EResult.Problem, message);
         End(null);
         PrintError(message);
         _notifications.NotifyOnFailure(message);
@@ -340,6 +404,9 @@ internal sealed class CharacterRun : IDisposable
 
     private void End(string? message)
     {
+        if (State != EState.Idle)
+            _logger.LogInformation("Character list ended at character {Index} of {Count}: {Message}", _index + 1,
+                _queue.Count, message ?? "failed");
         State = EState.Idle;
         _queue = [];
         _index = 0;

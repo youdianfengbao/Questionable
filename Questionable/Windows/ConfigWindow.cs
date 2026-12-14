@@ -48,7 +48,7 @@ internal sealed class ConfigWindow
         _notificationConfigComponent = notificationConfigComponent;
         _gameIcons = gameIcons;
 
-        // Page ids are saved as the last open page; don't rename them.
+        // Saved as the last open page; don't rename.
         string playing = _L("Playing"), content = _L("Content"), automation = _L("Automation"), plugin = _L("Setup");
         _pages =
         [
@@ -80,7 +80,6 @@ internal sealed class ConfigWindow
 
     public void SaveWindowConfig() => _pluginInterface.SavePluginConfig(_configuration);
 
-    // the profiles tab may have switched profiles for editing; go back to the one this character uses
     public override void OnClose()
     {
         _profileController.ActivateCharacterProfile();
@@ -157,7 +156,7 @@ internal sealed class ConfigWindow
     {
         _index.Clear();
         Vector2 cursor = ImGui.GetCursorPos();
-        // At alpha 0 ImGui skips the child's items, so nothing would be recorded.
+        // At alpha 0 ImGui skips the child's items.
         using (ImRaii.PushStyle(ImGuiStyleVar.Alpha, 0.001f))
         using (ImRaii.ChildDisposable child = ImRaii.Child("SearchIndex", new Vector2(ImGui.GetContentRegionAvail().X, 1), false,
                    ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoNav))
@@ -172,7 +171,6 @@ internal sealed class ConfigWindow
                     LocalizeShortcut.Recorder = text => _index.Add((page.Id, card, text));
                     QstWidgets.CardStarted = title =>
                     {
-                        // The title went through _L just before the card started, so it was filed under the previous card.
                         if (_index.Count > start && _index[^1].Text == title)
                             _index[^1] = (page.Id, title, title);
                         card = title;

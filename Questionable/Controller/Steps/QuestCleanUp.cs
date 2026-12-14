@@ -6,9 +6,14 @@ namespace Questionable.Controller.Steps;
 
 internal static class QuestCleanUp
 {
-    internal static bool UsesSocietyMount(Quest quest) =>
-        quest.AllSteps().Any(x => (x.Step.Action is { } action && action.RequiresMount()) ||
-            (x.Step.InteractionType == EInteractionType.Combat && x.Step.KillEnemyDataIds.Contains(8593)));
+    internal static bool UsesSocietyMount(Quest quest, int from = 0) =>
+        quest.AllSteps().Any(x => x.Sequence.Sequence >= from &&
+            ((x.Step.Action is { } action && action.RequiresMount()) ||
+             (x.Step.InteractionType == EInteractionType.Combat && x.Step.KillEnemyDataIds.Contains(8593))));
+
+    // Other quests can put you on the same mount (4279).
+    internal static bool MissedIssuer(Quest quest, QuestSequence sequence, IEnumerable<uint> issuers) =>
+        quest.Info.AlliedSociety != EAlliedSociety.None && Issuer(quest, sequence, issuers) == null;
 
     internal static QuestStep? Issuer(Quest quest, QuestSequence sequence, IEnumerable<uint> issuers) =>
         quest.AllSequences()
@@ -23,8 +28,7 @@ internal static class QuestCleanUp
             if (OnMount(quest, sequence, step) is { } task)
                 return [task];
 
-            bool mounted = GameFunctions.GetMountId() is { } mountId && alliedSocietyData.Mounts.ContainsKey(mountId);
-            if (mounted || step.Action is not { } action || !action.RequiresMount() ||
+            if (OnSocietyMount(alliedSocietyData) || step.Action is not { } action || !action.RequiresMount() ||
                 Issuer(quest, sequence, alliedSocietyData.Mounts.Values.SelectMany(x => x.IssuerDataIds)) is not { DataId: { } issuer } issuerStep)
                 return [];
 
@@ -33,6 +37,7 @@ internal static class QuestCleanUp
             [
                 new Travel.Task(issuerStep.TerritoryId, issuerStep.Position, issuer),
                 new Interact.Task(issuer, quest, EInteractionType.None, SkipMarkerCheck: true),
+                new WaitForMount(),
             ];
         }
 
@@ -53,7 +58,7 @@ internal static class QuestCleanUp
                 EAetheryteLocation targetAetheryte = mountConfiguration.ClosestAetheryte;
                 AetheryteShortcut.Task teleportTask = new(quest.Id, targetAetheryte, aetheryteData.TerritoryIds[targetAetheryte]);
 
-                // turn-in step can never be done while mounted on an allied society mount
+                // The turn-in can't be done on a society mount.
                 if (sequence.Sequence == 255)
                 {
                     logger.LogInformation("Mount can't be used to finish quest, teleporting to {Aetheryte}", mountConfiguration.ClosestAetheryte);
@@ -66,13 +71,7 @@ internal static class QuestCleanUp
                     return new MountStep.UnmountTask();
                 }
 
-                List<QuestStep> previousSteps =
-                    quest.AllSequences()
-                        .Where(x => x.Sequence > 0 // quest accept doesn't ever put us into a mount
-                                    && x.Sequence < sequence.Sequence)
-                        .SelectMany(x => x.Steps)
-                        .ToList();
-                if (!previousSteps.Any(x => x.DataId != null && mountConfiguration.IssuerDataIds.Contains(x.DataId.Value)))
+                if (MissedIssuer(quest, sequence, mountConfiguration.IssuerDataIds))
                 {
                     logger.LogInformation("Haven't talked to mount NPC for this allied society quest; {Aetheryte}", mountConfiguration.ClosestAetheryte);
                     return teleportTask;
@@ -81,6 +80,38 @@ internal static class QuestCleanUp
 
             return null;
         }
+    }
+
+    private static bool OnSocietyMount(AlliedSocietyData alliedSocietyData) =>
+        GameFunctions.GetMountId() is { } mountId && alliedSocietyData.Mounts.ContainsKey(mountId);
+
+    // Travelling before you're on the mount lets MappingTheRealm teleport, which loses it (2200).
+    internal sealed record WaitForMount : ITask
+    {
+        public override string ToString() => "WaitForMount";
+    }
+
+    internal sealed class WaitForMountExecutor(AlliedSocietyData alliedSocietyData) : TaskExecutor<WaitForMount>
+    {
+        private static readonly TimeSpan GiveUpAfter = TimeSpan.FromSeconds(10);
+        private DateTime _giveUpAt;
+
+        protected override bool Start()
+        {
+            _giveUpAt = DateTime.Now + GiveUpAfter;
+            return !OnSocietyMount(alliedSocietyData);
+        }
+
+        public override ETaskResult Update()
+        {
+            if (OnSocietyMount(alliedSocietyData))
+                return ETaskResult.TaskComplete;
+            if (DateTime.Now > _giveUpAt)
+                throw new TaskException(_LE("Talking to the quest NPC again didn't put you back on the mount this quest needs"));
+            return ETaskResult.StillRunning;
+        }
+
+        public override bool ShouldInterruptOnDamage() => false;
     }
 
     internal sealed class CloseAddonFactory(GameGuiAdapter gameGui) : ITaskFactory

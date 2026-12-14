@@ -3,7 +3,7 @@ namespace Questionable.Controller.Steps.Movement;
 
 internal static class MoveTo
 {
-    // Steps without a position in these (Waking Sands, Rising Stones, city halves) still have to be there.
+    // Steps without a position in these zones still have to be there.
     private static readonly HashSet<uint> PlaceBoundTerritories = [212, 351, 128, 131, 133, 419];
 
     internal sealed class Factory
@@ -19,13 +19,13 @@ internal static class MoveTo
             if (ProviderTravel.IsHandled(sequence, step, operationProviders))
                 return [];
 
-            // A walk onto a zone line zones the player mid-route, which MappingTheRealm counts as a failed move.
+            // A walk onto a zone line counts as a failed move.
             if (step is { InteractionType: EInteractionType.WalkTo, TargetTerritoryId: { } nextZone } &&
                 nextZone != step.TerritoryId && Travel.CanTravel(step))
                 return [new Travel.Task(nextZone, null, null)];
 
             if (step.Position != null)
-                return CreateMoveTasks(step, step.Position.Value);
+                return CreateMoveTasks(step, step.Position.Value, Travel.Escorts(sequence));
             if (step is
                 {
                     InteractionType: EInteractionType.AttuneAetheryte
@@ -49,7 +49,7 @@ internal static class MoveTo
             return tasks;
         }
 
-        private IEnumerable<ITask> CreateMoveTasks(QuestStep step, Vector3 destination)
+        private IEnumerable<ITask> CreateMoveTasks(QuestStep step, Vector3 destination, bool escort = false)
         {
             if (step.InteractionType == EInteractionType.Jump && step.JumpDestination != null &&
                 (objectTable[0]!.Position - step.JumpDestination.Position).Length() <=
@@ -60,9 +60,10 @@ internal static class MoveTo
             }
 
             yield return Travel.CanTravel(step)
-                ? new Travel.Task(step.TerritoryId, destination, Travel.InteractTarget(step), Travel.StopRange(step), Travel.Follows(step),
+                ? new Travel.Task(step.TerritoryId, destination, Travel.InteractTarget(step), Travel.StopRange(step),
+                    Travel.Follows(step) || escort && step.Mount == false,
                     step is { InteractionType: EInteractionType.WalkTo, Mount: false } ? step.DataId : null, OnFoot: step.Mount == false,
-                    StopWithin: Travel.HoldBack(step))
+                    StopWithin: Travel.HoldBack(step), Redo: Travel.RedoAfterFight(step))
                 : new Task(step, destination);
         }
     }
@@ -142,7 +143,7 @@ internal static class MoveTo
             IGameObject? gameObject = gameFunctions.FindObjectByDataId(Task.DataId);
             if (gameObject == null ||
                 (gameObject.Position - objectTable[0]!.Position).Length() > Task.StopDistance)
-                throw new TaskException("Couldn't find the target nearby, and the step has no position to walk to.");
+                throw new TaskException(_LE("Couldn't find the target nearby, and the step has no position to walk to."));
 
             return ETaskResult.TaskComplete;
         }

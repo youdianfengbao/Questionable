@@ -6,7 +6,6 @@ namespace Questionable.Windows.QuestComponents;
 [RegisterSingleton]
 internal sealed class QueueComponent
 {
-    // Quest journal menus compare against this to tell the queue's own rows apart.
     internal const string Source = "PriorityWindow";
 
     private readonly IChatGui _chatGui;
@@ -16,6 +15,7 @@ internal sealed class QueueComponent
 
     private readonly QuestController _questController;
     private readonly QuestStarter _questStarter;
+    private readonly CharacterRun _characterRun;
     private readonly QuestFunctions _questFunctions;
     private readonly PriorityPresets _presets;
     private readonly QuestSelector _questSelector;
@@ -30,14 +30,16 @@ internal sealed class QueueComponent
     private string? _selectedPresetName;
     private bool? _jobQuestsReplace;
     private List<ElementId> _jobQuestsLoaded = [];
+    private float _listWidth;
 
     public QueueComponent(QuestController questController, QuestFunctions questFunctions, QuestSelector questSelector,
         QuestTooltipComponent questTooltipComponent, UiUtils uiUtils, IChatGui chatGui, PriorityPresets presets,
         IDalamudPluginInterface pluginInterface, Configuration configuration, QuestJournalUtils questJournalUtils,
-        OpenQuestCleanUp openQuestCleanUp, QuestStarter questStarter)
+        OpenQuestCleanUp openQuestCleanUp, QuestStarter questStarter, CharacterRun characterRun)
     {
         _questController = questController;
         _questStarter = questStarter;
+        _characterRun = characterRun;
         _questFunctions = questFunctions;
         _questSelector = questSelector;
         _questTooltipComponent = questTooltipComponent;
@@ -66,7 +68,6 @@ internal sealed class QueueComponent
         Job currentJob = (Job)(PlayerState.Instance()->CurrentClassJobId);
         if (_lastKnownJob != null && currentJob != _lastKnownJob && _jobQuestsReplace is { } replace)
         {
-            // Finished quests leave the list; anything added by hand means the player took it over.
             if (_questController.PriorityManager.Quests.All(x => _jobQuestsLoaded.Contains(x.Id)))
                 LoadPreset(_presets.JobQuestsName, replace);
             else
@@ -139,13 +140,28 @@ internal sealed class QueueComponent
         if (priorityQuests.Count == 0)
             return;
 
-        // Long lists (Unlock all jobs) would push the window off screen.
         int rows = Math.Min(priorityQuests.Count, MaxVisibleRows);
         using ImRaii.ChildDisposable child = ImRaii.Child("##PriorityList",
-            new Vector2(0, rows * ImGui.GetFrameHeightWithSpacing()), border: priorityQuests.Count > MaxVisibleRows);
+            new Vector2(_listWidth > ImGui.GetContentRegionAvail().X ? _listWidth : 0, rows * ImGui.GetFrameHeightWithSpacing()),
+            border: priorityQuests.Count > MaxVisibleRows);
         if (!child)
             return;
 
+        bool canMove = priorityQuests.Count > 1;
+        ImGuiStylePtr style = ImGui.GetStyle();
+        float buttons;
+        using (ImRaii.PushFont(UiBuilder.IconFont))
+        {
+            buttons = ImGui.CalcTextSize(FontAwesomeIcon.Edit.ToIconString()).X +
+                      ImGui.CalcTextSize(FontAwesomeIcon.Times.ToIconString()).X +
+                      style.FramePadding.X * 4 + style.ItemSpacing.X;
+            if (canMove)
+                buttons += ImGui.CalcTextSize(FontAwesomeIcon.ArrowsUpDown.ToIconString()).X +
+                           style.FramePadding.X * 2 + style.ItemSpacing.X;
+        }
+
+        float right = ImGui.GetWindowContentRegionMax().X;
+        float widest = 0;
         Quest? itemToRemove = null;
         for (int i = 0; i < priorityQuests.Count; ++i)
         {
@@ -171,34 +187,24 @@ internal sealed class QueueComponent
                             : _L("Accept only: Questionable picks this quest up but doesn't do it. It's accepted before any other quest here is completed."));
                 }
 
-                if (priorityQuests.Count > 1)
+                if (quest.Info is QuestInfo { RepeatsAnytime: true })
                 {
-                    using (ImRaii.PushFont(UiBuilder.IconFont))
-                    {
-                        int padCount = 8;
+                    int times = _questController.PriorityManager.TimesLeft(quest.Id);
+                    ImGui.SameLine();
+                    ImGui.SetNextItemWidth(80 * ImGuiHelpers.GlobalScale);
+                    if (ImGui.InputInt("##Times", ref times, 1))
+                        _questController.PriorityManager.SetTimes(quest.Id, Math.Clamp(times, 1, 99));
+                    if (ImGui.IsItemHovered())
+                        QstWidgets.Tooltip(_L("How many more times to do this repeatable quest before moving on to the next one."));
+                }
 
-                        ImGui.SameLine(ImGui.GetWindowContentRegionMax().X -
-                                       ImGui.CalcTextSize(FontAwesomeIcon.ArrowsUpDown.ToIconString()).X -
-                                       ImGui.CalcTextSize(FontAwesomeIcon.Times.ToIconString()).X -
-                                       ImGui.CalcTextSize(FontAwesomeIcon.Edit.ToIconString()).X -
-                                       ImGui.GetStyle().FramePadding.X * padCount -
-                                       ImGui.GetStyle().ItemSpacing.X);
-                    }
-
+                ImGui.SameLine();
+                widest = Math.Max(widest, ImGui.GetCursorPosX());
+                ImGui.SameLine(right - buttons);
+                if (canMove)
+                {
                     _drag.Handle(quest.Id);
                     ImGui.SameLine();
-                }
-                else
-                {
-                    using (ImRaii.PushFont(UiBuilder.IconFont))
-                    {
-                        int padCount = 6;
-
-                        ImGui.SameLine(ImGui.GetWindowContentRegionMax().X -
-                                       ImGui.CalcTextSize(FontAwesomeIcon.Times.ToIconString()).X -
-                                       ImGui.CalcTextSize(FontAwesomeIcon.Edit.ToIconString()).X -
-                                       ImGui.GetStyle().FramePadding.X * padCount);
-                    }
                 }
 
                 if (ImGuiComponentsLocal.IconButton(FontAwesomeIcon.Edit))
@@ -213,6 +219,8 @@ internal sealed class QueueComponent
                     QstWidgets.Tooltip(_L("Remove from Priority Quests"));
             }
         }
+
+        _listWidth = widest + buttons + ImGui.GetWindowWidth() - right;
 
         bool move = _drag.End(out int from, out int to);
         if (itemToRemove != null)
@@ -233,7 +241,7 @@ internal sealed class QueueComponent
     {
         Dictionary<string, List<string>> userLists = _configuration.Priority.Presets;
 
-        // Wider buttons than reserved here make the auto-resizing quest window grow every frame.
+        // Wider buttons make the auto-resizing window grow every frame.
         bool empty = _questController.PriorityManager.IsEmpty;
         string replaceLabel = _L("Replace");
         string addLabel = _L("Add");
@@ -385,11 +393,18 @@ internal sealed class QueueComponent
                                _questController.HasExternalOperation))
         {
             if (ImGuiComponentsLocal.IconButtonWithText(FontAwesomeIcon.Play, _L("Start"), QstTheme.Accent))
-                _questStarter.Start("Priority start");
+            {
+                if (_characterRun.StartsList)
+                    _characterRun.Start();
+                else
+                    _questStarter.Start("Priority start");
+            }
         }
 
         if (ImGui.IsItemHovered())
-            QstWidgets.Tooltip(_L("Start questing. Quests in this list go first."));
+            QstWidgets.Tooltip(_characterRun.StartsList
+                ? _L("On the character list: when this run ends, Questionable switches to the next ticked character.")
+                : _L("Start questing. Quests in this list go first."));
     }
 
     private void LoadPreset(string name, bool replace)

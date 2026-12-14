@@ -20,7 +20,7 @@ internal static class AetherCurrent
             if (!aetherCurrentData.IsValid(step.TerritoryId, step.AetherCurrentId.Value))
             {
                 chatGui.PrintError(
-                    $"ID 为 {step.AetherCurrentId} 的以太水晶位置无效，已跳过共鸣步骤",  
+                    _LF("ID 为 {0} 的以太水晶位置无效，已跳过共鸣步骤", step.AetherCurrentId),
                     CommandHandler.MessageTag, CommandHandler.TagColor);
                 return null;
             }
@@ -38,7 +38,9 @@ internal static class AetherCurrent
     internal sealed class AttuneExecutor
     (
         GameFunctions gameFunctions,
-        ILogger<AttuneExecutor> logger) : AttuneExecutorBase<Attune>(gameFunctions)
+        MovementController movementController,
+        TaskToastClassifier toastClassifier,
+        ILogger<AttuneExecutor> logger) : AttuneExecutorBase<Attune>(gameFunctions, movementController, toastClassifier)
     {
         protected override bool Start()
         {

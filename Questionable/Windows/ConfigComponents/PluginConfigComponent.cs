@@ -13,11 +13,7 @@ internal sealed class PluginConfigComponent
     CombatController combatController,
     ICommandManager commandManager,
     IChatGui chatGui,
-    IFramework framework,
-    ILogger<PluginConfigComponent> logger,
-    AutomatonIpc automatonIpc,
-    PandorasBoxIpc pandorasBoxIpc,
-    BossModIpc bossModIpc) : ConfigComponent(pluginInterface, configuration)
+    ILogger<PluginConfigComponent> logger) : ConfigComponent(pluginInterface, configuration)
 {
     private const string NightmareXivRepositoryUrl =
         "https://github.com/NightmareXIV/MyDalamudPlugins/raw/main/pluginmaster.json";
@@ -39,10 +35,8 @@ internal sealed class PluginConfigComponent
     private readonly CombatController _combatController = combatController;
     private readonly ICommandManager _commandManager = commandManager;
     private readonly IChatGui _chatGui = chatGui;
-    private readonly IFramework _framework = framework;
     private readonly ILogger<PluginConfigComponent> _logger = logger;
     private readonly ConcurrentDictionary<string, byte> _installingPlugins = new();
-    private readonly ConcurrentDictionary<string, byte> _enablingOptions = new();
 
     private static readonly ReadOnlyDictionary<ECombatModule, PluginInfo> CombatPlugins =
         new Dictionary<ECombatModule, PluginInfo>
@@ -150,6 +144,11 @@ internal sealed class PluginConfigComponent
             new(PunishRepositoryUrl),
             "/ays",
             MirrorUrls: PunishMirrors),
+        new("MogVault",
+            "MogVault",
+            _L("Knowing which craft materials your retainers hold (with AutoRetainer)"),
+            new("https://github.com/Knightmore/MogVault"),
+            new("https://puni.sh/api/repository/knightmore")),
         new("Lifestream",
             "Lifestream",
             _L("Going home after a run, and switching characters"),
@@ -169,37 +168,12 @@ internal sealed class PluginConfigComponent
             new("https://github.com/Nexaii/Mogmail"),
             new("https://puni.sh/api/repository/nexai"),
             "/mogmail"),
-        new("CBT (formerly known as Automaton)",
-            "Automaton",
-            _L("Stormblood sniping tasks"),
-            new("https://github.com/Jaksuhn/ffxiv-bundleoftweaks"),
-            new("https://puni.sh/api/repository/croizat"),
-            "/cbt",
-            [
-                new(_L("已启用 'Sniper no sniping'"),
-                    _L("自动完成红莲版本加入的狙击小游戏任务"),
-                    () => automatonIpc.IsAutoSnipeEnabled,
-                    () => automatonIpc.SetAutoSnipeEnabled(true))
-            ]),
         new("NotificationMaster",
             "NotificationMaster",
             _L("Notifications outside the game"),
             new("https://github.com/NightmareXIV/NotificationMaster"),
             null,
             "/pnotify"),
-        new("Pandora's Box",
-            "PandorasBox",
-            _L("Active time maneuvers"),
-            new("https://github.com/PunishXIV/PandorasBox"),
-            new(PunishRepositoryUrl),
-            "/pandora",
-            [
-                new(_L("已启用 'Auto Active Time Maneuver'"),
-                    _L("自动完成单人任务、副本和大型任务中的 Active Time Maneuver。"),
-                    () => pandorasBoxIpc.IsAutoActiveTimeManeuverEnabled,
-                    () => pandorasBoxIpc.SetAutoActiveTimeManeuverEnabled(enabled: true))
-            ],
-            MirrorUrls: PunishMirrors),
         new("Stylist",
             "Stylist",
             _L("装备管理器"),
@@ -236,7 +210,6 @@ internal sealed class PluginConfigComponent
             ImGui.Separator();
         }
 
-        // The setup window sizes itself to its content, so the table needs a width of its own there.
         DrawTable(CombatPlugins.GetValueOrDefault(_configuration.General.CombatModule),
             combatPicker ? 620 * ImGuiHelpers.GlobalScale : 0);
     }
@@ -324,7 +297,6 @@ internal sealed class PluginConfigComponent
         if (viaReborn && plugin.ConfigCommand == "/vbm")
             plugin = plugin with { ConfigCommand = "/bmr" };
         string displayName = viaReborn ? "Boss Mod (Reborn)" : plugin.DisplayName;
-        bool allDetailsOk = plugin.DetailsToCheck?.All(x => x.Predicate()) ?? true;
 
         ImGui.TableNextRow();
         ImGui.TableNextColumn();
@@ -347,26 +319,7 @@ internal sealed class PluginConfigComponent
             DrawNote(plugin.Details);
 
         ImGui.TableNextColumn();
-        DrawActions(plugin, installedPlugin, isLoaded, allDetailsOk);
-
-        if (plugin.DetailsToCheck == null)
-            return;
-
-        foreach (PluginDetailInfo detail in plugin.DetailsToCheck)
-        {
-            ImGui.TableNextRow();
-            ImGui.TableNextColumn();
-            ImGui.TableNextColumn();
-            using (ImRaii.PushIndent())
-            {
-                DrawStatus(isLoaded && detail.Predicate());
-                ImGui.SameLine();
-                ImGui.TextUnformatted(detail.DisplayName);
-                DrawNote(detail.Details);
-            }
-
-            ImGui.TableNextColumn();
-        }
+        DrawActions(plugin, installedPlugin, isLoaded);
     }
 
     private static void DrawNote(string text)
@@ -388,32 +341,14 @@ internal sealed class PluginConfigComponent
         }
     }
 
-    private void DrawActions(PluginInfo plugin, IExposedPlugin? installedPlugin, bool isLoaded, bool allDetailsOk)
+    private void DrawActions(PluginInfo plugin, IExposedPlugin? installedPlugin, bool isLoaded)
     {
         if (isLoaded)
         {
-            bool sameLine = false;
-            if (!allDetailsOk && CanEnableOptions(plugin))
-            {
-                bool enabling = _enablingOptions.ContainsKey(plugin.InternalName);
-                using (ImRaii.Disabled(enabling))
-                {
-                    if (ImGuiComponentsLocal.IconButtonWithText(FontAwesomeIcon.ToggleOn,
-                            enabling ? _L("Enabling...") : _L("Enable recommended options")))
-                        StartEnableOptions(plugin);
-                }
-
-                if (ImGui.IsItemHovered())
-                    QstWidgets.Tooltip(_LF("Enable the recommended options for {0}.", plugin.DisplayName));
-                sameLine = true;
-            }
-
             bool hasCommand = plugin.ConfigCommand is { } command && command.StartsWith('/');
             if (hasCommand || installedPlugin!.HasConfigUi || installedPlugin.HasMainUi)
             {
-                if (sameLine)
-                    ImGui.SameLine();
-                if (ImGuiComponentsLocal.IconButton(FontAwesomeIcon.Cog, allDetailsOk ? null : QstTheme.Accent))
+                if (ImGuiComponentsLocal.IconButton(FontAwesomeIcon.Cog))
                 {
                     if (hasCommand)
                         _commandManager.ProcessCommand(plugin.ConfigCommand!);
@@ -466,7 +401,6 @@ internal sealed class PluginConfigComponent
 
     private string _missingRequired = "";
 
-    // The quest window asks every frame; reading the plugin list once a second is enough.
     internal string MissingRequiredPlugins()
     {
         if (!EzThrottler.Throttle("MissingRequiredPlugins", 1000))
@@ -478,7 +412,7 @@ internal sealed class PluginConfigComponent
             : RequiredPlugins.Append(CombatPlugins[combatModule]);
         _missingRequired = string.Join(", ", required
             .Distinct()
-            .Where(plugin => FindInstalledPlugin(plugin, requireLoaded: true) == null)
+            .Where(plugin => !IsLoadedOrStandIn(plugin))
             .Select(plugin => plugin.DisplayName));
         return _missingRequired;
     }
@@ -489,9 +423,13 @@ internal sealed class PluginConfigComponent
     private bool IsCombatPluginReady()
     {
         ECombatModule combatModule = _configuration.General.CombatModule;
-        return combatModule == ECombatModule.None
-               || FindInstalledPlugin(CombatPlugins[combatModule], requireLoaded: true) != null;
+        return combatModule == ECombatModule.None || IsLoadedOrStandIn(CombatPlugins[combatModule]);
     }
+
+    // Boss Mod Reborn answers Boss Mod's calls, so it stands in for Boss Mod.
+    private bool IsLoadedOrStandIn(PluginInfo plugin) =>
+        FindInstalledPlugin(plugin, requireLoaded: true) != null ||
+        plugin.InternalName == "BossMod" && Ipc.IsPluginLoaded("BossModReborn");
 
     private void DrawInstallButtons(PluginInfo plugin)
     {
@@ -511,7 +449,6 @@ internal sealed class PluginConfigComponent
             Util.OpenLink(plugin.WebsiteUri.ToString());
     }
 
-    // Match URLs without query strings so authenticated puni.sh repositories are reused.
     private string? FindConfiguredRepository(PluginInfo plugin)
     {
         List<string> configured = GetRepositoryUrls();
@@ -571,7 +508,6 @@ internal sealed class PluginConfigComponent
             {
                 _chatGui.Print(_LF("Installed {0}.", plugin.DisplayName), CommandHandler.MessageTag,
                     CommandHandler.TagColor);
-                await EnableOptionsAsync(plugin).ConfigureAwait(false);
             }
             else if (IsPluginPresent(plugin.InternalName))
             {
@@ -599,7 +535,6 @@ internal sealed class PluginConfigComponent
             {
                 _chatGui.Print(_LF("Removed leftover {0} files and installed the plugin.", plugin.DisplayName),
                     CommandHandler.MessageTag, CommandHandler.TagColor);
-                await EnableOptionsAsync(plugin).ConfigureAwait(false);
                 return;
             }
 
@@ -641,7 +576,7 @@ internal sealed class PluginConfigComponent
         return false;
     }
 
-    // ECommons' AddPlugin reflection throws "Parameter count mismatch" on Dalamud's optional parameter; bind by name.
+    // ECommons' AddPlugin fails on Dalamud's optional parameter; bind by name.
     private async Task<bool> InstallFromRepositoryAsync(string repoUrl, string internalName)
     {
         var plugins = await DalamudReflector.GetPluginMaster(repoUrl).ConfigureAwait(false);
@@ -845,7 +780,6 @@ internal sealed class PluginConfigComponent
         Uri WebsiteUri,
         Uri? DalamudRepositoryUri,
         string? ConfigCommand = null,
-        List<PluginDetailInfo>? DetailsToCheck = null,
         string[]? MirrorUrls = null,
         // CN: 满足必需项的替代插件（如 BossMod Reborn 可替代 Boss Mod）
         string[]? AlternateInternalNames = null)
@@ -864,71 +798,4 @@ internal sealed class PluginConfigComponent
             }
         }
     }
-
-    private static bool CanEnableOptions(PluginInfo plugin)
-        => plugin.DetailsToCheck?.Any(detail => detail.Enable != null) == true;
-
-    private void StartEnableOptions(PluginInfo plugin)
-    {
-        if (!CanEnableOptions(plugin) || _enablingOptions.ContainsKey(plugin.InternalName))
-            return;
-
-        _ = EnableOptionsAsync(plugin);
-    }
-
-    private async Task EnableOptionsAsync(PluginInfo plugin)
-    {
-        if (!_enablingOptions.TryAdd(plugin.InternalName, 0))
-            return;
-
-        try
-        {
-            if (plugin.DetailsToCheck is not { Count: > 0 } details
-                || details.All(detail => detail.Enable == null))
-                return;
-
-            const int maxAttempts = 20;
-            for (int attempt = 0; attempt < maxAttempts; attempt++)
-            {
-                bool allEnabled = await _framework.RunOnTick(() =>
-                {
-                    bool ok = true;
-                    foreach (PluginDetailInfo detail in details)
-                    {
-                        if (detail.Predicate())
-                            continue;
-
-                        ok &= detail.Enable?.Invoke() == true;
-                    }
-
-                    return ok;
-                }).ConfigureAwait(false);
-
-                if (allEnabled)
-                {
-                    _chatGui.Print(_LF("Enabled recommended options on {0}.", plugin.DisplayName),
-                        CommandHandler.MessageTag, CommandHandler.TagColor);
-                    return;
-                }
-
-                await Task.Delay(250).ConfigureAwait(false);
-            }
-
-            _logger.LogWarning("Could not enable recommended options for {Plugin}", plugin.InternalName);
-            _chatGui.PrintError(
-                _LF("Could not enable recommended options on {0}. Open the plugin's settings to enable them.",
-                    plugin.DisplayName),
-                CommandHandler.MessageTag, CommandHandler.TagColor);
-        }
-        finally
-        {
-            _enablingOptions.TryRemove(plugin.InternalName, out _);
-        }
-    }
-
-    private sealed record PluginDetailInfo(
-        string DisplayName,
-        string Details,
-        Func<bool> Predicate,
-        Func<bool>? Enable = null);
 }

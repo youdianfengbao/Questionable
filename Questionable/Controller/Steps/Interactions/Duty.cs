@@ -42,7 +42,8 @@ internal static class Duty
             if (step.DutyOptions == null)
                 throw new ArgumentException($"{nameof(step.DutyOptions)} is missing", nameof(step));
 
-            bool variant = quest.Id is QuestId { Value: 4646 or 4733 or 4789 or 5441 };
+            bool variant = territoryData.TryGetCfc(step.DutyOptions.ContentFinderConditionId, out TerritoryData.CfcData? cfc) &&
+                           cfc.ContentType == EContentType.Variant;
             if (!variant && StopsInList(stopPolicy.IsListRun, configuration.Characters.StopAtGroupDuties,
                     territoryData.HasDutySupport(step.DutyOptions.ContentFinderConditionId)))
             {
@@ -89,7 +90,7 @@ internal static class Duty
             }
 
             yield return new StartAutoDutyTask(step.DutyOptions.ContentFinderConditionId, dutyMode, allowUnsync,
-                step.DutyOptions.Enabled);
+                step.DutyOptions.Enabled, quest.Info.IsMainScenarioQuest || configuration.Duties.LootOutsideMainScenario);
 
             if (!QuestWorkUtils.HasCompletionFlags(step.CompletionQuestVariablesFlags))
                 yield return new WaitAtEnd.StepOrSequence();
@@ -114,7 +115,8 @@ internal static class Duty
         uint CfcId,
         Mode Mode,
         bool AllowUnsync = true,
-        bool PathEnabled = true)
+        bool PathEnabled = true,
+        bool Loot = true)
         : ITask
     {
         public override string ToString() => $"AutoDuty({CfcId}, {Mode})";
@@ -126,7 +128,8 @@ internal static class Duty
         TerritoryData territoryData,
         Configuration configuration,
         GameFunctions gameFunctions,
-        ICondition condition) : TaskExecutor<StartAutoDutyTask>, IStoppable
+        ICondition condition,
+        IChatGui? chatGui = null) : TaskExecutor<StartAutoDutyTask>, IStoppable
     {
         private Guid? _operationId;
 
@@ -141,14 +144,14 @@ internal static class Duty
 
             var operation = autoDuty.Operation;
             if (_operationId == null || operation.Id != _operationId)
-                throw new TaskException("AutoDuty is no longer running Questionable's duty.");
+                throw new TaskException(_LE("AutoDuty is no longer running Questionable's duty."));
             if (operation.NeedsConfirmation || operation.IsAbandoned)
-                throw new TaskException(operation.Message);
+                throw new TaskException(operation.Text);
             if (!operation.IsFinished)
                 return ETaskResult.StillRunning;
 
             bool completed = operation.Status == ExternalOperationStatus.Succeeded;
-            string message = operation.Message;
+            LocalText message = operation.Text;
             operation.TryClearFinished(_operationId);
             if (!completed)
                 throw new TaskException(message);
@@ -169,7 +172,6 @@ internal static class Duty
         protected override bool Start()
         {
             _operationId = null;
-            // Keep QST's combat and death handling until AutoDuty can take over.
             if (!condition[ConditionFlag.InCombat])
                 StartDuty();
             return true;
@@ -178,18 +180,18 @@ internal static class Duty
         private void StartDuty()
         {
             if (!territoryData.TryGetCfc(Task.CfcId, out var cfcData))
-                throw new TaskException("Failed to get territory ID for content finder condition");
+                throw new TaskException(_LE("Failed to get territory ID for content finder condition"));
 
             // Otherwise AutoDuty keeps queueing and the duty finder keeps refusing.
             if (GetPlayerLevel() is { } playerLevel && playerLevel > 0 && cfcData.RequiredLevel > playerLevel)
-                throw new NeedsPlayerException(_LF("Stopped: '{0}' needs level {1} (you're level {2}).",
+                throw new NeedsPlayerException(_LE("Stopped: '{0}' needs level {1} (you're level {2}).",
                     cfcData.Name, cfcData.RequiredLevel, playerLevel));
 
             Mode dutyMode = Task.Mode;
-            short currentItemLevel = GetItemLevel(gearStatsCalculator) ?? throw new TaskException("Equipped items unavailable");
+            short currentItemLevel = GetItemLevel(gearStatsCalculator) ?? throw new TaskException(_LE("Equipped items unavailable"));
             if (cfcData.RequiredItemLevel > currentItemLevel)
                 throw new NeedsPlayerException(
-                    string.Create(CultureInfo.InvariantCulture, $"Could not use AutoDuty to queue for {cfcData.Name}, required item level: {cfcData.RequiredItemLevel}, current item level: {currentItemLevel}."));
+                    _LE("Could not use AutoDuty to queue for {0}, required item level: {1}, current item level: {2}.", cfcData.Name, cfcData.RequiredItemLevel, currentItemLevel));
             if (dutyMode == Mode.Regular &&
                 (!Task.AllowUnsync || !configuration.Duties.RunUnsynced))
                 dutyMode = Mode.Support;
@@ -200,18 +202,21 @@ internal static class Duty
             if (NeedsDutyFinder(dutyMode, territoryData.HasDutySupport(Task.CfcId)))
             {
                 gameFunctions.OpenDutyFinder(Task.CfcId);
-                throw new NeedsPlayerException(_LF("Stopped: '{0}' has no Duty Support. Queue for it in the Duty Finder, then start again.",
+                throw new NeedsPlayerException(_LE("Stopped: '{0}' has no Duty Support. Queue for it in the Duty Finder, then start again.",
                     cfcData.Name));
             }
 
             Guid? previousId = autoDuty.Operation.Id;
             try
             {
-                autoDuty.StartDuty(Task.CfcId, dutyMode, Task.PathEnabled);
+                autoDuty.StartDuty(Task.CfcId, dutyMode, Task.PathEnabled, Task.Loot);
+                // AutoDuty takes a while to queue, which looked like nothing was happening.
+                chatGui?.Print(_LF("Starting '{0}' with AutoDuty. It can take a moment before anything moves.", cfcData.Name),
+                    CommandHandler.MessageTag, CommandHandler.TagColor);
             }
             finally
             {
-                // A lost Run reply can still have started work, so keep ownership.
+                // A lost Run reply can still have started work.
                 if (previousId == null)
                     _operationId = autoDuty.Operation.Id;
             }
@@ -286,7 +291,6 @@ internal static class Duty
         public override string ToString() => $"GroupStop({CfcId})";
     }
 
-    // QuestController ends the run while this task is current, as a finished stop so the list moves on.
     internal sealed class GroupStopExecutor(TerritoryData territoryData, IChatGui chatGui, ILogger<GroupStopExecutor> logger)
         : TaskExecutor<GroupStopTask>
     {

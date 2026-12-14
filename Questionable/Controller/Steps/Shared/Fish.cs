@@ -13,7 +13,7 @@ internal static class Fish
             if (step.InteractionType != EInteractionType.Fish)
                 yield break;
 
-            // An unavailable provider must not turn an unmet fishing objective into an empty queue.
+            // An unavailable provider must not turn an unmet objective into an empty queue.
             yield return new Task(quest, step.ItemsToGather.FirstOrDefault(), step.CompletionQuestVariablesFlags);
             foreach (GatheredItem item in step.ItemsToGather.Skip(1))
                 yield return new Task(quest, item, step.CompletionQuestVariablesFlags);
@@ -62,13 +62,13 @@ internal static class Fish
             _completedAt = null;
             _objectivesMetAt = null;
             if (_state.HasOperation)
-                throw new TaskException(_state.BlockReason!);
+                throw new TaskException(_state.Block!.Value);
             if (HasCompletedObjectives(Task, _gameState))
                 return false;
             if (Task.GatheredItem is not { } item)
-                throw new NeedsPlayerException("This fishing step has no fish for Feesh to catch. Fish manually, then restart Questionable.");
-            if (UnsupportedReason() is { } reason)
-                throw new TaskException(reason);
+                throw new NeedsPlayerException(_LE("This fishing step has no fish for Feesh to catch. Fish manually, then restart Questionable."));
+            if (!_feeshIpc.IsAvailable())
+                throw NeedsPlayerException.PluginMissing("Feesh (WahTools)", _LE("fishing"));
 
             int missing = item.ItemCount - CountEligibleInInventory(item);
             FeeshStartResult result = _feeshIpc.StartCatch(item.ItemId, Math.Max(1, missing), item.Collectability, out string message);
@@ -77,37 +77,29 @@ internal static class Fish
             if (result != FeeshStartResult.Started || !_operationId.HasValue)
                 throw new TaskException(result switch
                 {
-                    FeeshStartResult.Busy => "Feesh is busy. Finish or stop its current work in WahTools, then restart Questionable.",
-                    FeeshStartResult.Refused => $"Feesh refused to catch {_dataManager.ItemName(item.ItemId)}; the Dalamud log says why. Fix that in Feesh or fish manually, then restart Questionable.",
-                    FeeshStartResult.NotReady => "Feesh is not available. Check that WahTools is loaded.",
-                    _ => $"Feesh did not confirm the catch job ({result}): {message}",
+                    FeeshStartResult.Busy => _LE("Feesh is busy. Finish or stop its current work in WahTools, then restart Questionable."),
+                    FeeshStartResult.Refused => _LE("Feesh refused to catch {0}; the Dalamud log says why. Fix that in Feesh or fish manually, then restart Questionable.", _dataManager.ItemName(item.ItemId)),
+                    FeeshStartResult.NotReady => _LE("Feesh is not available. Check that WahTools is loaded."),
+                    _ => _LE("Feesh did not confirm the catch job ({0}): {1}", result, message),
                 });
             _logger.LogInformation("Started Feesh catch job {Id} for quest {QuestId}", _operationId, Task.Quest.Id);
             return true;
         }
 
-        private string? UnsupportedReason()
-        {
-            if (!_feeshIpc.IsAvailable())
-                return "Fishing needs Feesh from WahTools. Install it or fish manually, then restart Questionable.";
-            return null;
-        }
-
         public override ETaskResult Update()
         {
             if (!_operationId.HasValue || _state.Id != _operationId)
-                throw new TaskException("Feesh is no longer fishing for Questionable");
+                throw new TaskException(_LE("Feesh is no longer fishing for Questionable"));
 
             if (_state.IsFinished)
             {
-                // Quest flags decide: our stop makes Feesh report failed, and its count can lag one fish.
+                // Our stop makes Feesh report failed, and its count can lag one fish.
                 if (HasCompletedObjectives(Task, _gameState))
                 {
                     Release();
                     return ETaskResult.TaskComplete;
                 }
 
-                // The quest flags can trail the last catch.
                 _completedAt ??= TimeProvider.System.GetTimestamp();
                 if (TimeProvider.System.GetElapsedTime(_completedAt.Value) < TimeSpan.FromSeconds(2))
                     return ETaskResult.StillRunning;
@@ -115,13 +107,13 @@ internal static class Fish
                 bool stoppedElsewhere = !_state.StopRequested && FeeshIpc.ParseState(message) == EFeeshJobState.Stopped;
                 Release();
                 if (stoppedElsewhere)
-                    throw new NeedsPlayerException($"Feesh was stopped outside Questionable: {message}");
-                throw new TaskException($"Feesh stopped before the fishing objective was met: {message}");
+                    throw new NeedsPlayerException(_LE("Feesh was stopped outside Questionable: {0}", message));
+                throw new TaskException(_LE("Feesh stopped before the fishing objective was met: {0}", message));
             }
 
             if (_state.NeedsConfirmation)
-                throw new TaskException(_state.BlockReason!);
-            // Stop late: Feesh ends by itself after the last catch, unless it counts differently and fishes on.
+                throw new TaskException(_state.Block!.Value);
+            // Stop late: Feesh ends by itself after the last catch.
             if (HasCompletedObjectives(Task, _gameState) && !_state.StopRequested)
             {
                 _objectivesMetAt ??= TimeProvider.System.GetTimestamp();
@@ -181,7 +173,6 @@ internal static class Fish
 
     private static bool HasCompletedObjectives(Task task, IQuestGameState gameState)
     {
-        // Matching quest flags count as done even for quests whose fish are consumed or are key items.
         if (task.HasCompletionFlags && gameState.GetQuestProgressInfo(task.Quest.Id) is { } work &&
             QuestWorkUtils.Matches(task.CompletionFlags, work))
             return true;
@@ -193,10 +184,10 @@ internal static class Fish
     internal static unsafe int CountEligibleInInventory(GatheredItem item)
     {
         if (item.ItemId == 0 || item.ItemCount <= 0 || item.Collectability > short.MaxValue)
-            throw new TaskException("Invalid fishing item requirement");
+            throw new TaskException(_LE("Invalid fishing item requirement"));
         InventoryManager* inventory = InventoryManager.Instance();
         if (inventory == null)
-            throw new TaskException("Inventory is unavailable; cannot verify the fishing objective");
+            throw new TaskException(_LE("Inventory is unavailable; cannot verify the fishing objective"));
         return CountEligibleItems(item, (id, highQuality, collectability) =>
             inventory->GetInventoryItemCount(id, isHq: highQuality, checkEquipped: false, minCollectability: collectability));
     }
@@ -204,5 +195,6 @@ internal static class Fish
     internal static int CountEligibleItems(GatheredItem item, Func<uint, bool, short, int> count) =>
         item.Collectability > 0
             ? count(checked(item.ItemId + 500000), false, checked((short)item.Collectability))
-            : count(item.ItemId, false, 0) + count(item.ItemId, true, 0) + count(checked(item.ItemId + 500000), false, 0);
+            // A normal delivery won't take collectables (2086).
+            : count(item.ItemId, false, 0) + count(item.ItemId, true, 0);
 }

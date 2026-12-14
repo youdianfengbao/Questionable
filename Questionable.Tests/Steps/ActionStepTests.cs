@@ -2,6 +2,8 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Plugin.Services;
+using ECommons.ExcelServices;
+using FFXIVClientStructs.FFXIV.Client.Game;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Questionable.Controller;
@@ -98,6 +100,24 @@ public sealed class ActionStepTests
         Assert.Equal(ETaskResult.StillRunning, executor.Update());
     }
 
+    [Theory]
+    [InlineData(0, 3)]
+    [InlineData(3, 4)]
+    [InlineData(10, 11)]
+    public void ItemUse_WaitsForItsCast(int castSeconds, int expected) =>
+        Assert.Equal(TimeSpan.FromSeconds(expected), UseItem.UseTime(castSeconds));
+
+    [Fact]
+    public void QueuedAction_IsNotStarted()
+    {
+        var executor = CreateExecutor();
+        executor.RecordAttempt(true, Request(), _confirmations.Version);
+        Assert.False(executor.WasStarted);
+
+        executor.RecordAttempt(true, Request(41), _confirmations.Version);
+        Assert.True(executor.WasStarted);
+    }
+
     [Fact]
     public void ConfirmedWithFlags_WaitsForFlags()
     {
@@ -167,7 +187,7 @@ public sealed class ActionStepTests
         var condition = Substitute.For<ICondition>();
         condition[ConditionFlag.Casting].Returns(true);
         var executor = new ActionStep.UseOnObjectExecutor(null!, interrupt, condition,
-            NullLogger<ActionStep.UseOnObjectExecutor>.Instance, new FakeQuestGameState(), null!);
+            NullLogger<ActionStep.UseOnObjectExecutor>.Instance, new FakeQuestGameState(), null!, null!);
         var task = new ActionStep.UseOnObject(123, QuestTestData.CreateQuest(new QuestId(92)), EAction.Cure,
             withFlags ? [new QuestWorkValue(16), null, null, null, null, null] : []);
         typeof(TaskExecutor<ActionStep.UseOnObject>).GetProperty("Task", BindingFlags.Instance | BindingFlags.NonPublic)!
@@ -193,13 +213,12 @@ public sealed class ActionStepTests
         Assert.Equal(expected, ActionStep.UseOnObjectExecutor.LandsFirst(accepted, flying, landings));
 
     [Theory]
-    [InlineData(EAction.Trample, 1, false, false, true)]
-    [InlineData(EAction.Trample, 0, false, false, false)]
-    [InlineData(EAction.Trample, 1, true, false, false)]
-    [InlineData(EAction.Trample, 1, false, true, false)]
-    [InlineData(EAction.Esuna, 1, false, false, false)]
-    public void LandedOffMount_LostMount(EAction action, int landings, bool mounted, bool accepted, bool expected) =>
-        Assert.Equal(expected, ActionStep.UseOnObjectExecutor.LostMount(action, landings, mounted, accepted));
+    [InlineData(EAction.Trample, false, false, true)]
+    [InlineData(EAction.Trample, true, false, false)]
+    [InlineData(EAction.Trample, false, true, false)]
+    [InlineData(EAction.Esuna, false, false, false)]
+    public void RefusedOffMount_LostMount(EAction action, bool mounted, bool accepted, bool expected) =>
+        Assert.Equal(expected, ActionStep.UseOnObjectExecutor.LostMount(action, mounted, accepted));
 
     [Theory]
     [InlineData(EAction.SecondBattlehorn, 2, true)]
@@ -207,6 +226,20 @@ public sealed class ActionStepTests
     [InlineData(EAction.SecondBattlehorn, 0, false)]
     public void RefusedHorn_BeastOut(EAction action, byte activeHorn, bool expected) =>
         Assert.Equal(expected, ActionStep.UseOnObjectExecutor.BeastOut(action, () => activeHorn));
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(20, false)]
+    public void OutOfMana_WaitsBriefly(int waited, bool expected) =>
+        Assert.Equal(expected, ActionStep.UseOnObjectExecutor.WaitsForMana(TimeSpan.FromSeconds(waited)));
+
+    [Theory]
+    [InlineData(Job.BLM, 3, 149u)]
+    [InlineData(Job.BLM, -1, 16506u)]
+    [InlineData(Job.BLM, 0, null)]
+    [InlineData(Job.WHM, 3, null)]
+    public void ManaSkill_FollowsElement(Job job, int elementStance, uint? expected) =>
+        Assert.Equal(expected, ActionStep.UseOnObjectExecutor.ManaSkill(job, elementStance));
 
     [Fact]
     public void OtherAction_NeverReadsGauge() =>
@@ -230,5 +263,29 @@ public sealed class ActionStepTests
     public void Approach_WaitsForWalkAndDismount(int approaches, bool walking, bool mounted, bool expected)
     {
         Assert.Equal(expected, UseItem.UseOnObjectExecutor.WaitsForApproach(approaches, walking, mounted));
+    }
+
+    [Theory]
+    [InlineData(3632u, 3617u, true, 3632u)]
+    [InlineData(3632u, 3617u, false, 3617u)]
+    [InlineData(3617u, 3617u, true, 3617u)]
+    public void SwappedSkill_TriesOwnFirst(uint own, uint adjusted, bool ownUsable, uint expected) =>
+        Assert.Equal(expected, Questionable.Functions.GameFunctions.PickActionId(own, adjusted, id => id == own && ownUsable));
+
+    [Theory]
+    [InlineData(53u, 54u, ActionManager.UseActionMode.Queue)]
+    [InlineData(53u, 53u, ActionManager.UseActionMode.None)]
+    public void SwappedSkill_SkipsTheSwap(uint actionId, uint adjusted, ActionManager.UseActionMode expected) =>
+        Assert.Equal(expected, Questionable.Functions.GameFunctions.PickMode(actionId, adjusted));
+
+    [Theory]
+    [InlineData(EAction.HeavyShot, 3)]
+    [InlineData(EAction.Trample, 2)]
+    public void MoveCloser_DismountsForGroundSkill(EAction action, int count)
+    {
+        var tasks = ActionStep.UseOnObjectExecutor.MoveCloser(new Questionable.Controller.Steps.Movement.Travel.Task(152, System.Numerics.Vector3.Zero, 2000943),
+            new ActionStep.UseOnObject(2000943, null, action, null));
+        Assert.Equal(count, tasks.Count);
+        Assert.Equal(count == 3, tasks[1] is Questionable.Controller.Steps.Common.MountStep.UnmountTask);
     }
 }

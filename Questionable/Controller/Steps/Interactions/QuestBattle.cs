@@ -20,7 +20,7 @@ internal static class QuestBattle
             if (contentId == null)
             {
                 Clear();
-                throw new TaskException("Cannot retry a quest battle without a logged-in character.");
+                throw new TaskException(_LE("Cannot retry a quest battle without a logged-in character."));
             }
 
             var key = (contentId, questId, cfcId, sequence);
@@ -58,7 +58,7 @@ internal static class QuestBattle
                 yield break;
 
             if (!territoryData.TryGetQuestBattleCfc(quest.Id, step.SinglePlayerDutyIndex, out var content))
-                throw new TaskException("Failed to resolve the quest battle from quest data.");
+                throw new TaskException(_LE("Failed to resolve the quest battle from quest data."));
 
             foreach (var task in CreateDutyTasks(content.Id, quest.Id, sequence.Sequence))
                 yield return task;
@@ -116,7 +116,7 @@ internal static class QuestBattle
                 : ETaskResult.StillRunning;
         }
 
-        // An attack outside cancels the start; fight it, then the entry is clicked again (4521).
+        // An attack outside cancels the start (4521).
         public override bool ShouldInterruptOnDamage() => !condition[ConditionFlag.BoundByDuty];
 
         internal static bool CanConfirmEntry(uint requestedContent, uint poppedContent, bool regularDuty) =>
@@ -249,7 +249,7 @@ internal static class QuestBattle
             if (DateTime.Now - _readyAt < GracePeriod)
                 return ETaskResult.StillRunning;
 
-            // If the sequence advanced, the duty succeeded and UpdateCurrentQuest clears this task; keep waiting.
+            // If the sequence advanced, UpdateCurrentQuest clears this task.
             QuestProgressInfo? progress = gameState.GetQuestProgressInfo(Task.QuestId);
             if (progress == null || progress.Sequence != Task.StartSequence)
                 return ETaskResult.StillRunning;
@@ -282,11 +282,11 @@ internal static class QuestBattle
         public string? GetDebugState()
         {
             if (_readyAt == DateTime.MinValue)
-                return "Waiting for player to be idle";
+                return _L("Waiting for player to be idle");
             TimeSpan remaining = GracePeriod - (DateTime.Now - _readyAt);
             return remaining > TimeSpan.Zero
-                ? string.Create(CultureInfo.InvariantCulture, $"Outcome check in {remaining.TotalSeconds:F0}s")
-                : "Outcome check pending";
+                ? _LF("Outcome check in {0:F0}s", remaining.TotalSeconds)
+                : _L("Outcome check pending");
         }
 
         public override bool ShouldInterruptOnDamage() => false;

@@ -1,6 +1,7 @@
 ﻿using System.Collections.ObjectModel;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
+using FFXIVClientStructs.FFXIV.Client.Game.Event;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using FFXIVClientStructs.FFXIV.Client.System.Input;
@@ -37,36 +38,26 @@ internal sealed unsafe partial class GameFunctions
         .ToDictionary(x => x.RowId, x => x.AetherCurrentCompFlgSet.RowId)
         .AsReadOnly();
 
-    // Input ids follow the player's keybinds; typing in chat doesn't count.
-    public static bool IsMovementInputHeld()
-    {
-        UIInputData* input = UIInputData.Instance();
-        RaptureAtkModule* atkModule = RaptureAtkModule.Instance();
-        if (input == null || atkModule == null || atkModule->IsTextInputActive())
-            return false;
-
-        return input->IsInputIdDown(InputId.MOVE_FORE) || input->IsInputIdDown(InputId.MOVE_BACK) ||
-               input->IsInputIdDown(InputId.MOVE_LEFT) || input->IsInputIdDown(InputId.MOVE_RIGHT) ||
-               input->IsInputIdDown(InputId.MOVE_STRIFE_L) || input->IsInputIdDown(InputId.MOVE_STRIFE_R);
-    }
-
     public static bool IsFlyingUnlocked(uint territoryId)
     {
         if (Configuration.Instance().Advanced.NeverFly)
             return false;
 
-        if (QuestManager.Instance()->IsQuestAccepted(3304) && Svc.Condition[ConditionFlag.Mounted])
-        {
-            // Special quest Amaro (mount 198), not the normal one.
-            if (GetMountId() == 198)
-                return true;
-        }
+        // The game lets FlyingCondition 3 fly without aether currents (quest 3304's Amaro, mount 198).
+        if (GetMountId() is { } mount && Svc.Data.GetExcelSheet<Mount>().GetRowOrDefault(mount)?.FlyingCondition.RowId == 3)
+            return true;
 
         PlayerState* playerState = PlayerState.Instance();
         return playerState != null &&
                _aetherCurrentSetIds.TryGetValue(territoryId, out uint aetherCurrentCompFlgSet) &&
                playerState->IsAetherCurrentZoneComplete(aetherCurrentCompFlgSet);
     }
+
+    public bool CanFly(ushort? mountId) =>
+        mountId is { } id && dataManager.GetExcelSheet<Mount>().GetRowOrDefault(id)?.IsFlying > 0;
+
+    public bool IsQuestMount(ushort? mountId) =>
+        mountId is { } id && dataManager.GetExcelSheet<Mount>().GetRowOrDefault(id)?.Order < 0;
 
     public static ushort? GetMountId()
     {
@@ -86,7 +77,7 @@ internal sealed unsafe partial class GameFunctions
                playerState->IsAetherCurrentUnlocked(aetherCurrentId);
     }
 
-    // Several objects can share a data id (mobs, quest props); the nearest one is the one the step means.
+    // Several objects can share a data id; the step means the nearest one.
     public IGameObject? FindObjectByDataId(uint dataId, ObjectKind? kind = null)
     {
         Vector3? here = objectTable[0]?.Position;
@@ -95,7 +86,7 @@ internal sealed unsafe partial class GameFunctions
         foreach (IGameObject gameObject in objectTable)
         {
             if (gameObject.ObjectKind is ObjectKind.Pc or ObjectKind.Companion or ObjectKind.Mount
-                or ObjectKind.Retainer or ObjectKind.HousingEventObject)
+                or ObjectKind.Retainer)
                 continue;
 
             // Several gathering-point objects share a data id; at most one is visible.
@@ -150,12 +141,21 @@ internal sealed unsafe partial class GameFunctions
         return result != 7 && result > 0;
     }
 
+    public bool IsInInteractRange(IGameObject target) =>
+        objectTable[0] is { } player &&
+        EventFramework.Instance()->CheckInteractRange((GameObject*)player.Address, (GameObject*)target.Address, 1, false);
+
+    public bool IsOutOfSkillRange(IGameObject target, EAction action) =>
+        ((uint)action & 0x10000) == 0 && objectTable[0] is { } player &&
+        ActionManager.GetActionInRangeOrLoS(ActionManager.Instance()->GetAdjustedActionId((uint)action),
+            (GameObject*)player.Address, (GameObject*)target.Address) is 562 or 566; // not in line of sight, not in range
+
     public bool UseItem(uint itemId)
     {
         long result = AgentInventoryContext.Instance()->UseItem(itemId);
         logger.LogInformation("UseItem result: {Result}", result);
 
-        return result == 0;
+        return result is 0 or 1;
     }
 
     public bool UseItem(uint dataId, uint itemId)
@@ -189,19 +189,32 @@ internal sealed unsafe partial class GameFunctions
 
     public bool UseAction(EAction action) => UseAction(action, out _);
 
+    // The game can swap a combo skill for the combo's first step (Souleater to Hard Slash, 2918).
+    internal static uint PickActionId(uint own, uint adjusted, Func<uint, bool> usable) =>
+        adjusted != own && usable(own) ? own : adjusted;
+
+    // Wrath Combo swaps the skill again inside UseAction, except for queued presses (554).
+    internal static ActionManager.UseActionMode PickMode(uint actionId, uint adjusted) =>
+        actionId != adjusted ? ActionManager.UseActionMode.Queue : ActionManager.UseActionMode.None;
+
     public bool UseAction(EAction action, out InterruptHandler.ActionRequest? request)
     {
         request = null;
         uint actionId = (uint)action & 0xFFFF;
         ActionType actionType = ((uint)action & 0x10000) == 0x10000 ? ActionType.GeneralAction : ActionType.Action;
+        uint adjustedId = actionId;
         if (actionType == ActionType.Action)
-            actionId = ActionManager.Instance()->GetAdjustedActionId(actionId);
+        {
+            adjustedId = ActionManager.Instance()->GetAdjustedActionId(actionId);
+            actionId = PickActionId(actionId, adjustedId,
+                id => ActionManager.Instance()->GetActionStatus(ActionType.Action, id) == 0);
+        }
 
         if (ActionManager.Instance()->GetActionStatus(actionType, actionId) == 0)
         {
             ushort previousSequence = ActionManager.Instance()->LastUsedActionSequence;
             request = CreateActionRequest(actionType, actionId, null);
-            bool result = ActionManager.Instance()->UseAction(actionType, actionId);
+            bool result = ActionManager.Instance()->UseAction(actionType, actionId, mode: PickMode(actionId, adjustedId));
             if (result && ActionManager.Instance()->LastUsedActionSequence != previousSequence)
                 request = request with { SourceSequence = ActionManager.Instance()->LastUsedActionSequence };
             logger.LogInformation("UseAction {Action} (adjusted: {AdjustedActionId}) result: {Result}", action,
@@ -220,6 +233,7 @@ internal sealed unsafe partial class GameFunctions
     public bool UseAction(IGameObject gameObject, EAction action, out InterruptHandler.ActionRequest? request, bool checkCanUse = true)
     {
         request = null;
+        RefusalStatus = 0;
         uint actionId = (uint)action & 0xFFFF;
         ActionType actionType = ((uint)action & 0x10000) == 0x10000 ? ActionType.GeneralAction : ActionType.Action;
         if (actionType == ActionType.GeneralAction)
@@ -228,7 +242,9 @@ internal sealed unsafe partial class GameFunctions
             return false;
         }
 
-        actionId = ActionManager.Instance()->GetAdjustedActionId(actionId);
+        uint adjustedId = ActionManager.Instance()->GetAdjustedActionId(actionId);
+        actionId = PickActionId(actionId, adjustedId,
+            id => ActionManager.CanUseActionOnTarget(id, (GameObject*)gameObject.Address));
         if (checkCanUse && !ActionManager.CanUseActionOnTarget(actionId, (GameObject*)gameObject.Address))
         {
             logger.LogWarning("Can not use action {Action} (adjusted: {AdjustedActionId}) on target {Target}", action,
@@ -238,7 +254,8 @@ internal sealed unsafe partial class GameFunctions
 
         Action actionRow = dataManager.GetExcelSheet<Action>().GetRow(actionId);
         targetManager.Target = gameObject;
-        if (ActionManager.Instance()->GetActionStatus(actionType, actionId, gameObject.GameObjectId) == 0)
+        uint status = ActionManager.Instance()->GetActionStatus(actionType, actionId, gameObject.GameObjectId);
+        if (status == 0)
         {
             ushort previousSequence = ActionManager.Instance()->LastUsedActionSequence;
             request = CreateActionRequest(actionType, actionId, gameObject.EntityId);
@@ -254,10 +271,14 @@ internal sealed unsafe partial class GameFunctions
             }
             else
             {
-                result = ActionManager.Instance()->UseAction(actionType, actionId, gameObject.GameObjectId);
+                result = ActionManager.Instance()->UseAction(actionType, actionId, gameObject.GameObjectId,
+                    mode: PickMode(actionId, adjustedId));
                 logger.LogInformation(
                     "UseAction {Action} (adjusted: {AdjustedActionId}) on target {Target} result: {Result}", action,
                     actionId, gameObject, result);
+                if (!result && ActionManager.Instance()->ActionQueued)
+                    logger.LogInformation("The game already had action {Queued} queued on {QueuedTarget}",
+                        ActionManager.Instance()->QueuedActionId, ActionManager.Instance()->QueuedTargetId);
             }
 
             if (result && ActionManager.Instance()->LastUsedActionSequence != previousSequence)
@@ -265,12 +286,20 @@ internal sealed unsafe partial class GameFunctions
             return result;
         }
 
+        if ((actionId, gameObject.GameObjectId, status) != _lastRefusal)
+            logger.LogDebug("The game refused action {Action} on {Target} (log message {Status})", actionId, gameObject, status);
+        _lastRefusal = (actionId, gameObject.GameObjectId, status);
+        RefusalStatus = status;
         return false;
     }
 
+    private (uint, ulong, uint) _lastRefusal;
+
+    internal uint RefusalStatus { get; private set; }
+
     private static InterruptHandler.ActionRequest CreateActionRequest(ActionType type, uint actionId, uint? targetId)
     {
-        // Duty-action buttons send the underlying spell's ID and type in their action effect.
+        // Duty actions send the underlying spell's ID.
         if (type == ActionType.GeneralAction && ActionManager.GetSpellIdForAction(type, actionId) is > 0 and var spellId)
             return new((byte)ActionType.Action, spellId, targetId);
         return new((byte)type, actionId, targetId);
@@ -285,6 +314,7 @@ internal sealed unsafe partial class GameFunctions
     internal bool IsMountOrSprintBlocked()
     {
         return HasStatus(565) || // Transfiguration
+               HasStatus(EStatus.Transfiguration) ||
                HasStatus(416) || // Transparent
                HasStatus(404) || // Transporting
                HasStatus(4376) || // Transporting
@@ -351,7 +381,6 @@ internal sealed unsafe partial class GameFunctions
         }
     }
 
-    // Can't preselect a dungeon, so the player picks it.
     public void OpenVariantDF()
     {
         AgentInterface* agent = AgentModule.Instance()->GetAgentByInternalId(AgentId.VVDFinder);
@@ -470,5 +499,29 @@ internal sealed unsafe partial class GameFunctions
 
         logger.LogInformation("Unlocked unlock links: {UnlockedUnlockLinks}", string.Join(", ", unlockedLinks));
         return unlockedLinks;
+    }
+
+    // The game shows no event for a turn-in it won't take, so a retry only repeats it.
+    public string? TurnInBlocker(ElementId questId)
+    {
+        if (questId is not QuestId id ||
+            dataManager.GetExcelSheet<Lumina.Excel.Sheets.Quest>().GetRowOrDefault(id.Value + 65536u) is not { } quest)
+            return null;
+
+        string name = quest.Name.ExtractText();
+        // 100 is a placeholder in 101 dailies, and crafting materials are gone by the turn-in.
+        uint[] items = [.. QuestCraftingRequirements.GetRequiredItemIds(quest.QuestParams
+                .Select(x => (x.ScriptInstruction.ExtractText(), x.ScriptArg)))
+            .Where(x => x is > 100 and < 1_000_000)];
+        if (items.Length > 0 && items.All(x => Inventory.Count(x, collectables: true, equipped: true) == 0))
+            return _LF("'{0}' can't be turned in: you have no {1}. Get it, then press Start.", name,
+                string.Join(", ", items.Select(x => dataManager.GetExcelSheet<Item>().GetRowOrDefault(x)?.Name.ExtractText() ??
+                                                    x.ToString(CultureInfo.InvariantCulture))));
+
+        bool givesItems = quest.Reward.Any(x => x.RowId > 0 && x.Is<Item>()) || quest.OptionalItemReward.Any(x => x.RowId > 0);
+        InventoryManager* inventory = InventoryManager.Instance();
+        return givesItems && inventory != null && inventory->GetEmptySlotsInBag() == 0
+            ? _LF("'{0}' can't be turned in: your inventory is full, so there's no room for the reward. Make room, then press Start.", name)
+            : null;
     }
 }

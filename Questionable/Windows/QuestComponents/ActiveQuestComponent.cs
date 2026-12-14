@@ -751,7 +751,7 @@ internal sealed partial class ActiveQuestComponent
             if (currentQuest.Quest.Info.AlliedSociety != EAlliedSociety.None)
             {
                 ImGui.SameLine();
-                ImGui.Text($"/ {questWork.ClassJob} {currentQuest.Quest.Info.AlliedSociety.ToString()}");
+                ImGui.Text($"/ {questWork.ClassJob} {UiUtils.SocietyName(currentQuest.Quest.Info.AlliedSociety)}");
             }
         }
         else if (currentQuest.Quest.Id is QuestId)
@@ -873,7 +873,6 @@ internal sealed partial class ActiveQuestComponent
         else
         {
             rowEmpty = true;
-            // Hidden on a sequence's last step, where skipping only leaves QST waiting for the game.
             if (questController.CanSkipStep())
             {
                 bool colored = currentStep is { InteractionType: EInteractionType.Instruction }

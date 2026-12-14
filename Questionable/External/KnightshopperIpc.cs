@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Questionable.Controller.Steps.Shared;
 
 namespace Questionable.External;
@@ -32,6 +33,7 @@ internal sealed class KnightshopperIpc : Ipc, IDisposable
     [EzIPC("Vendor.FindClosestVendor")] private readonly Func<int, uint, int, CancellationToken, Task<(uint VendorId, uint ShopId, uint ActorId, uint TerritoryId, Vector3 Position, int SubCurrency)?>> _findClosestVendor = null!;
     [EzIPC("Purchase.GetStatus")] private readonly Func<Guid, (int, int, int, uint, string)> _getStatus = null!;
     [EzIPC("Purchase.Cancel")] private readonly Func<Guid, bool> _cancel = null!;
+    [EzIPC("MogVault.GetItemCount", applyPrefix: false)] private readonly Func<uint, bool, long> _storedCount = null!;
 
     public KnightshopperIpc(ILogger<KnightshopperIpc> logger, PurchaseState operation)
     {
@@ -41,7 +43,6 @@ internal sealed class KnightshopperIpc : Ipc, IDisposable
     }
 
     public override string InternalName => "Knightshopper";
-    // Only the current Knightshopper is supported; answering at all means it is loaded.
     public override bool IsReady() => GetBusy() != null;
 
     public async Task<uint?> FindVendor(int currency, uint itemId)
@@ -55,6 +56,29 @@ internal sealed class KnightshopperIpc : Ipc, IDisposable
             _logger.LogDebug(e, "Knightshopper named no closest vendor for {ItemId}", itemId);
             return null;
         }
+    }
+
+    // With this Knightshopper setting on, items on retainers and in other storage count toward the total it buys up to.
+    public uint CountedElsewhere(uint itemId, int carried)
+    {
+        try
+        {
+            string settings = Path.Combine(Svc.PluginInterface.ConfigFile.DirectoryName ?? "", $"{InternalName}.json");
+            return File.Exists(settings) && CountsStorage(File.ReadAllText(settings))
+                ? (uint)Math.Max(0, _storedCount(itemId, true) - carried)
+                : 0;
+        }
+        catch (Exception e)
+        {
+            _logger.LogDebug(e, "Unable to tell what Knightshopper counts for {ItemId}", itemId);
+            return 0;
+        }
+    }
+
+    internal static bool CountsStorage(string settings)
+    {
+        using JsonDocument json = JsonDocument.Parse(settings);
+        return json.RootElement.TryGetProperty("UseMogVaultForTotalAmounts", out JsonElement value) && value.ValueKind == JsonValueKind.True;
     }
 
     // quantity is the total to own afterwards, not the amount to buy.
@@ -72,7 +96,7 @@ internal sealed class KnightshopperIpc : Ipc, IDisposable
         if (busy != false)
             return busy == true ? EStartResult.Busy : EStartResult.NotReady;
 
-        // Record ownership before invoking a provider: an exception can occur after acceptance.
+        // An exception can occur after the request was accepted.
         Guid id = _operation.BeginRequest();
         try
         {
@@ -188,7 +212,6 @@ internal sealed class KnightshopperProvider(
         return busy == true || (busy == null && knightshopperIpc.IsReady());
     }
 
-    // Walk steps before a purchase keep their travel; only the purchase step's own travel is skipped.
     public override bool HandlesTravel(QuestStep step) =>
         Purchase.IsHandledByKnightshopper(step, shopData, tomestoneShopData);
 
@@ -202,7 +225,7 @@ internal sealed class KnightshopperProvider(
     public override OperationPill? GetTitleBarPill() =>
         TitleBarPill(_L("Check Knightshopper"), _L("Purchasing"), _L("Stopping purchase"));
 
-    // Manual Knightshopper work has no id here, so block on busy or unreadable status.
+    // Manual Knightshopper work has no id here.
     public override string? GetStartBlockReason() =>
         knightshopperIpc.IsReady() && knightshopperIpc.GetBusy() != false
             ? _L("Knightshopper is busy or its status is unavailable. Finish its current work before starting questing.")
@@ -211,7 +234,7 @@ internal sealed class KnightshopperProvider(
 
 [RegisterSingleton]
 internal sealed class PurchaseState(TimeProvider? timeProvider = null)
-    : PluginOperationState("Knightshopper", "buying quest items", timeProvider)
+    : PluginOperationState("Knightshopper", () => _LE("buying quest items"), timeProvider)
 {
     public void ObservePurchase(Guid id, ExternalOperationStatus status, string message) =>
         ObserveStatus(id, status, message);

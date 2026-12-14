@@ -37,7 +37,7 @@ internal sealed class TaskCreator
                 !prevSequence.Steps.Any(x => x is { InteractionType: EInteractionType.Duty or EInteractionType.SinglePlayerDuty }))
             {
                 _chatGui.PrintError(
-                    $"任务 '{quest.Info.Name}' ({quest.Id}) 的路径中没有找到序列 {sequenceNumber}，请在此报告问题：https://github.com/PunishXIV/Questionable/discussions/20",
+                    _LF("任务 '{0}' ({1}) 的路径中没有找到序列 {2}，请在此报告问题：https://github.com/PunishXIV/Questionable/discussions/20", quest.Info.Name, quest.Id, sequenceNumber),
                     CommandHandler.MessageTag, CommandHandler.TagColor);
             }
 

@@ -9,7 +9,7 @@
     <Target Name="PopulateI18N">
         <!-- Should be run from PR workflow so path comments match -->
         <Exec Command="dotnet tool install --global I18N.DotNet.Tool --version 1.2.1" IgnoreExitCode="true" />
-        <Exec Command="dotnet-i18n-tool parse -d -S . -o ./Resources/I18N.xml -r -E _L _LF" />
+        <Exec Command="dotnet-i18n-tool parse -d -S . -o ./Resources/I18N.xml -r -E _L _LF _LE" />
     </Target>
 
     <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
@@ -18,7 +18,7 @@
 
     <ItemGroup>
         <PackageReference Include="Dalamud.Extensions.MicrosoftLogging" Version="4.0.1" />
-        <PackageReference Include="ECommons" Version="3.2.1.26" />
+        <PackageReference Include="ECommons" Version="3.2.1.28" />
         <PackageReference Include="I18N.DotNet" Version="1.3.1" />
         <PackageReference Include="Injectio" Version="6.3.0">
           <PrivateAssets>all</PrivateAssets>

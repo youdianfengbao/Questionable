@@ -14,7 +14,7 @@ internal sealed class QuestFunctions
     AlliedSocietyData alliedSocietyData,
     Configuration configuration,
     IChatGui chatGui,
-    AutomatonIpc? automaton = null)
+    AutoSnipe? autoSnipe = null)
 {
     internal static readonly int[] WhiteWolfGateQuests = [439, 1080, 3870, 33];
     internal Dictionary<ushort, HashSet<IQuestInfo>> prereqCache = [];
@@ -43,8 +43,17 @@ internal sealed class QuestFunctions
         }
     }
 
+    private static readonly Dictionary<uint, ushort> OpeningQuests = new()
+    {
+        [181] = 107, // Limsa Lominsa
+        [182] = 594, // Ul'dah
+        [183] = 39, // Gridania
+    };
+
+    internal static bool IsOpeningZone(uint territoryId) => OpeningQuests.ContainsKey(territoryId);
+
     private ushort? _randomCompanyQuest;
-    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "<Pending>")]
+    [SuppressMessage("Security", "CA5394")]
     public QuestReference GetCurrentQuest(bool allowNewMsq = true, bool skipPriority = false)
     {
         QuestReference internalQuest = GetCurrentQuestInternal(allowNewMsq, skipPriority);
@@ -52,20 +61,9 @@ internal sealed class QuestFunctions
 
         if (currentQuest == null || currentQuest.Value == 0)
         {
-            if (state.TerritoryType == 181) // Starting in Limsa
-            {
-                return new(new QuestId(107), 0, MainScenarioQuestState.Available);
-            }
-
-            if (state.TerritoryType == 182) // Starting in Ul'dah
-            {
-                return new(new QuestId(594), 0, MainScenarioQuestState.Available);
-            }
-
-            if (state.TerritoryType == 183) // Starting in Gridania
-            {
-                return new(new QuestId(39), 0, MainScenarioQuestState.Available);
-            }
+            // Once it's turned in, accepting it again would wait forever (39).
+            if (OpeningQuests.TryGetValue(state.TerritoryType, out ushort opening) && !state.IsQuestComplete(opening))
+                return new(new QuestId(opening), 0, MainScenarioQuestState.Available);
 
             return QuestReference.NoQuest(questState);
         }
@@ -93,23 +91,15 @@ internal sealed class QuestFunctions
             };
         }
 
-        if (currentQuest.Value == 3856 && !state.IsMountUnlocked(1)) // we come in peace
+        if (currentQuest.Value == 3856 && !state.IsMountUnlocked(1)) // We Come in Peace
         {
-            ushort chocoboQuest = (GrandCompany)state.GrandCompany switch
-            {
-                GrandCompany.TwinAdder => 700,
-                GrandCompany.Maelstrom => 701,
-                GrandCompany.ImmortalFlames => 702,
-                var _ => 0
-            };
-
+            ushort chocoboQuest = ChocoboQuest();
             if (chocoboQuest != 0 && !state.IsQuestComplete(chocoboQuest))
                 return new(new QuestId(chocoboQuest), state.GetQuestSequence(chocoboQuest), questState);
         }
         else if (WhiteWolfGateQuests.Contains(currentQuest.Value) &&
                  !state.IsAetheryteUnlocked(EAetheryteLocation.GridaniaWhiteWolfGate))
         {
-            // quests that use white wolf gate, finish 'broadening horizons' to unlock it
             if (!state.IsAetheryteUnlocked(EAetheryteLocation.GridaniaBlueBadgerGate))
             {
                 chatGui.Print(_L("This quest uses the White Wolf Gate, which requires that you unlock all aethernet shards in Gridania.\n") +
@@ -126,12 +116,33 @@ internal sealed class QuestFunctions
         return internalQuest;
     }
 
+    // Set on start, not on pick: the carrying status comes a moment after the next pick (1344).
+    internal ElementId? RunningQuest { get; set; }
+
+    private ushort ChocoboQuest() => (GrandCompany)state.GrandCompany switch
+    {
+        GrandCompany.TwinAdder => 700,
+        GrandCompany.Maelstrom => 701,
+        GrandCompany.ImmortalFlames => 702,
+        var _ => 0
+    };
+
+    // The Chocobo Issuance costs 200 seals.
+    private QuestId? ChocoboFirst()
+    {
+        ushort quest = ChocoboQuest();
+        return quest != 0 && !state.IsMountUnlocked(1) && state.CompanySeals >= 200 &&
+               catalog.IsKnownQuest(new QuestId(quest)) && IsReadyToAcceptQuest(new QuestId(quest))
+            ? new QuestId(quest)
+            : null;
+    }
+
     public QuestReference GetCurrentQuestInternal(bool allowNewMsq, bool skipPriority = false)
     {
         if (!state.HasQuestManager)
             return QuestReference.NoQuest(MainScenarioQuestState.Unavailable);
 
-        // Prefer accepting MSQ quests, or a turn-in sends the run off on side quests.
+        // A turn-in would otherwise send the run off on side quests.
         (QuestReference msqQuest, string? _) = GetMainScenarioQuest();
         if (msqQuest.CurrentQuest != null && !catalog.IsKnownQuest(msqQuest.CurrentQuest) ||
             SetAsideQuests.Contains(msqQuest.CurrentQuest, msqQuest.Sequence))
@@ -139,6 +150,8 @@ internal sealed class QuestFunctions
 
         if (msqQuest.CurrentQuest != null && !IsQuestAccepted(msqQuest.CurrentQuest))
         {
+            if (allowNewMsq && ChocoboFirst() is { } chocobo)
+                return new(chocobo, state.GetQuestSequence(chocobo.Value), msqQuest.State);
             if (allowNewMsq)
                 return !skipPriority && GetClassQuestFirst(msqQuest.CurrentQuest) is { } classQuest
                     ? new(classQuest, state.GetQuestSequence(classQuest.Value), msqQuest.State)
@@ -147,13 +160,12 @@ internal sealed class QuestFunctions
             msqQuest = QuestReference.NoQuest(msqQuest.State);
         }
 
-        // Follow the to-do list order: its first item is the quest the player picked.
         List<(ElementId Quest, byte Sequence)> trackedQuests = [];
         foreach (ushort trackedQuestId in state.TrackedQuestIds)
         {
             ElementId currentQuest = new QuestId(trackedQuestId);
             byte sequence = state.GetQuestSequence(trackedQuestId);
-            if (catalog.IsKnownQuest(currentQuest) && !SetAsideQuests.Contains(currentQuest, sequence))
+            if (catalog.IsKnownQuest(currentQuest) && !SetAsideQuests.Contains(currentQuest, sequence) && !IsQuestHidden(currentQuest))
                 trackedQuests.Add((currentQuest, sequence));
         }
 
@@ -170,7 +182,6 @@ internal sealed class QuestFunctions
                 CommonTurnIn(firstTrackedQuest);
             if (firstTrackedAlliedSociety != EAlliedSociety.None)
             {
-                // The to-do list only tracks a few quests; the society's other accepted dailies count too.
                 List<(ElementId Quest, byte Sequence)> sameSocietyQuests = [.. trackedQuests.Skip(1)
                     .Concat(state.NormalQuests.Where(x => !x.IsHidden)
                         .Select(x => (Quest: (ElementId)new QuestId(x.QuestId), x.Sequence)))
@@ -179,8 +190,12 @@ internal sealed class QuestFunctions
                     .DistinctBy(x => x.Quest)];
                 if (sameSocietyQuests.Count > 0)
                 {
-                    // Craft materials come with a timed buff (Ixal); craft before going off to another daily.
-                    if (GetWaitingCraft([(firstTrackedQuest, firstTrackedSequence), .. sameSocietyQuests]) is { } craft)
+                    List<(ElementId Quest, byte Sequence)> dailies = [(firstTrackedQuest, firstTrackedSequence), .. sameSocietyQuests];
+                    int carried = state.IsCarrying ? dailies.FindIndex(x => x.Quest == RunningQuest) : -1;
+                    if (carried >= 0)
+                        return new(dailies[carried].Quest, dailies[carried].Sequence, msqQuest.State);
+
+                    if (GetWaitingCraft(dailies) is { } craft)
                         return new(craft.Quest, craft.Sequence, msqQuest.State);
 
                     if (firstTrackedSequence == 255)
@@ -195,8 +210,6 @@ internal sealed class QuestFunctions
                     }
                     else if (!IsOnAlliedSocietyMount())
                     {
-                        // Some Vanu dailies need a talk with an NPC near the issuer first.
-
                         sameSocietyQuests.Insert(0, (firstTrackedQuest, firstTrackedSequence));
 
                         alliedSocietyData.GetCommonNpcs(firstTrackedAlliedSociety,
@@ -206,7 +219,6 @@ internal sealed class QuestFunctions
                         if (normalNpcs.Length > 0)
                         {
                             (ElementId, byte)? talkToNormalNpcs = sameSocietyQuests
-                                // Ixal's npcs stand in other zones; only the ones here are a quick stop.
                                 .Where(x => x.Sequence < 255 && IsInteractSequence(x.Quest, x.Sequence, normalNpcs) &&
                                             StageZone(x.Quest, x.Sequence) == state.TerritoryType)
                                 .Cast<(ElementId, byte)?>()
@@ -224,7 +236,7 @@ internal sealed class QuestFunctions
             return new(firstTrackedQuest, firstTrackedSequence, msqQuest.State);
         }
 
-        ElementId? priorityQuest = skipPriority ? null : NextPriorityQuests
+        ElementId? priorityQuest = skipPriority ? null : ChocoboFirst() ?? NextPriorityQuests
             .Where(x => x.IsAvailable && !SetAsideQuests.Contains(x.QuestId, state.GetQuestSequence(x.QuestId.Value)))
             .Select(x => x.QuestId)
             .FirstOrDefault();
@@ -293,8 +305,7 @@ internal sealed class QuestFunctions
                 return (QuestReference.NoQuest(MainScenarioQuestState.Complete), _L("Main Scenario is complete"));
 
             List<QuestInfo> potentialQuests = catalog.MainScenarioQuests
-                    .Where(x => (x.StartingCity == 0 || x.StartingCity == state.StartTown) &&
-                                IsReadyToAcceptQuest(x.QuestId, ignoreLevel: true) &&
+                    .Where(x => IsReadyToAcceptQuest(x.QuestId, ignoreLevel: true) &&
                                 x.Expansion <= (EExpansionVersion)state.MaxExpansion)
                     .ToList();
             if (potentialQuests.Count == 0)
@@ -302,10 +313,10 @@ internal sealed class QuestFunctions
 
             if (potentialQuests.Count > 1)
             {
-                // The agent data can briefly not know the next quest; this picks the same one it would.
+                // The agent data can briefly not know the next quest.
                 if (potentialQuests.All(x => x.QuestId.Value is 680 or 681 or 682))
                 {
-                    currentQuest = new(681); // The Company You Keep; actual quest will be resolved later in GetCurrentQuest
+                    currentQuest = new(681); // The Company You Keep; GetCurrentQuest picks the right one
                 }
                 else if (potentialQuests.Any(x => x.QuestId.Value == 1583))
                     currentQuest = new(1583); // HW: Over the Wall vs. Onwards and Upwards
@@ -331,7 +342,7 @@ internal sealed class QuestFunctions
         if (IsQuestAccepted(currentQuest) && state.GetQuestProgress(currentQuest.Value)!.IsHidden)
             return (QuestReference.NoQuest(MainScenarioQuestState.Available), ("Quest accepted but hidden"));
 
-        // The quest returned here can be one just completed; 255 is its end sequence.
+        // This can be a quest just completed; 255 is its end sequence.
         if (IsQuestComplete(currentQuest))
             return (QuestReference.NoQuest(MainScenarioQuestState.Unavailable), _LF("Quest {0} complete", currentQuest.Value));
 
@@ -365,14 +376,16 @@ internal sealed class QuestFunctions
     {
         if (!IsQuestAccepted(quest.Id))
             return false;
-        if (!quest.Root.Interruptible)
+        // The game refuses another daily's items while carrying something (1275).
+        if (!quest.Root.Interruptible || sequence > 0 && state.IsCarrying)
             return true;
         if (!alliedSocietyData.Mounts.TryGetValue(state.CurrentMountId, out AlliedSocietyMount? mount))
             return false;
 
         return quest.AllSteps().Any(x => x.Sequence.Sequence > 0 && x.Sequence.Sequence < sequence &&
                    x.Step.DataId is { } dataId && mount.IssuerDataIds.Contains(dataId)) &&
-               Controller.Steps.QuestCleanUp.UsesSocietyMount(quest);
+               // Holding on here hands dailies in one at a time.
+               Controller.Steps.QuestCleanUp.UsesSocietyMount(quest, sequence);
     }
 
     public bool CanQueueSociety(ElementId questId) =>
@@ -380,9 +393,9 @@ internal sealed class QuestFunctions
         (info.AlliedSociety == EAlliedSociety.None ||
          catalog.TryGetQuest(questId, out Quest? quest) && CanQueueSociety(quest) && !NeedsPlayer(quest));
 
-    public bool NeedsPlayer(Quest quest) => NeedsPlayer(quest, automaton?.IsAutoSnipeEnabled == true);
+    public bool NeedsPlayer(Quest quest) => NeedsPlayer(quest, autoSnipe?.IsReady == true);
 
-    // A daily that waits for the player would stall an unattended run and use up the allowance.
+    // A daily that waits for the player would use up the allowance.
     internal static bool NeedsPlayer(Quest quest, bool autoSnipe) =>
         quest.Info.IsRepeatable && quest.AllSteps().Any(x =>
             x.Step.InteractionType is EInteractionType.Instruction or EInteractionType.WaitForManualProgress ||
@@ -417,7 +430,6 @@ internal sealed class QuestFunctions
         return null;
     }
 
-    // Craft materials are used up by the craft, and leftover crafted items don't count for the quest.
     public bool HasCraftMaterials(uint itemId) => state.HasCraftMaterials(itemId);
 
     private (ElementId Quest, byte Sequence) PreferThisZone(List<(ElementId Quest, byte Sequence)> quests)
@@ -440,9 +452,8 @@ internal sealed class QuestFunctions
         return (stage.Steps.FirstOrDefault(x => x.Position != null) ?? stage.Steps.FirstOrDefault())?.TerritoryId;
     }
 
-    private bool IsReadyToCompleteQuest(Quest quest) => state.IsReadyToTurnIn(quest.Info.Name);
+    private bool IsReadyToCompleteQuest(Quest quest) => state.IsReadyToTurnIn(quest.Id.Value);
 
-    // Disabled FATE dailies are done by hand; once the game shows the turn-in, Questionable can hand them in.
     public bool OnlyTurnInLeft(Quest quest, byte sequence) =>
         quest.Root.Disabled && sequence == 255 && IsQuestAccepted(quest.Id) && IsReadyToCompleteQuest(quest);
 
@@ -528,7 +539,7 @@ internal sealed class QuestFunctions
                     }
                 }
 
-                EAetheryteLocation? firstLockedAetheryte = GetFirstLockedAetheryte(quest);
+                EAetheryteLocation? firstLockedAetheryte = GetFirstLockedAetheryte(quest, strict: true);
                 if (firstLockedAetheryte != null)
                     return new(x, _LF("Aetheryte locked: {0}", firstLockedAetheryte));
 
@@ -542,13 +553,13 @@ internal sealed class QuestFunctions
     private ElementId? GetClassQuestFirst(ElementId msq)
     {
         if (_classQuestFirst is { } kept && kept.Msq == msq &&
-            (IsQuestAccepted(kept.Quest) || NextPriorityQuests.Any(x => x.QuestId == kept.Quest && x.IsAvailable)))
+            (CanContinue(kept.Quest) || NextPriorityQuests.Any(x => x.QuestId == kept.Quest && x.IsAvailable)))
             return kept.Quest;
         _classQuestFirst = null;
 
         List<ElementId> classQuests = GetPriorityQuests(onlyClassAndRoleQuests: true);
         QuestStep? msqStart = catalog.TryGetQuest(msq, out Quest? msqData) ? msqData.FindSequence(0)?.FindStep(0) : null;
-        ElementId? pick = classQuests.FirstOrDefault(IsQuestAccepted) ?? NextPriorityQuests
+        ElementId? pick = classQuests.FirstOrDefault(CanContinue) ?? NextPriorityQuests
             .Where(x => x.IsAvailable && classQuests.Contains(x.QuestId) && IsFreeClassQuestDetour(x.QuestId, msqStart))
             .Select(x => x.QuestId)
             .FirstOrDefault();
@@ -561,6 +572,11 @@ internal sealed class QuestFunctions
         return pick;
     }
 
+    // A role quest in a locked zone would hold up the story (3245).
+    internal bool CanContinue(ElementId questId) =>
+        IsQuestAccepted(questId) && !IsQuestHidden(questId) &&
+        !(catalog.TryGetQuest(questId, out Quest? quest) && GetFirstLockedAetheryte(quest, strict: true) != null);
+
     public byte GetQuestSequence(ElementId questId) => state.GetQuestSequence(questId.Value);
 
     public bool IsFreeClassQuestDetour(ElementId questId, QuestStep? teleportStep) =>
@@ -572,7 +588,7 @@ internal sealed class QuestFunctions
         uint current = state.TerritoryType;
         foreach ((QuestSequence _, int _, QuestStep step) in quest.AllSteps())
         {
-            // territory 1 marks steps that never travel
+            // Territory 1 marks steps that never travel.
             if (step.TerritoryId is 0 or 1)
                 continue;
             if (step.TerritoryId != current)
@@ -583,11 +599,15 @@ internal sealed class QuestFunctions
 
     private bool IsWalk((uint From, uint To) change) => state.RegionOf(change.From) == state.RegionOf(change.To);
 
-    // A new character's level 1 class quest starts in another part of the city than the opening quests.
+    // Later regions are opened zone by zone by the story.
+    private static readonly uint[] OpenRegions = [22, 23, 24];
+
+    private bool IsOpenWalk((uint From, uint To) change) => IsWalk(change) && OpenRegions.Contains(state.RegionOf(change.To));
+
     internal bool CanBeDoneWithoutTeleport(Quest quest) =>
         quest.FindSequence(0)?.FindStep(0)?.TerritoryId == state.TerritoryType && ZoneChanges(quest).All(IsWalk);
 
-    internal EAetheryteLocation? GetFirstLockedAetheryte(Quest quest)
+    internal EAetheryteLocation? GetFirstLockedAetheryte(Quest quest, bool strict = false)
     {
         HashSet<EAetheryteLocation> attunedByQuest =
         [
@@ -597,7 +617,7 @@ internal sealed class QuestFunctions
                 .Select(x => x.Aetheryte!.Value)
         ];
 
-        foreach ((uint From, uint To) change in ZoneChanges(quest).Where(x => !IsWalk(x)))
+        foreach ((uint From, uint To) change in ZoneChanges(quest).Where(x => strict ? !IsOpenWalk(x) : !IsWalk(x)))
         {
             IReadOnlyList<EAetheryteLocation> aetherytes = state.AetherytesIn(change.To);
             if (aetherytes.Count > 0 && aetherytes.All(x => !state.IsAetheryteUnlocked(x) && !attunedByQuest.Contains(x)))
@@ -607,7 +627,6 @@ internal sealed class QuestFunctions
         return null;
     }
 
-    // Overestimates: MappingTheRealm may walk some of these instead of teleporting.
     internal int GetTeleportCost(Quest quest)
     {
         if (state.TeleportCosts is not { } teleportCosts)
@@ -668,8 +687,6 @@ internal sealed class QuestFunctions
                         if (QuestData.AllRoleQuestChapters.Any(y => y.Contains(questInfo.NewGamePlusChapter)))
                             return false;
 
-                        // Later job quests can lock skills behind them (e.g. Reaper, Sage).
-
                         return true;
                     })
                     .Select(x => x.QuestId));
@@ -681,8 +698,13 @@ internal sealed class QuestFunctions
             .ToList();
     }
 
-    public bool IsReadyToAcceptQuest(ElementId questId, bool ignoreLevel = false)
+    public bool IsReadyToAcceptQuest(ElementId questId, bool ignoreLevel = false, bool redo = false)
     {
+        // There is no way out of the opening instance (311).
+        if (OpeningQuests.TryGetValue(state.TerritoryType, out ushort opening) && questId.Value != opening &&
+            !state.IsQuestComplete(opening))
+            return false;
+
         catalog.TryGetQuest(questId, out Quest? quest);
         IQuestInfo? info = quest?.Info;
         if (info == null)
@@ -702,7 +724,7 @@ internal sealed class QuestFunctions
             }
             else
             {
-                if (IsQuestComplete(questId))
+                if (IsQuestComplete(questId) && !redo)
                     return false;
             }
         }
@@ -728,6 +750,11 @@ internal sealed class QuestFunctions
         return true;
     }
 
+    // The game keeps a repeatable quest marked complete; it is only redone from the priority list.
+    public bool CanRedoQuest(ElementId elementId) =>
+        catalog.TryGetQuest(elementId, out Quest? quest) && quest.Info is QuestInfo { RepeatsAnytime: true } &&
+        IsQuestComplete(elementId) && IsReadyToAcceptQuest(elementId, ignoreLevel: true, redo: true);
+
     public bool IsQuestAcceptedOrComplete(ElementId elementId) => IsQuestComplete(elementId) || IsQuestAccepted(elementId);
 
     public bool IsQuestAccepted(ElementId elementId)
@@ -743,6 +770,9 @@ internal sealed class QuestFunctions
     }
 
     public bool IsQuestAccepted(QuestId questId) => state.IsQuestAccepted(questId.Value);
+
+    public bool IsQuestHidden(ElementId elementId) =>
+        elementId is QuestId questId && state.GetQuestProgress(questId.Value)?.IsHidden == true;
 
     public bool IsQuestComplete(ElementId elementId)
     {
@@ -848,7 +878,7 @@ internal sealed class QuestFunctions
                 lockedReason.Add(_L("Carrier level"));
         }
 
-        // "an ill-conceived venture" requires to have retainers unlocked
+        // "An Ill-conceived Venture" needs retainers unlocked.
         if ((new ushort[] { 1432, 1433, 1434 }).Contains(questId.Value))
         {
             if (!state.HasRetainers)
@@ -864,13 +894,15 @@ internal sealed class QuestFunctions
         if (!ArePreviousInstancesMet(questInfo))
             lockedReason.Add(_L("Previous duty"));
 
-        if (catalog.TryGetQuest(questId, out Quest? quest) &&
+        // The story moves the player into new zones itself (4860).
+        if (!questInfo.IsMainScenarioQuest && catalog.TryGetQuest(questId, out Quest? quest) &&
             GetFirstLockedAetheryte(quest) is EAetheryteLocation firstLockedAetheryte)
             lockedReason.Add(_LF("Aetheryte locked: {0}", firstLockedAetheryte));
 
         if (QuestData.SpecialPrerequisites.TryGetValue(questId.Value, out QuestPrerequisite? prerequisite) &&
             prerequisite.GetUnmetReason(state) is { } unmetReason)
             lockedReason.Add(unmetReason);
+        lockedReason.AddRange(questInfo.Prerequisites.Select(x => x.GetUnmetReason(state)).OfType<string>());
 
         if (questInfo.IsSeasonalEvent && !questInfo.IsRunning(state.ActiveFestivals))
             lockedReason.Add(_L("Limited time event"));
@@ -933,7 +965,6 @@ internal sealed class QuestFunctions
 
     public bool IsQuestUnobtainable(QuestId questId, ElementId? extraCompletedQuest = null)
     {
-        // The game can remove a quest that presets still list (1006).
         if (!catalog.TryGetQuestInfo(questId, out IQuestInfo? info))
             return true;
 
@@ -952,46 +983,16 @@ internal sealed class QuestFunctions
 
         if (questInfo.QuestLocks.Count > 0)
         {
-            int completedQuests = questInfo.QuestLocks.Count(x => IsQuestComplete(x) || x.Equals(extraCompletedQuest));
-            if (questInfo.QuestLockJoin == EQuestJoin.All && questInfo.QuestLocks.Count == completedQuests)
+            int startedQuests = questInfo.QuestLocks.Count(x => IsQuestAcceptedOrComplete(x) || x.Equals(extraCompletedQuest));
+            if (questInfo.QuestLockJoin == EQuestJoin.All && questInfo.QuestLocks.Count == startedQuests)
                 return true;
 
-            if (questInfo.QuestLockJoin == EQuestJoin.AtLeastOne && completedQuests > 0)
-                return true;
-        }
-
-        if (catalog.GetLockedClassQuests().Contains(questId))
-            return true;
-
-        byte startingCity = state.StartTown;
-        if (questInfo.StartingCity > 0 && questInfo.StartingCity != startingCity)
-            return true;
-
-        if (questId.Value == 674 && startingCity == 3)
-            return true;
-        if (questId.Value == 673 && startingCity != 3)
-            return true;
-
-        Dictionary<ushort, Job> closeToHomeQuests = new()
-        {
-            { 108, Job.MRD },
-            { 109, Job.ACN },
-            { 85, Job.LNC },
-            { 123, Job.ARC },
-            { 124, Job.CNJ },
-            { 568, Job.GLA },
-            { 569, Job.PGL },
-            { 570, Job.THM }
-        };
-
-        // The starter-city NPC offers every Close to Home quest; once one started, the others are unavailable.
-        if (closeToHomeQuests.TryGetValue(questId.Value, out Job neededStartingClass) &&
-            closeToHomeQuests.Any(x => IsQuestAcceptedOrComplete(new QuestId(x.Key))))
-        {
-            Job actualStartingClass = (Job)state.FirstClass;
-            if (actualStartingClass != neededStartingClass)
+            if (questInfo.QuestLockJoin == EQuestJoin.AtLeastOne && startedQuests > 0)
                 return true;
         }
+
+        if (catalog.GetLockedClassQuests((Job)state.FirstClass).Contains(questId))
+            return true;
 
         if (IsQuestRemoved(questId))
             return true;
@@ -1018,6 +1019,9 @@ internal sealed class QuestFunctions
     }
 
     private static bool IsQuestRemoved(QuestId questId) => questId.Value is 487 or 1428 or 1429;
+
+    public bool ArePreviousQuestsMet(ElementId questId, ElementId currentQuest) =>
+        !catalog.TryGetQuestInfo(questId, out IQuestInfo? info) || ArePreviousQuestsMet(info, currentQuest);
 
     private bool ArePreviousQuestsMet(IQuestInfo questInfo, ElementId? extraCompletedQuest)
     {
@@ -1066,7 +1070,6 @@ internal sealed class QuestFunctions
 
         return false;
     }
-
 
     public bool HasClassJobAtQuestLevel(ElementId questId)
     {

@@ -10,7 +10,7 @@ internal sealed class BossModIpc : Ipc, IDisposable
     public override bool IsReady() => IpcInvoke.SafeFunc(() =>
         {
             var _ = _getActivePreset();
-            return IsLoaded();
+            return ProviderLoaded();
         }, fallback: false);
     public enum EPreset
     {
@@ -20,7 +20,7 @@ internal sealed class BossModIpc : Ipc, IDisposable
     }
 
     private const string PluginName = "BossMod";
-    private const string ProviderLostReason = "BossMod disappeared. Check its settings and stop its presets, then confirm it is stopped.";
+    private static LocalText ProviderLostReason => _LE("BossMod disappeared. Check its settings and stop its presets, then confirm it is stopped.");
 
     private static readonly ReadOnlyDictionary<EPreset, PresetDefinition> PresetDefinitions = new Dictionary<EPreset, PresetDefinition>
     {
@@ -66,9 +66,9 @@ internal sealed class BossModIpc : Ipc, IDisposable
 
     public bool HasQuestBattle => _session is { IsQuestBattle: true };
     public bool HasPendingCleanup => _session is { Stopping: true };
-    public string? CleanupReason => _session?.Reason;
+    public string? CleanupReason => _session?.Reason?.Shown;
 
-    // GetActive alone cannot establish idle: Boss Mod also returns null for multiple presets.
+    // Boss Mod also returns null for multiple presets.
     public bool CanConfirmStopped
     {
         get
@@ -91,7 +91,7 @@ internal sealed class BossModIpc : Ipc, IDisposable
         if (!CanConfirmStopped)
             return false;
 
-        // The old BossMod is gone; don't restore its snapshot into the new one.
+        // The old Boss Mod is gone; don't restore its snapshot into the new one.
         _session = null;
         TryRemovePresets();
         return true;
@@ -114,7 +114,7 @@ internal sealed class BossModIpc : Ipc, IDisposable
     {
         try
         {
-            return _getActivePresets().Count;
+            return ActivePresets().Count;
         }
         catch (Exception e) when (IpcInvoke.IsMissing(e))
         {
@@ -130,6 +130,32 @@ internal sealed class BossModIpc : Ipc, IDisposable
 
     public bool RebornWithoutBossMod() => IsRebornInstalled() && !IsLoaded();
 
+    private bool ProviderLoaded() => IsLoaded() || RebornWithoutBossMod();
+
+    // Reborn has no AIConfig.Enabled; reading it returns an error text.
+    private bool HasOldAi() => !RebornWithoutBossMod();
+
+    // Reborn has no Presets.GetActiveList, only its one active preset.
+    private List<string> ActivePresets() => ActivePresets(_getActivePresets, _getActivePreset, RebornWithoutBossMod);
+
+    internal static List<string> ActivePresets(Func<List<string>> list, Func<string?> single, Func<bool> rebornAlone)
+    {
+        try
+        {
+            return list();
+        }
+        catch (Exception e) when (IpcInvoke.IsMissing(e) && rebornAlone())
+        {
+            return single() is { } active ? [active] : [];
+        }
+    }
+
+    public bool RebornOnSoloDuty(QuestController.QuestProgress? quest) =>
+        RebornSoloDuty(quest?.FindStep()?.InteractionType, RebornWithoutBossMod());
+
+    internal static bool RebornSoloDuty(EInteractionType? step, bool rebornAlone) =>
+        rebornAlone && step == EInteractionType.SinglePlayerDuty;
+
     private PresetDefinition AddPreset(EPreset preset)
     {
         PresetDefinition definition = PresetDefinitions[preset];
@@ -137,13 +163,13 @@ internal sealed class BossModIpc : Ipc, IDisposable
         if (!_written.Contains(definition.Name) || _getPreset(definition.Name) == null)
         {
             if (!_createPreset(definition.Content, true))
-                throw new TaskException($"BossMod rejected creation of preset '{definition.Name}'.");
+                throw new TaskException(_LE("BossMod rejected creation of preset '{0}'.", definition.Name));
             _written.Add(definition.Name);
         }
         return definition;
     }
 
-    // Not per fight: every BossMod create or delete rewrites its whole preset file.
+    // Every create or delete rewrites Boss Mod's whole preset file.
     public void RemovePresets()
     {
         _removePending = true;
@@ -160,8 +186,7 @@ internal sealed class BossModIpc : Ipc, IDisposable
         {
             if (_written.Count > 0)
             {
-                // Still active after cleanup means it was the user's own active preset before QST started.
-                List<string> active = _getActivePresets();
+                List<string> active = ActivePresets();
                 foreach (string name in _written.Where(x => !active.Contains(x)))
                     _deletePreset(name);
                 _written.Clear();
@@ -170,7 +195,6 @@ internal sealed class BossModIpc : Ipc, IDisposable
         }
         catch (Exception)
         {
-            // Retried after the next cleanup.
         }
     }
 
@@ -190,8 +214,8 @@ internal sealed class BossModIpc : Ipc, IDisposable
                 OverrideSetting(session, "ZoneModuleConfig", "EnableQuestBattles", true);
             }
             PresetDefinition definition = AddPreset(preset);
-            // Boss Mod's old AI fights the presets, so it is switched off for good and never put back.
-            if (ReadSetting("AIConfig", "Enabled"))
+            // Boss Mod's old AI fights the presets.
+            if (HasOldAi() && ReadSetting("AIConfig", "Enabled"))
                 WriteSetting("AIConfig", "Enabled", false);
 
             string? previousExpected = session.ExpectedPreset;
@@ -202,22 +226,22 @@ internal sealed class BossModIpc : Ipc, IDisposable
             {
                 session.ExpectedPreset = previousExpected;
                 session.PresetPending = previousPending;
-                throw new TaskException($"BossMod rejected activation of preset '{definition.Name}'.");
+                throw new TaskException(_LE("BossMod rejected activation of preset '{0}'.", definition.Name));
             }
         }
         catch (Exception e)
         {
             MarkFailed(session, e);
-            throw e is NeedsPlayerException && !session.ProviderLost
-                ? new NeedsPlayerException(session.Reason!, e)
-                : new TaskException(session.Reason!, e);
+            throw e is NeedsPlayerException || session.ProviderLost
+                ? new NeedsPlayerException(session.Reason!.Value, e)
+                : new TaskException(session.Reason!.Value, e);
         }
     }
 
     private Session Acquire(bool questBattle)
     {
         if (HasPendingCleanup)
-            throw new TaskException(CleanupReason!);
+            throw new TaskException(_session?.Reason ?? _LE("Waiting for BossMod cleanup."));
         if (_session != null)
         {
             VerifyPreset();
@@ -225,11 +249,11 @@ internal sealed class BossModIpc : Ipc, IDisposable
             return _session;
         }
 
-        // Reborn answers Boss Mod's IPC names too, and its replies fail the setting reads (AIConfig.Enabled).
-        if (IsRebornInstalled())
+        // With both loaded, either one may answer until PluginSwitch has reloaded Boss Mod.
+        if (IsRebornInstalled() && IsLoaded())
             throw new NeedsPlayerException(_L("Boss Mod Reborn is loaded and answers Boss Mod's calls. Disable Boss Mod Reborn and use Boss Mod."));
         if (!ProviderAvailable())
-            throw new NeedsPlayerException("Boss Mod isn't answering. Turn Boss Mod off and on again in /xlplugins, then restart Questionable.");
+            throw new NeedsPlayerException(_LE("Boss Mod isn't answering. Turn Boss Mod off and on again in /xlplugins, then restart Questionable."));
 
         return _session = new Session(questBattle);
     }
@@ -237,15 +261,15 @@ internal sealed class BossModIpc : Ipc, IDisposable
     public void VerifyPreset()
     {
         if (_session is not { } session)
-            throw new TaskException("Questionable's BossMod preset is no longer active.");
+            throw new TaskException(_LE("Questionable's BossMod preset is no longer active."));
         if (session.Stopping)
-            throw session.ControlLost && !session.ProviderLost
-                ? new NeedsPlayerException(session.Reason!)
-                : new TaskException(session.Reason!);
+            throw session.ControlLost || session.ProviderLost
+                ? new NeedsPlayerException(session.Reason!.Value)
+                : new TaskException(session.Reason!.Value);
         try
         {
             EnsureProvider(session);
-            List<string> active = session.PresetPending ? _getActivePresets() : [];
+            List<string> active = session.PresetPending ? ActivePresets() : [];
             EPresetCheck check = session.PresetPending
                 ? CheckPreset(active, session.ExpectedPreset, session.SwitchedBack)
                 : EPresetCheck.Ok;
@@ -254,8 +278,8 @@ internal sealed class BossModIpc : Ipc, IDisposable
                 session.SwitchedBack = true;
                 _logger.LogWarning("Another plugin switched BossMod away from {Preset} (active: {Active}); switching it back once",
                     session.ExpectedPreset, PresetNames(active));
-                // Boss Mod re-adds its AI preset on every rebuild while its AI is on (/vbm ai on), so the AI goes off again too.
-                if (active.Contains(AiPreset) && ReadSetting("AIConfig", "Enabled"))
+                // Boss Mod re-adds its AI preset on every rebuild while its AI is on.
+                if (active.Contains(AiPreset) && HasOldAi() && ReadSetting("AIConfig", "Enabled"))
                 {
                     WriteSetting("AIConfig", "Enabled", false);
                     _chatGui.Print(_L("Boss Mod's AI was switched on during the fight; Questionable switched it off again, since it fights Questionable's preset."),
@@ -263,7 +287,7 @@ internal sealed class BossModIpc : Ipc, IDisposable
                 }
                 if (_setPreset(session.ExpectedPreset!))
                 {
-                    active = _getActivePresets();
+                    active = ActivePresets();
                     check = CheckPreset(active, session.ExpectedPreset, session.SwitchedBack);
                 }
             }
@@ -272,17 +296,16 @@ internal sealed class BossModIpc : Ipc, IDisposable
                 session.ControlLost = true;
                 session.PresetPending = false;
                 throw new NeedsPlayerException(active.Contains(AiPreset)
-                    ? "Boss Mod's AI was switched on during Questionable's fight (/vbm ai on). Switch it off with /vbm ai off, then restart Questionable."
-                    : $"BossMod's active preset changed to {PresetNames(active)}. Stop its presets, then confirm it is stopped.");
+                    ? _LE("Boss Mod's AI was switched on during Questionable's fight (/vbm ai on). Switch it off with /vbm ai off, then restart Questionable.")
+                    : _LE("BossMod's active preset changed to {0}. Stop its presets, then confirm it is stopped.", PresetNames(active)));
             }
         }
         catch (Exception e)
         {
             MarkFailed(session, e);
-            // Another plugin's preset is the player's setup, not a bug worth an error zip.
-            throw e is NeedsPlayerException && !session.ProviderLost
-                ? new NeedsPlayerException(session.Reason!, e)
-                : new TaskException(session.Reason!, e);
+            throw e is NeedsPlayerException || session.ProviderLost
+                ? new NeedsPlayerException(session.Reason!.Value, e)
+                : new TaskException(session.Reason!.Value, e);
         }
     }
 
@@ -291,7 +314,7 @@ internal sealed class BossModIpc : Ipc, IDisposable
         if (HasPendingCleanup)
         {
             if (!StopPreset())
-                throw new TaskException(CleanupReason!);
+                throw new TaskException(_session?.Reason ?? _LE("Waiting for BossMod cleanup."));
         }
         else if (HasQuestBattle)
             VerifyPreset();
@@ -300,7 +323,7 @@ internal sealed class BossModIpc : Ipc, IDisposable
     public void StopQuestBattle()
     {
         if (HasQuestBattle && !StopPreset())
-            throw new TaskException(CleanupReason!);
+            throw new TaskException(_session?.Reason ?? _LE("Waiting for BossMod cleanup."));
     }
 
     public bool PausePreset() => SetPaused(paused: true);
@@ -319,16 +342,16 @@ internal sealed class BossModIpc : Ipc, IDisposable
                 if (session.PausedPreset != null)
                     return true;
                 session.PausedPreset = session.ExpectedPreset ??
-                    throw new TaskException("Questionable has no BossMod preset to pause.");
+                    throw new TaskException(_LE("Questionable has no BossMod preset to pause."));
             }
             string? desired = paused ? null : session.PausedPreset ??
-                throw new TaskException("Questionable has no paused BossMod preset to resume.");
+                throw new TaskException(_LE("Questionable has no paused BossMod preset to resume."));
             session.ExpectedPreset = desired;
             bool accepted = desired == null ? ClearPreset() : _setPreset(desired);
             if (!accepted ||
                 (ActivePresetCount() > 1) ||
                 !string.Equals(_getActivePreset(), desired, StringComparison.Ordinal))
-                throw new TaskException("BossMod rejected the combat item rotation change.");
+                throw new TaskException(_LE("BossMod rejected the combat item rotation change."));
             if (!paused)
                 session.PausedPreset = null;
             return true;
@@ -351,7 +374,7 @@ internal sealed class BossModIpc : Ipc, IDisposable
             if (session.PresetPending)
             {
                 if (!ClearPreset())
-                    throw new TaskException("BossMod rejected turning its presets off.");
+                    throw new TaskException(_LE("BossMod rejected turning its presets off."));
                 session.PresetPending = false;
             }
         }
@@ -375,7 +398,6 @@ internal sealed class BossModIpc : Ipc, IDisposable
         Lost,
     }
 
-    // Another plugin may switch the preset once per fight and gets switched back; a second switch is a real conflict.
     private const string AiPreset = "VBM Multibox";
 
     internal static string PresetNames(IReadOnlyList<string> active) =>
@@ -388,7 +410,7 @@ internal sealed class BossModIpc : Ipc, IDisposable
         return switchedBack || expected == null ? EPresetCheck.Lost : EPresetCheck.SwitchBack;
     }
 
-    // ClearActive returns false when no preset is active, which is already the state we want.
+    // False also means no preset was active.
     private bool ClearPreset() =>
         _clearPreset() ||
         (_getActivePreset() == null && ActivePresetCount() is null or 0);
@@ -400,7 +422,7 @@ internal sealed class BossModIpc : Ipc, IDisposable
         bool available;
         try
         {
-            available = IsLoaded() && IsSupported();
+            available = ProviderLoaded() && IsSupported();
         }
         catch (Exception)
         {
@@ -419,7 +441,7 @@ internal sealed class BossModIpc : Ipc, IDisposable
         if (session.ProviderLost || !ProviderAvailable())
         {
             session.ProviderLost = true;
-            throw new TaskException(ProviderLostReason);
+            throw new NeedsPlayerException(ProviderLostReason);
         }
     }
 
@@ -430,7 +452,7 @@ internal sealed class BossModIpc : Ipc, IDisposable
             session.ProviderLost = true;
         session.Reason = session.ProviderLost
             ? ProviderLostReason
-            : exception.Message;
+            : TaskException.TextOf(exception);
     }
 
     private void OverrideSetting(Session session, string type, string field, bool value)
@@ -471,13 +493,13 @@ internal sealed class BossModIpc : Ipc, IDisposable
 
     private bool ReadSetting(string type, string field)
     {
-        // BossMod's Configuration endpoint calls ConfigRoot.ConsoleCommand directly, without "cfg".
+        // This endpoint takes the command without "cfg".
         IReadOnlyList<string> result = _configurationCommand([type, field], false);
         if (result.Count != 1 || !bool.TryParse(result[0], out bool value))
         {
             if (Svc.PluginInterface.InstalledPlugins.Any(x => x.InternalName == "BossModReborn"))
                 throw new NeedsPlayerException(_L("Boss Mod Reborn didn't unload cleanly and still answers Boss Mod's calls. Restart the game, then restart Questionable."));
-            throw new TaskException($"Unable to read BossMod setting {type}.{field}.");
+            throw new TaskException(_LE("Unable to read BossMod setting {0}.{1}.", type, field));
         }
         return value;
     }
@@ -486,7 +508,7 @@ internal sealed class BossModIpc : Ipc, IDisposable
     {
         IReadOnlyList<string> result = _configurationCommand([type, field, value ? "true" : "false"], false);
         if (result.Count != 0 || ReadSetting(type, field) != value)
-            throw new TaskException($"BossMod rejected setting {type}.{field} to {value}.");
+            throw new TaskException(_LE("BossMod rejected setting {0}.{1} to {2}.", type, field, value));
     }
 
     private sealed class Session(bool questBattle)
@@ -499,7 +521,7 @@ internal sealed class BossModIpc : Ipc, IDisposable
         public bool Stopping { get; set; }
         public bool ProviderLost { get; set; }
         public bool ControlLost { get; set; }
-        public string? Reason { get; set; }
+        public LocalText? Reason { get; set; }
         public List<SettingOverride> Settings { get; } = [];
     }
 

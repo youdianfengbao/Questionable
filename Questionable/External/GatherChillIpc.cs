@@ -27,7 +27,6 @@ internal sealed class GatherChillIpc : Ipc, IDisposable
     }
 
     public override string InternalName => "GatherChill";
-    // Only the current Gather & Chill is supported; answering at all means it is loaded.
     public bool IsAvailable() => GetBusy() != null;
     public override bool IsReady() => IsAvailable();
     public bool? GetBusy() => Read(_isBusy);
@@ -56,7 +55,6 @@ internal sealed class GatherChillIpc : Ipc, IDisposable
                 return GatherStartResult.Started;
             }
 
-            // Gather & Chill's refusals use the same numbers as GatherStartResult.
             if (result != (int)GatherStartResult.Started && Enum.IsDefined((GatherStartResult)result) &&
                 result >= (int)GatherStartResult.Busy)
             {
@@ -171,7 +169,6 @@ internal sealed class GatherChillProvider(GatherChillIpc gatherChillIpc, Gatheri
         return busy == true || (busy == null && gatherChillIpc.IsAvailable());
     }
 
-    // Gathering always goes through Gather & Chill; steps naming a quest-specific node (e.g. 3833) still walk there.
     public override bool HandlesTravel(QuestStep step) => step is { InteractionType: EInteractionType.Gather, DataId: null };
 
     public override OperationStatusView? GetStatusView() => StatusView(
@@ -192,7 +189,7 @@ internal sealed class GatherChillProvider(GatherChillIpc gatherChillIpc, Gatheri
 
 [RegisterSingleton]
 internal sealed class GatheringState(TimeProvider? timeProvider = null)
-    : PluginOperationState("Gather & Chill", "gathering quest items", timeProvider)
+    : PluginOperationState("Gather & Chill", () => _LE("gathering quest items"), timeProvider)
 {
     public void ObserveJob(Guid id, ExternalOperationStatus status, string message) =>
         ObserveStatus(id, status, message);
@@ -206,7 +203,7 @@ internal sealed class GatheringController(
     ICondition condition,
     IDataManager dataManager)
 {
-    // Gather & Chill can circle nodes it never finds valid (Latex on a Lv1 Botanist); QST waited forever.
+    // Gather & Chill can circle nodes it never finds valid.
     internal static readonly TimeSpan NoProgressLimit = TimeSpan.FromMinutes(5);
 
     public enum EStatus
@@ -224,19 +221,19 @@ internal sealed class GatheringController(
     {
         id = null;
         if (operation.HasOperation)
-            throw new TaskException(operation.BlockReason!);
+            throw new TaskException(operation.Block!.Value);
         if (request.ItemId == 0 || request.Quantity <= 0 || request.Collectability > short.MaxValue)
-            throw new TaskException("Invalid gathering item, quantity or collectability");
+            throw new TaskException(_LE("Invalid gathering item, quantity or collectability"));
         int remaining = request.Quantity - GetItemCount(request);
         if (remaining <= 0)
             return false;
 
         if (!gatherChillIpc.IsReady())
-            throw NeedsPlayerException.PluginMissing("Gather & Chill", "gathering");
+            throw NeedsPlayerException.PluginMissing("Gather & Chill", _LE("gathering"));
         if (gatherChillIpc.GetBusy() != false)
-            throw new NeedsPlayerException("Gather & Chill is busy or unavailable; finish its current work before gathering quest items");
+            throw new NeedsPlayerException(_LE("Gather & Chill is busy or unavailable; finish its current work before gathering quest items"));
         if (!gatherChillIpc.CanGather(request.ItemId))
-            throw new TaskException($"Gather & Chill can't gather item {request.ItemId}");
+            throw new TaskException(_LE("Gather & Chill can't gather item {0}", request.ItemId));
 
         movementController.Stop();
         _request = request;
@@ -247,16 +244,16 @@ internal sealed class GatheringController(
         if (result is GatherStartResult.Started or GatherStartResult.Uncertain)
             id = operation.Id;
         if (result != GatherStartResult.Started)
-            throw new TaskException($"Gather & Chill didn't start gathering {request.ItemId} ({result}): {message}");
+            throw new TaskException(_LE("Gather & Chill didn't start gathering {0} ({1}): {2}", request.ItemId, result, message));
         return true;
     }
 
     public EStatus Update(Guid? id)
     {
         if (!id.HasValue || id != operation.Id || _request == null)
-            throw new TaskException("Gather & Chill is no longer running Questionable's request");
+            throw new TaskException(_LE("Gather & Chill is no longer running Questionable's request"));
         if (operation.NeedsConfirmation || operation.IsAbandoned)
-            throw new TaskException(operation.BlockReason!);
+            throw new TaskException(operation.Block!.Value);
         if (!operation.IsFinished)
         {
             CheckProgress(_request);
@@ -269,7 +266,7 @@ internal sealed class GatheringController(
         bool satisfied = status == ExternalOperationStatus.Succeeded && GetItemCount(request) >= request.Quantity;
         if (!satisfied && status == ExternalOperationStatus.Succeeded)
         {
-            // The last gathered item can reach the bags after Gather & Chill reports success.
+            // The last item can arrive after Gather & Chill reports success.
             _shortSince ??= TimeProvider.System.GetTimestamp();
             if (TimeProvider.System.GetElapsedTime(_shortSince.Value) < TimeSpan.FromSeconds(2))
                 return EStatus.Gathering;
@@ -281,10 +278,12 @@ internal sealed class GatheringController(
             return EStatus.Complete;
 
         if (status == ExternalOperationStatus.Cancelled)
-            throw new NeedsPlayerException(string.Create(CultureInfo.InvariantCulture,
-                $"Gather & Chill was stopped before it gathered {request.Quantity} {ItemName(request.ItemId)}. Restart Questionable to carry on."));
+            throw new NeedsPlayerException(_LE("Gather & Chill was stopped before it gathered {0} {1}. Restart Questionable to carry on.", request.Quantity, ItemName(request.ItemId)));
 
-        throw new TaskException(string.Create(CultureInfo.InvariantCulture, $"Gather & Chill ended ({status}) without completing {request.Quantity}x {request.ItemId} at collectability {request.Collectability}: {message}"));
+        if (NeedsBagSpace(status, Inventory.FreeSlots()))
+            throw new NeedsPlayerException(_LE("Gather & Chill stops gathering when your inventory has only one free slot. Make room, then restart Questionable."));
+
+        throw new TaskException(_LE("Gather & Chill ended ({0}) without completing {1}x {2} at collectability {3}: {4}", status, request.Quantity, request.ItemId, request.Collectability, message));
     }
 
     private void CheckProgress(Request request)
@@ -303,12 +302,15 @@ internal sealed class GatheringController(
 
         gatherChillIpc.CancelWork();
         _request = null;
-        throw new NeedsPlayerException(string.Create(CultureInfo.InvariantCulture,
-            $"Gather & Chill gathered no {ItemName(request.ItemId)} for {NoProgressLimit.TotalMinutes} minutes, so Questionable stopped it. Gather them yourself or check Gather & Chill, then restart Questionable."));
+        throw new NeedsPlayerException(_LE("Gather & Chill gathered no {0} for {1} minutes, so Questionable stopped it. Gather them yourself or check Gather & Chill, then restart Questionable.", ItemName(request.ItemId), NoProgressLimit.TotalMinutes));
     }
 
     internal static bool IsStalled(TimeSpan sinceProgress, bool gathering) =>
         !gathering && sinceProgress >= NoProgressLimit;
+
+    // Gather & Chill reports a full bag as having nothing left to gather (2009).
+    internal static bool NeedsBagSpace(ExternalOperationStatus status, int freeSlots) =>
+        status == ExternalOperationStatus.Failed && freeSlots <= 1;
 
     private string ItemName(uint itemId)
     {
@@ -318,7 +320,6 @@ internal sealed class GatheringController(
         }
         catch (Exception)
         {
-            // Falls back to the id; the stop message matters more than the name.
         }
 
         return itemId.ToString(CultureInfo.InvariantCulture);
@@ -341,9 +342,9 @@ internal sealed class GatheringController(
     {
         InventoryManager* inventoryManager = InventoryManager.Instance();
         if (inventoryManager == null)
-            throw new TaskException("Inventory is unavailable; cannot verify gathering");
+            throw new TaskException(_LE("Inventory is unavailable; cannot verify gathering"));
 
-        // Quest-only items (EventItem ids) sit in Key Items, which the normal count skips.
+        // EventItem ids sit in Key Items, which the normal count skips.
         if (request.ItemId >= EventItemStart)
             return inventoryManager->GetItemCountInContainer(request.ItemId, InventoryType.KeyItems);
 

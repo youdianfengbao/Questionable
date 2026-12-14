@@ -1,0 +1,5 @@
+- "A Labyrinthine Descent" now waits for Alisaie at the last spot instead of walking back to her. -Kage
+- "Mogmug's Trial" no longer gets stuck right after you accept it. -Kage
+- "Bringing out the Dead" no longer goes back inside the Vesper Bay gate when you start it again outside. -Kage
+- "Harder than Rock" no longer stands still after the first stone, and skips stones you've already done. -Kage
+- Questionable no longer walks in a straight line to places MappingTheRealm can't route to yet, or opens the door of the back room in the Waking Sands itself. MappingTheRealm now handles the whole way, so some quests may stop at such a spot until it supports them. Jumps still work as before. -Kage

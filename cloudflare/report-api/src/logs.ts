@@ -1,3 +1,4 @@
+import type { ZipNotice } from "./discord";
 import { CHARACTER, QUEST } from "./validate";
 
 export const MAX_ZIP_BYTES = 10 * 1024 * 1024;
@@ -7,8 +8,8 @@ const LIST_LIMIT = 100;
 // No 0/O, 1/I/L: players read the code off the chat and type it into Discord.
 const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const VERSION = /^\d{1,5}(\.\d{1,5}){1,3}$/;
-// Builds before 2.0, and copies of 2.0 that carry an old version (15.756.3.1673), can't be matched to our code.
-const MIN_VERSION = "16.0.0.0";
+// Older builds report problems that are already fixed, and copies with an old version (15.756.3.1673) don't match our code.
+const MIN_VERSION = "16.0.0.19";
 const ZIP_KINDS = ["path", "mtr", "death", "step", "other", "artisan", "autoduty", "feesh", "gatherchill", "knightshopper", "vnavmesh"] as const;
 
 const ZIP_COLUMNS = "code, quest_id, kind, version, size, created_at, sequence, step, path, interaction, territory, task, error, error_group";
@@ -205,7 +206,7 @@ export function errorGroup(error: string | null): string | null {
 }
 
 export async function postZip(request: Request, env: Env, url: URL,
-  hashCharacter: (character: string) => Promise<string>): Promise<Response> {
+  hashCharacter: (character: string) => Promise<string>, onStored?: (zip: ZipNotice) => void): Promise<Response> {
   // Errors between quests have no quest.
   const quest = url.searchParams.get("quest");
   const character = url.searchParams.get("character") ?? "";
@@ -252,6 +253,8 @@ export async function postZip(request: Request, env: Env, url: URL,
         await env.DB.prepare("DELETE FROM zips WHERE code = ?").bind(code).run();
         throw error;
       }
+      onStored?.({ code, quest, kind, version, size: bytes.byteLength, sequence: summary.sequence, step: summary.step,
+        territory: summary.territory, task: summary.task, error: summary.error });
       return json({ code });
     }
   }

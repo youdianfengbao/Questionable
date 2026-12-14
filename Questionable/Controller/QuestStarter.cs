@@ -15,7 +15,7 @@ internal sealed class QuestStarter(
     Steps.Common.Mail.Factory mail,
     SatisfyIpc satisfy,
     CustomDeliveries customDeliveries,
-    BossModIpc bossMod,
+    MappingTheRealmIpc mappingTheRealm,
     Configuration configuration,
     IDataManager dataManager,
     IChatGui chatGui,
@@ -27,11 +27,16 @@ internal sealed class QuestStarter(
 
     public bool CanStartQuest(string label)
     {
+        if (mappingTheRealm.IsOutdated())
+        {
+            logger.LogWarning("Quest start {Label} blocked: MappingTheRealm is too old", label);
+            chatGui.PrintError(_L("Your MappingTheRealm is too old. Update it to 1.0.0.20 or newer in the plugin installer, then start Questionable again."),
+                CommandHandler.MessageTag, CommandHandler.TagColor);
+            return false;
+        }
+
         if (questController.CanPrepareQuestTasks())
         {
-            if (bossMod.RebornWithoutBossMod())
-                chatGui.PrintError(_L("Boss Mod Reborn is loaded. Questionable doesn't work with it, so combat and quest battles can fail. Disable Boss Mod Reborn and use Boss Mod instead."),
-                    CommandHandler.MessageTag, CommandHandler.TagColor);
             return true;
         }
 
@@ -63,7 +68,6 @@ internal sealed class QuestStarter(
             return;
         }
 
-        // Before the first step's tasks are made, so a start-of-questing detour can join them.
         Started?.Invoke(this, EventArgs.Empty);
         questController.ExecuteNextStep();
     }

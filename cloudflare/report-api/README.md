@@ -24,8 +24,18 @@ npx wrangler d1 create qst-reports           # copy the database_id into wrangle
 npx wrangler r2 bucket create qst-report-zips
 npm run db:migrate:remote
 npx wrangler secret put CHARACTER_SALT       # any long random string; never change it
+npx wrangler secret put DISCORD_WEBHOOK_URL  # optional, see Discord below
 npm run deploy
 ```
+
+## Discord
+
+With a `DISCORD_WEBHOOK_URL` secret, the Worker posts to that channel:
+
+- each uploaded error zip: its code, quest, problem, QST version, step, territory, task and error, after the upload has answered;
+- a daily summary at midnight Central European time (summer time included), right after the daily clean-up: the last 24 hours' problem reports, worked reports and zips, the status page's counts, the quests with the most problems and errors seen in more than one zip. Days with no reports and no zips are skipped.
+
+Make the webhook in the channel's settings (Integrations → Webhooks → New Webhook → Copy Webhook URL). Without the secret nothing is sent. A failed post is logged and never fails an upload or the clean-up. No character hashes are sent, and player text can't ping anyone.
 
 ## Admins
 
@@ -61,7 +71,7 @@ PowerShell for a random salt: `$b = [byte[]]::new(32); [Security.Cryptography.Ra
 | `GET /v2/admin/reports?quest=<quest>` | admins | `{ snapshot, reports }`, including historical problem reports, report IDs, resolution time/admin and whether each is the current meaningful report for that character/path. |
 | `POST /v2/admin/resolve` | admins | `{ quest, id }`; resolves that report ID only, preserving history. |
 | `POST /v2/admin/verify` | admins | `{ quest, path, snapshot }`; records verification and atomically resolves that path's problems through the viewed snapshot. Newer reports stay open. |
-| `POST /v2/logs?character=&quest=&kind=&version=` | players | Body: the zip (must contain `report.txt`, at most 10 MB); `quest`, `kind` and `version` are optional; a `version` below 16.0.0.0 is refused with 400. Returns `{ code }`. 1 per minute per IP. |
+| `POST /v2/logs?character=&quest=&kind=&version=` | players | Body: the zip (must contain `report.txt`, at most 10 MB); `quest`, `kind` and `version` are optional; a `version` below 16.0.0.19 is refused with 400. Returns `{ code }`. 1 per minute per IP. |
 | `GET /v2/admin/logs` | admins, viewers | `{ zips, next, total }` (total = every zip the filters match): newest 100; `?quest=<quest>`, `?kind=path\|mtr\|death\|step\|other\|none` (none = no problem sent), `?from=<version>` for this QST version or newer (e.g. `16.0.0.4`), `?group=<error_group>` for one error group, `?before=<next>` for the next page; `?code=<code>` for one zip. Each zip also has `sequence`, `step`, `path`, `interaction`, `territory`, `task`, `error` and `error_group`, null for zips without a `report.json`. |
 | `GET /v2/admin/logs/groups` | admins, viewers | `{ groups }`: up to 100 error groups, most zips first, each `{ group, zips, quests, players, kinds, first, latest, example }`; `players` counts distinct characters. Takes the same `quest`, `kind` and `from` filters. The status page shows them with "Group by error". |
 | `GET /v2/admin/logs/<code>` | admins, viewers | The zip as a download. |

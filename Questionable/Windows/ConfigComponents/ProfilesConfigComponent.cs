@@ -171,6 +171,14 @@ internal sealed class ProfilesConfigComponent
         }
 
         ImGuiComponents.HelpMarker(_L("Only while questing through the character list. For duties such as Thornmarch: each character stops there and the list moves on to the next, so you can run them together later. Applies even if the duty could be run unsynced."));
+        bool stopButtonsEndList = Configuration.Characters.StopButtonsEndList;
+        if (ImGui.Checkbox(_L("Quest window stop buttons end the whole list"), ref stopButtonsEndList))
+        {
+            Configuration.Characters.StopButtonsEndList = stopButtonsEndList;
+            Save();
+        }
+
+        ImGuiComponents.HelpMarker(_L("Only while questing through the character list. A stop you arm in the quest window (after this quest, after the next accept, before the next zone trip, after attuning) normally ends just this character and the list moves on. With this on, the list ends there."));
         DrawRun();
         DrawTable([.. _characters.Select(x => (x.ContentId.ToString(CultureInfo.InvariantCulture), $"{x.Name}@{x.World}"))],
             canTick: true);
@@ -231,6 +239,8 @@ internal sealed class ProfilesConfigComponent
                 ImGui.TextColored(QstTheme.Accent, name);
             else
                 ImGui.TextUnformatted(name);
+            if (canTick)
+                DrawResult(ulong.Parse(contentId, CultureInfo.InvariantCulture));
 
             ImGui.TableNextColumn();
             int index = Math.Max(0, Array.IndexOf(profiles, Configuration.GetProfileForCharacter(contentId) ?? DefaultLabel));
@@ -243,6 +253,26 @@ internal sealed class ProfilesConfigComponent
                 Save();
             }
         }
+    }
+
+    private void DrawResult(ulong contentId)
+    {
+        if (characterRun.ResultOf(contentId) is not { } result)
+            return;
+
+        (string label, Vector4 color, string tooltip) = result.Result switch
+        {
+            CharacterRun.EResult.Condition => (_L("Stop condition"), QstTheme.Success,
+                _L("Stopped at a stop condition you set, such as a quest or level.")),
+            CharacterRun.EResult.NothingLeft => (_L("Nothing left"), QstTheme.Info,
+                _L("Stopped: no quest left that this character can do now.")),
+            CharacterRun.EResult.Duty => (_L("Duty"), QstTheme.Amber,
+                _L("Stopped at a duty without Duty Support. Run it yourself, then start again.")),
+            _ => (_L("Error"), QstTheme.Danger, _L("Stopped by an error, or stopped by you.")),
+        };
+        ImGui.SameLine();
+        if (QstWidgets.Chip(label, color))
+            QstWidgets.Tooltip($"{tooltip}\n{result.Reason}");
     }
 
     private void DrawAllRow(List<(string ContentId, string Name)> characters, string[] profiles)

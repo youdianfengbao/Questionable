@@ -250,11 +250,8 @@ internal sealed partial class DialogueChoiceHandler : IDisposable
             if (!TryGetExpectedAnswer(quest, dialogueChoice, actualPrompt, out StringOrRegex? excelAnswer))
                 continue;
 
-            for (int i = 0; i < answers.Count; ++i)
-            {
-                if (DialogueReferenceResolver.IsMatch(answers[i], excelAnswer))
-                    return UseAnswer(actualPrompt, answers[i], i);
-            }
+            if (FindAnswer(answers, excelAnswer) is { } index)
+                return UseAnswer(actualPrompt, answers[index], index);
         }
 
         _logger.LogInformation("No matching answer found for {Prompt}.", actualPrompt);
@@ -486,6 +483,12 @@ internal sealed partial class DialogueChoiceHandler : IDisposable
         return true;
     }
 
+    internal static int? FindAnswer(List<string?> answers, StringOrRegex? expected)
+    {
+        int index = answers.FindIndex(x => DialogueReferenceResolver.IsMatch(x, expected));
+        return index >= 0 ? index : null;
+    }
+
     private int? UseAnswer(string? actualPrompt, string? answer, int index)
     {
         string message = $"Question: '{actualPrompt}', {(_configuration.General.DontSkipCutscenes ? "scripted:" : "answering")} '{answer}'";
@@ -515,7 +518,6 @@ internal sealed partial class DialogueChoiceHandler : IDisposable
         }
     }
 
-    // Answer is null for a yes/no prompt; Yes says which of the two this row is.
     internal sealed record DialogueOption(string Prompt, string PromptText, string? Answer, string AnswerText, bool Yes);
 
     internal static List<DialogueOption> QuestDialogue(IDataManager dataManager, ElementId questId)

@@ -16,7 +16,7 @@ internal sealed class QuestStopPolicy
     internal const string UiStopReason = "UI stop";
     internal const string CommandStopReason = "停止命令";
 
-    public static IReadOnlyList<string> ExcludedStopReasons { get; } = Array.AsReadOnly<string>([UiStopReason, "ESC pressed", "Player moved"]);
+    public static IReadOnlyList<string> ExcludedStopReasons { get; } = Array.AsReadOnly<string>([UiStopReason]);
 
     private readonly Configuration _configuration;
     private readonly Action<string> _notifyOnFailure;
@@ -54,7 +54,7 @@ internal sealed class QuestStopPolicy
         _saveConfig = saveConfig;
     }
 
-    // Saved right away; otherwise the quest comes back after a reload unless another setting is saved first.
+    // Otherwise the quest comes back after a reload.
     internal void RemoveStopQuest(ElementId questId)
     {
         _configuration.Stop.QuestsToStopAfter.Remove(questId);
@@ -73,9 +73,13 @@ internal sealed class QuestStopPolicy
 
     internal bool IsListRun { get; set; }
 
+    internal bool EndsList { get; set; }
+
     public void Apply(string label, bool wasAutomatic, bool finished = false, EEndAction? endAction = null,
         bool idle = false, bool requested = false)
     {
+        bool endsList = EndsList;
+        EndsList = false;
         if (!wasAutomatic)
             return;
 
@@ -104,7 +108,7 @@ internal sealed class QuestStopPolicy
             return;
         }
 
-        bool nextCharacter = StopHandler?.Invoke(true) == true;
+        bool nextCharacter = StopHandler?.Invoke(!endsList) == true;
         EEndAction action = endAction ?? stop.EndAction;
         string? final = nextCharacter ? null : GetCommand(action);
         string? travel = GetCommand(stop.Destination);
@@ -294,8 +298,8 @@ internal sealed class QuestStopPolicy
     {
         _logger.LogInformation("Reached accept stopping point (quest: {QuestId})", quest.Id);
         Print(configStop
-            ? $"Accepted quest '{quest.Info.Name}', which is configured as a stopping point."
-            : $"Accepted quest '{quest.Info.Name}', stopping as requested.");
+            ? _LF("Accepted quest '{0}', which is configured as a stopping point.", quest.Info.Name)
+            : _LF("Accepted quest '{0}', stopping as requested.", quest.Info.Name));
     }
 
     public void ReportLevelTooLow(IQuestInfo quest, int playerLevel)
@@ -344,13 +348,19 @@ internal sealed class QuestStopPolicy
         Print(_LF("No progress for {0} s, retrying the step ({1}/{2}).", seconds, attempt, maxTries));
     }
 
-    // Stuck while travelling means MappingTheRealm's route never moved or failed, so the zip goes with its problems.
-    public void ReportStuckLimit(Quest quest, int retries, bool traveling = false)
+    public void ReportStuckLimit(Quest quest, int retries, string? route = null)
     {
         _logger.LogWarning("Still stuck after {Retries} retries (quest: {QuestId})", retries, quest.Id);
+        // No retry runs while MappingTheRealm routes, so being stuck mid-travel is Questionable's own walking.
         PrintError(_LF("Stopped: still stuck on '{0}' after {1} retries. Report it with Stuck? if it keeps happening.",
-            quest.Info.Name, retries), traveling ? EErrorKind.MappingTheRealm : EErrorKind.Step,
-            string.Create(CultureInfo.InvariantCulture, $"Still stuck after {retries} retries{(traveling ? " while travelling" : "")}"));
+            quest.Info.Name, retries), EErrorKind.Step,
+            string.Create(CultureInfo.InvariantCulture, $"Still stuck after {retries} retries{(route != null ? $" while travelling ({route})" : "")}"));
+    }
+
+    public void ReportTurnInBlocked(string message)
+    {
+        _logger.LogWarning("Turn-in blocked: {Message}", message);
+        _chatGui.PrintError(message, CommandHandler.MessageTag, CommandHandler.TagColor);
     }
 
     public void ReportDeathLimit(int deaths) =>

@@ -1,5 +1,3 @@
-// Authored with LLM assistance, changes must be reviewed and owned by a human.
-// Initial version reviewed and owned by @Kagekazu
 using System.Numerics;
 using System.Text.Json;
 using Dalamud.Plugin.Services;
@@ -63,9 +61,22 @@ public sealed class DailiesSafetyTests
         Assert.Equal(mounted.Id, plan.Choose(entries, 0, 401, position, mounted.Id)!.Id);
     }
 
+    [Fact]
+    public void Sanuwa_FinishedDailyWaitsForOthers()
+    {
+        Quest mounted = Load(2173, EAlliedSociety.VanuVanu);
+        Quest nearby = Load(2185, EAlliedSociety.VanuVanu);
+        _state.Accepted.UnionWith([2173, 2185]);
+        _state.CurrentMountId = 66;
+        var plan = new DailiesPlan([EAlliedSociety.VanuVanu]);
+
+        Assert.False(_functions.KeepDaily(mounted, 255));
+        Assert.Equal(nearby.Id, plan.Choose([Entry(mounted, 255), Entry(nearby, 1)], 0, 401,
+            Vector3.Zero, mounted.Id)!.Id);
+    }
+
     [Theory]
     [InlineData(2)]
-    [InlineData(255)]
     public void Sanuwa_KeepsQuestBeforeRankUp(byte sequence)
     {
         Quest mounted = Load(2173, EAlliedSociety.VanuVanu);
@@ -95,6 +106,16 @@ public sealed class DailiesSafetyTests
         Assert.True(_functions.KeepDaily(quest, sequence));
         _state.Accepted.Clear();
         Assert.False(_functions.KeepDaily(quest, sequence));
+    }
+
+    [Fact]
+    public void Carrying_KeepsStartedDaily()
+    {
+        Quest quest = Load(1275, EAlliedSociety.Sylphs);
+        _state.Accepted.Add(1275);
+        Assert.False(_functions.KeepDaily(quest, 2));
+        _state.IsCarrying = true;
+        Assert.True(_functions.KeepDaily(quest, 2));
     }
 
     [Fact]
@@ -142,7 +163,7 @@ public sealed class DailiesSafetyTests
         Assert.False(_functions.OnlyTurnInLeft(quest, 255));
         _state.Accepted.Add(1336);
         Assert.False(_functions.OnlyTurnInLeft(quest, 255));
-        _state.ReadyToTurnIn.Add(quest.Info.Name);
+        _state.ReadyToTurnIn.Add(quest.Id.Value);
         Assert.True(_functions.OnlyTurnInLeft(quest, 255));
         Assert.False(_functions.OnlyTurnInLeft(quest, 0));
     }
@@ -163,6 +184,27 @@ public sealed class DailiesSafetyTests
     [InlineData(true, false)]
     public void SnipeDaily_NeedsAutoSnipe(bool autoSnipe, bool needsPlayer) =>
         Assert.Equal(needsPlayer, QuestFunctions.NeedsPlayer(Load(2991, EAlliedSociety.Kojin, repeatable: true), autoSnipe));
+
+    [Theory]
+    [InlineData(true, false, true, true)]
+    [InlineData(false, false, true, false)]
+    [InlineData(true, true, true, false)]
+    [InlineData(true, false, false, false)]
+    public void ByHandSetting_StopsBeforeStory(bool byHand, bool daily, bool next, bool expected) =>
+        Assert.Equal(expected, DailiesController.StopsBeforeStory(byHand, daily, next));
+
+    [Fact]
+    public void BlockedStory_EndsTheRun()
+    {
+        var plan = new DailiesPlan([EAlliedSociety.VanuVanu]);
+        var story = new DailiesPlan.Entry(new(2165), EAlliedSociety.VanuVanu, false, false, true,
+            EAlliedSocietyRank.Neutral, 0, 401, Vector3.Zero, BlockReason: "play it yourself");
+        var daily = new DailiesPlan.Entry(new(2173), EAlliedSociety.VanuVanu, true, false, true,
+            EAlliedSocietyRank.Neutral, 0, 401, Vector3.Zero);
+
+        Assert.Null(plan.Choose([story, daily], 12, 401, Vector3.Zero));
+        Assert.Equal("play it yourself", plan.StopReason);
+    }
 
     [Fact]
     public void ManualStory_NotSkipped() =>
@@ -257,7 +299,7 @@ public sealed class DailiesSafetyTests
             call[1] = info;
             return true;
         });
-        catalog.GetLockedClassQuests().Returns([]);
+        catalog.GetLockedClassQuests(default).ReturnsForAnyArgs(new HashSet<ElementId>());
         var functions = new QuestFunctions(catalog, _state, new AlliedSocietyData(),
             new Configuration(), Substitute.For<IChatGui>());
         _state.Complete.Add(id.Value);

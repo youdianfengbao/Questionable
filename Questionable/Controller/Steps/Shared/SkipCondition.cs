@@ -26,7 +26,7 @@ internal static class SkipCondition
                 return null;
 
             IReadOnlyList<GatheredItem> fishAhead = Fish.FishAhead(sequence, step);
-            // Ixal crafts use materials from the quest NPC, so items left from an earlier attempt must not skip them.
+            // Items left from an earlier attempt must not skip Ixal crafts.
             bool skipWhenOwned = step is { InteractionType: EInteractionType.Craft or EInteractionType.PurchaseItem, ItemId: not null } &&
                                  quest.Info.AlliedSociety != EAlliedSociety.Ixal;
 
@@ -38,7 +38,8 @@ internal static class SkipCondition
                 step.NextQuestId == null &&
                 step.RequiredCurrentJob.Count == 0 &&
                 step.RequiredQuestAcceptedJob.Count == 0 &&
-                step.InteractionType != EInteractionType.AttuneAetherCurrent &&
+                step.InteractionType is not (EInteractionType.AttuneAetherCurrent or EInteractionType.AttuneAetheryte
+                    or EInteractionType.AttuneAethernetShard) &&
                 !(step.InteractionType == EInteractionType.Interact && aetheryteFunctions.IsCosmicAethernet(step.DataId)) &&
                 fishAhead.Count == 0)
             {
@@ -75,7 +76,8 @@ internal static class SkipCondition
         ExtraConditionUtils extraConditionUtils,
         ClassJobUtils classJobUtils,
         IDataManager dataManager,
-        FeeshIpc feeshIpc) : TaskExecutor<Task>
+        FeeshIpc feeshIpc,
+        QuestData questData) : TaskExecutor<Task>
     {
         protected override bool Start()
         {
@@ -143,7 +145,7 @@ internal static class SkipCondition
                 return true;
             }
 
-            if (CheckPickUpTurnIn(step))
+            if (CheckPickUpTurnIn(elementId, step))
                 return true;
 
             if (CheckTaxiStand(step))
@@ -154,7 +156,6 @@ internal static class SkipCondition
 
         private bool CheckFishInBags(QuestStep step)
         {
-            // Feesh buys its own bait; buying it first only costs gil and a trip.
             if (Task.FishAhead is { Count: > 0 } && step.InteractionType == EInteractionType.PurchaseItem &&
                 step.ItemId is { } bait && IsFishingTackle(bait) && feeshIpc.IsAvailable())
             {
@@ -339,8 +340,9 @@ internal static class SkipCondition
             if (target == null)
                 return false;
 
+            // Worn gear is owned too (1100's hand-in pieces).
             int itemCount = Inventory.Count(target.ItemId, target.Quality,
-                collectables: step.InteractionType == EInteractionType.Craft);
+                collectables: step.InteractionType == EInteractionType.Craft, equipped: true);
 
             SkipItemConditions? item = skipConditions.Item ?? (Task.SkipWhenOwned ? new SkipItemConditions() : null);
             if (itemCount == 0 && item is { NotInInventory: true })
@@ -379,7 +381,7 @@ internal static class SkipCondition
                 return true;
             }
 
-            if (step is { Aetheryte: { } aethernetShard, InteractionType: EInteractionType.AttuneAethernetShard } &&
+            if (step is { AethernetShard: { } aethernetShard, InteractionType: EInteractionType.AttuneAethernetShard } &&
                 aetheryteFunctions.IsAetheryteUnlocked(aethernetShard))
             {
                 logger.LogInformation("Skipping step, as aethernet shard is unlocked");
@@ -541,7 +543,7 @@ internal static class SkipCondition
             return false;
         }
 
-        private bool CheckPickUpTurnIn(QuestStep step)
+        private bool CheckPickUpTurnIn(ElementId elementId, QuestStep step)
         {
             if (step.PickUpQuestId != null)
             {
@@ -551,7 +553,14 @@ internal static class SkipCondition
                     return true;
                 }
 
-                if (step.PickUpQuestId is QuestId pickUpQuest && QuestData.AetherCurrentQuests.Contains(pickUpQuest) &&
+                // Its giver can't be targeted until then (3246 in 3650).
+                if (!questFunctions.ArePreviousQuestsMet(step.PickUpQuestId, elementId))
+                {
+                    logger.LogInformation("Skipping step, {QuestId} needs earlier quests first", step.PickUpQuestId);
+                    return true;
+                }
+
+                if (step.PickUpQuestId is QuestId pickUpQuest && questData.AetherCurrentQuests.Contains(pickUpQuest) &&
                     (configuration.Advanced.SkipAetherCurrents ||
                      GameFunctions.IsFlyingUnlocked(step.TerritoryId))) // story skip makes 1748 impossible to complete
                 {

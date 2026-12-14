@@ -33,7 +33,7 @@ internal sealed class AutoDutyIpc : Ipc, IDisposable
         }
         catch (Exception)
         {
-            // A failed status read does not prove absence; protect possible manual work.
+            // A failed read doesn't prove AutoDuty is idle.
             return true;
         }
     }
@@ -134,35 +134,35 @@ internal sealed class AutoDutyProvider : PluginOperationProvider, IDisposable
     private TerritoryData.CfcData? FindContent(uint cfcId) =>
         _territoryData.TryGetCfc(cfcId, out var data) ? data : null;
 
-    public void StartDuty(uint cfcId, Duty.Mode dutyMode, bool pathEnabled = true)
+    public void StartDuty(uint cfcId, Duty.Mode dutyMode, bool pathEnabled = true, bool loot = true)
     {
         if (HasOperation)
-            throw new TaskException(BlockReason!);
+            throw new TaskException(Operation.Block!.Value);
         if (!CanRunDuty(new DutyOptions { ContentFinderConditionId = cfcId, Enabled = pathEnabled }))
-            throw new NeedsPlayerException("AutoDuty is disabled or this duty is excluded or unsupported.");
-        var data = FindContent(cfcId) ?? throw new TaskException($"Unknown ContentFinderConditionId {cfcId}");
+            throw new NeedsPlayerException(_LE("AutoDuty is disabled or this duty is excluded or unsupported."));
+        var data = FindContent(cfcId) ?? throw new TaskException(_LE("Unknown ContentFinderConditionId {0}", cfcId));
         if (_ipc.GetStopped() != true)
-            throw new NeedsPlayerException("AutoDuty is busy or unavailable; finish its current work first.");
+            throw new NeedsPlayerException(_LE("AutoDuty is busy or unavailable; finish its current work first."));
         var game = ReadGameState();
         if (!game.Available || !game.Idle || game.InQueue || game.Loading || game.InDuty)
-            throw new NeedsPlayerException("Can't start AutoDuty while you're in combat, in a duty or queue, or moving.");
+            throw new NeedsPlayerException(_LE("Can't start AutoDuty while you're in combat, in a duty or queue, or moving."));
 
         Guid id = Operation.BeginRequest(data.TerritoryId, exitIsDone: dutyMode == Duty.Mode.NoviceHall);
         _loggedSwitchBackFailure = false;
         try
         {
-            // Before SetConfig, so it writes to our profile instead of the user's.
+            // Before SetConfig, so it writes to our profile.
             _ipc.PluginConfig(ProfileName, true);
         }
         catch (Exception e) when (IpcInvoke.IsMissing(e))
         {
             Operation.RejectRequest(id);
-            throw new NeedsPlayerException("Update AutoDuty: this version can't run duties in a separate Questionable profile.", e);
+            throw new NeedsPlayerException(_LE("Update AutoDuty: this version can't run duties in a separate Questionable profile."), e);
         }
         catch (Exception e)
         {
-            Operation.RequireConfirmation("AutoDuty configuration failed; its profile will be switched back while idle");
-            throw new TaskException(_LF("Unable to run content with AutoDuty: {0}", e.Message), e);
+            Operation.RequireConfirmation(_LE("AutoDuty configuration failed; its profile will be switched back while idle"));
+            throw new TaskException(_LE("Unable to run content with AutoDuty: {0}", e.Message), e);
         }
 
         try
@@ -170,24 +170,23 @@ internal sealed class AutoDutyProvider : PluginOperationProvider, IDisposable
             ApplySetting("Meta.Unsynced", (dutyMode == Duty.Mode.Regular).ToString());
             ApplySetting("Meta.DutyModeEnum", dutyMode.ToString());
             ApplySetting("DutyConfig.AutoExitDuty", "True");
-            ApplySetting("DutyConfig.LootTreasure", "True");
+            ApplySetting("DutyConfig.LootTreasure", loot.ToString());
             ApplySetting("DutyConfig.LootBossTreasureOnly", "False");
             if (_ipc.GetStopped() != true)
             {
-                Operation.RequireConfirmation("AutoDuty started something else during setup; check it before restarting");
-                throw new TaskException("AutoDuty became busy during configuration.");
+                Operation.RequireConfirmation(_LE("AutoDuty started something else during setup; check it before restarting"));
+                throw new TaskException(_LE("AutoDuty became busy during configuration."));
             }
             Operation.MarkRunRequested();
             _ipc.RunForPlugin(ProfileName, data.TerritoryId, 1, true);
-            // RunForPlugin returns nothing; watch for activity instead of retrying it.
             PollOperation();
         }
         catch (Exception e)
         {
             Operation.RequireConfirmation(Operation.RunRequested
-                ? "AutoDuty may not have started the duty; check it before restarting"
-                : "AutoDuty configuration failed; its profile will be switched back while idle");
-            throw new TaskException(_LF("Unable to run content with AutoDuty: {0}", e.Message), e);
+                ? _LE("AutoDuty may not have started the duty; check it before restarting")
+                : _LE("AutoDuty configuration failed; its profile will be switched back while idle"));
+            throw new TaskException(_LE("Unable to run content with AutoDuty: {0}", e.Message), e);
         }
     }
 
@@ -219,7 +218,7 @@ internal sealed class AutoDutyProvider : PluginOperationProvider, IDisposable
         }
         catch (Exception e)
         {
-            Operation.RequireConfirmation("AutoDuty stop request failed; stopping is not confirmed");
+            Operation.RequireConfirmation(_LE("AutoDuty stop request failed; stopping is not confirmed"));
             _logger.LogWarning(e, "Unable to confirm the AutoDuty stop request");
         }
     }
@@ -237,7 +236,6 @@ internal sealed class AutoDutyProvider : PluginOperationProvider, IDisposable
         try
         {
             var state = GameState();
-            // An unknown vnav state counts as moving.
             if (_navmesh.GetPathRunning() is not { } running ||
                 _navmesh.GetPathfindInProgress() is not { } pathfinding ||
                 _navmesh.GetSimpleMoveInProgress() is not { } simpleMove)
@@ -250,7 +248,7 @@ internal sealed class AutoDutyProvider : PluginOperationProvider, IDisposable
         }
     }
 
-    // Read first: every write makes AutoDuty save the profile to disk, and an unknown key reads back empty.
+    // Every write saves the profile to disk, and an unknown key reads back empty.
     private void ApplySetting(string key, string value)
     {
         string current = _ipc.GetConfig(key) ?? string.Empty;
@@ -267,7 +265,7 @@ internal sealed class AutoDutyProvider : PluginOperationProvider, IDisposable
     private static bool Matches(string? actual, string expected) =>
         string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase);
 
-    // AutoDuty switches back itself when a run stops, but a run it refuses or setup that fails leaves our profile on.
+    // A run AutoDuty refuses leaves our profile on.
     private bool SwitchProfileBack()
     {
         try
@@ -277,7 +275,7 @@ internal sealed class AutoDutyProvider : PluginOperationProvider, IDisposable
         }
         catch (Exception e)
         {
-            Operation.RequireConfirmation("AutoDuty didn't switch back from Questionable's profile; this will be retried while idle");
+            Operation.RequireConfirmation(_LE("AutoDuty didn't switch back from Questionable's profile; this will be retried while idle"));
             if (!_loggedSwitchBackFailure)
             {
                 _logger.LogWarning(e, "Unable to switch AutoDuty back from Questionable's profile");
@@ -297,7 +295,7 @@ internal sealed class AutoDutyProvider : PluginOperationProvider, IDisposable
 
 [RegisterSingleton]
 internal sealed class AutoDutyState(TimeProvider? timeProvider = null)
-    : PluginOperationState("AutoDuty", "running a duty", timeProvider)
+    : PluginOperationState("AutoDuty", () => _LE("running a duty"), timeProvider)
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
     private long _entryWaitSince;
@@ -316,7 +314,7 @@ internal sealed class AutoDutyState(TimeProvider? timeProvider = null)
     public bool CanSwitchProfileBack => HasOperation && _stopped == true && IdleSettled &&
         (NeedsConfirmation || _observedStop || !RunRequested);
 
-    // Hall of the Novice exercises may not report a duty completion; leaving one counts as done.
+    // Hall of the Novice exercises may not report a completion.
     public Guid BeginRequest(uint territoryId, bool exitIsDone = false)
     {
         Guid id = base.BeginRequest();
@@ -332,7 +330,7 @@ internal sealed class AutoDutyState(TimeProvider? timeProvider = null)
 
     public void MarkRunRequested() => RunRequested = true;
 
-    public void RequireConfirmation(string message)
+    public void RequireConfirmation(LocalText message)
     {
         if (Id is not { } id)
             return;
@@ -355,7 +353,7 @@ internal sealed class AutoDutyState(TimeProvider? timeProvider = null)
         if (canStop)
         {
             _stopAttempted = true;
-            SetStatus(ExternalOperationStatus.CancelRequested, "Waiting for AutoDuty to stop");
+            SetStatus(ExternalOperationStatus.CancelRequested, _LE("Waiting for AutoDuty to stop"));
         }
         return canStop;
     }
@@ -370,10 +368,10 @@ internal sealed class AutoDutyState(TimeProvider? timeProvider = null)
             EnteredDuty = true;
 
         if (stopped == null)
-            RequireConfirmation("AutoDuty status was lost; check its work before confirming idle");
+            RequireConfirmation(_LE("AutoDuty status was lost; check its work before confirming idle"));
 
         if (stopped == false && _observedStop)
-            RequireConfirmation("AutoDuty started again after stopping; Questionable didn't start it");
+            RequireConfirmation(_LE("AutoDuty started again after stopping; Questionable didn't start it"));
 
         if (!NeedsConfirmation)
         {
@@ -381,25 +379,24 @@ internal sealed class AutoDutyState(TimeProvider? timeProvider = null)
             {
                 ObservedRunning = true;
                 SetStatus(IsAbandoned ? ExternalOperationStatus.CancelRequested : ExternalOperationStatus.Running,
-                    EnteredDuty ? "Running duty" : "Waiting to enter duty");
+                    EnteredDuty ? _LE("Running duty") : _LE("Waiting to enter duty"));
             }
             else if (stopped == true && ObservedRunning)
             {
                 _observedStop = true;
-                // A normal stop can be followed by a long cutscene or load; only a cancel starts the deadline.
+                // A normal stop can be followed by a long cutscene.
                 SetStatus(IsAbandoned ? ExternalOperationStatus.CancelRequested : ExternalOperationStatus.Running,
-                    "Waiting for duty, movement and profile cleanup");
+                    _LE("Waiting for duty, movement and profile cleanup"));
             }
 
-            // A real queue or loading screen is progress, even when it takes hours.
             if (game.Available && (game.InQueue || game.Loading))
                 _entryWaitSince = _clock.GetTimestamp();
             else if (RunRequested && (!ObservedRunning || !EnteredDuty) &&
                      _clock.GetElapsedTime(_entryWaitSince) >= TimeSpan.FromSeconds(ObservedRunning ? 120 : 15))
-                RequireConfirmation("AutoDuty didn't enter or queue for the duty; it may have refused the run");
+                RequireConfirmation(_LE("AutoDuty didn't enter or queue for the duty; it may have refused the run"));
 
             if (_stoppingSince is { } stopping && _clock.GetElapsedTime(stopping) >= TimeSpan.FromSeconds(15))
-                RequireConfirmation("AutoDuty hasn't confirmed it stopped and left the duty");
+                RequireConfirmation(_LE("AutoDuty hasn't confirmed it stopped and left the duty"));
         }
 
         bool? busy = stopped == null || !game.Available ? null :
@@ -411,7 +408,7 @@ internal sealed class AutoDutyState(TimeProvider? timeProvider = null)
     {
         _profileSwitchedBack = true;
         if (NeedsConfirmation)
-            SetStatus(ExternalOperationStatus.Unknown, Message);
+            SetStatus(ExternalOperationStatus.Unknown, Text);
     }
 
     public void FinishIfSettled()
@@ -421,14 +418,22 @@ internal sealed class AutoDutyState(TimeProvider? timeProvider = null)
         bool done = EnteredDuty && (DutyCompleted || _exitIsDone);
         SetStatus(IsAbandoned ? ExternalOperationStatus.Cancelled :
             done ? ExternalOperationStatus.Succeeded : ExternalOperationStatus.Failed,
-            done ? "Duty completed and exited" : "AutoDuty stopped without verified duty completion");
+            done ? _LE("Duty completed and exited") : _LE("AutoDuty stopped without verified duty completion"));
     }
 
-    private void SetStatus(ExternalOperationStatus status, string message)
+    private LocalText _text = new("", "");
+
+    // A cleared or newer Message means _text belongs to an earlier status.
+    public LocalText Text => _text.Shown == Message ? _text : new(Message, Message);
+
+    private void SetStatus(ExternalOperationStatus status, LocalText message)
     {
-        // Repeating a non-Unknown status would reset PluginOperationState's idle streak.
-        if (Id is { } id && (Status != status || Message != message))
-            ObserveStatus(id, status, message);
+        // Repeating a status would reset the idle streak.
+        if (Id is { } id && (Status != status || Message != message.Shown))
+        {
+            _text = message;
+            ObserveStatus(id, status, message.Shown);
+        }
     }
 }
 

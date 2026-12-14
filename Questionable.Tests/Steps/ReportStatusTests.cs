@@ -1,5 +1,3 @@
-// Authored with LLM assistance, changes must be reviewed and owned by a human.
-// Initial version reviewed and owned by @Kagekazu
 using Questionable.Controller;
 using Questionable.External;
 using Xunit;
@@ -69,6 +67,13 @@ public sealed class ReportStatusTests
         ReportStatus status = Status(Reports with { LastProblemAt = At(), VerifiedAt = At() });
         Assert.Equal(EReportState.Problems, status.State);
         Assert.True(status.NeedsAttention);
+    }
+
+    [Fact]
+    public void RepeatStops_WinOverVerification()
+    {
+        ReportStatus status = Status(Reports with { RepeatStopAt = At(), VerifiedAt = At() });
+        Assert.Equal(EReportState.Problems, status.State);
     }
 
     [Fact]

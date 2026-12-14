@@ -122,6 +122,19 @@ public sealed class TroubleshootingReportTests
     }
 
     [Fact]
+    public void ShortUserName_KeepsReportReadable()
+    {
+        string report = TroubleshootingReport.Build(new()
+        {
+            Facts = [@"MappingTheRealm failed, see C:\Users\M\log"],
+            PrivateTexts = [@"C:\Users\M", "M"],
+            NowUtc = Now,
+        });
+
+        Assert.Contains(@"MappingTheRealm failed, see (hidden)\log", report, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ChangedSettings_HideFreeText()
     {
         Configuration configuration = new();
@@ -239,6 +252,22 @@ public sealed class TroubleshootingReportTests
         Assert.Equal(2, kept.Count);
         Assert.EndsWith("StartAsync()", kept[0], StringComparison.Ordinal);
         Assert.EndsWith("config migrated", kept[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ProblemPlugin_KeepsLoadAndUnload()
+    {
+        string[] log =
+        [
+            "2026-12-10 02:46:45.300 -05:00 [INF] [LocalPlugin] Unloading BossMod",
+            "2026-12-10 02:46:45.800 -05:00 [INF] [LocalPlugin] Loading BossModReborn.dll",
+            "2026-12-10 02:46:46.000 -05:00 [INF] [LocalPlugin] Loading Artisan.dll",
+        ];
+
+        List<string> kept = DalamudLog.Filter(log, ["Questionable"], null, ["BossMod", "BossModReborn"]);
+
+        Assert.Equal(2, kept.Count);
+        Assert.EndsWith("BossModReborn.dll", kept[1], StringComparison.Ordinal);
     }
 
     [Fact]

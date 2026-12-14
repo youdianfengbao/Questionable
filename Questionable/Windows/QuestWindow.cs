@@ -108,7 +108,6 @@ internal sealed class QuestWindow : LWindow, IPersistableWindowConfig
         _quickAccessComponent.Reload += OnReload;
         _questController.IsQuestWindowOpenFunction = () => IsOpen;
     }
-    // Start minimized sets this directly, so the button icon follows the property, not the click.
     public bool IsMinimized
     {
         get => _isMinimized;
@@ -160,8 +159,8 @@ internal sealed class QuestWindow : LWindow, IPersistableWindowConfig
             string missing = _pluginConfigComponent.MissingRequiredPlugins();
             if (missing.Length != 0)
                 notices.Add(_LF("Required plugins are missing: {0}. Install them on the Plugins page in settings.", missing));
-            if (_bossModIpc.RebornWithoutBossMod())
-                notices.Add(_L("Questionable is not compatible with Boss Mod Reborn!"));
+            if (_bossModIpc.RebornOnSoloDuty(_questController.CurrentQuest))
+                notices.Add(_L("Boss Mod Reborn does not have every solo duty supported, do not report anything not working."));
             if (notices.Count != 0)
             {
                 ImGui.TextColored(QstTheme.Danger, _L("Notice"));

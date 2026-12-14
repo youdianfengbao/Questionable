@@ -9,11 +9,11 @@ namespace Questionable.Domain;
 
 internal sealed class QuestInfo : IQuestInfo
 {
-    // XIVAPI's formula with ParamGrow at the quest level; synced quests (HW+ society dailies) scale instead.
+    // XIVAPI's formula with ParamGrow at the quest level.
     internal static uint ScaleExperience(ushort expFactor, ushort scaledQuestXp, byte questExpModifier) =>
         (uint)((ulong)expFactor * scaledQuestXp * questExpModifier / 100);
 
-    public QuestInfo(ExcelQuest quest, uint newGamePlusChapter, byte startingCity, JournalGenreOverrides journalGenreOverrides,
+    public QuestInfo(ExcelQuest quest, uint newGamePlusChapter, JournalGenreOverrides journalGenreOverrides,
         IEnumerable<Item> tripleTriadCardItems, uint experience)
     {
         QuestId = QQuestId.FromRowId(quest.RowId);
@@ -48,6 +48,7 @@ internal sealed class QuestInfo : IQuestInfo
         TargetEnd = quest.TargetEnd.RowId;
         IssuerLocation = new(quest.IssuerLocation.Value);
         IsRepeatable = quest.IsRepeatable;
+        RepeatsAnytime = quest.IsRepeatable && quest.RepeatIntervalType == 0;
         PreviousQuests =
             new List<PreviousQuestInfo>
                 {
@@ -89,7 +90,7 @@ internal sealed class QuestInfo : IQuestInfo
         AlliedSociety = (EAlliedSociety)quest.BeastTribe.RowId;
         AlliedSocietyQuestGroup = quest.DailyQuestPool;
         AlliedSocietyRank = (EAlliedSocietyRank)quest.BeastReputationRank.RowId;
-        // 65535: a rank-up quest that needs a full bar at its rank; 0: open as soon as the rank is reached (Qitari stelae 3800-3805).
+        // 65535: needs a full bar; 0: open as soon as the rank is reached (3800-3805).
         NeedsFullReputation = quest.BeastReputationValue == ushort.MaxValue;
         SocietyRepValue = quest.ReputationReward;
         ClassJobs = QuestInfoUtils.AsList(quest.ClassJobCategory0.ValueNullable!);
@@ -98,8 +99,13 @@ internal sealed class QuestInfo : IQuestInfo
         FestivalId = (ushort)quest.Festival.RowId;
         FestivalBegin = quest.FestivalBegin;
         FestivalEnd = quest.FestivalEnd;
+        if (quest.MountRequired.RowId != 0)
+            Prerequisites.Add(new MountsPrerequisite((ushort)quest.MountRequired.RowId));
+        if (quest.SatisfactionNpc.RowId != 0 && quest.SatisfactionLevel != 0)
+            Prerequisites.Add(new DeliveryRankPrerequisite((byte)quest.SatisfactionNpc.RowId, quest.SatisfactionLevel));
         NewGamePlusChapter = newGamePlusChapter;
-        StartingCity = startingCity;
+        ClassUnlock = (Job)quest.ClassJobUnlock.RowId;
+        NotForFirstClass = quest.Unknown9 == 4;
         MoogleDeliveryLevel = (byte)quest.DeliveryQuest.RowId;
         ItemRewardsRaw = quest.OptionalItemReward
             .Where(x => x.RowId > 0)
@@ -153,7 +159,8 @@ internal sealed class QuestInfo : IQuestInfo
     public bool IsRunning(IReadOnlyList<(ushort Id, ushort Phase)> festivals) =>
         festivals.Any(x => x.Id == FestivalId && x.Phase >= FestivalBegin && (FestivalEnd == 0 || x.Phase < FestivalEnd));
     public uint NewGamePlusChapter { get; }
-    public byte StartingCity { get; set; }
+    public Job ClassUnlock { get; }
+    public bool NotForFirstClass { get; }
     public byte MoogleDeliveryLevel { get; }
     public bool IsMoogleDeliveryQuest => JournalGenre == 87;
     public IReadOnlyList<uint> ItemRewardsRaw { get; }
@@ -168,6 +175,7 @@ internal sealed class QuestInfo : IQuestInfo
     public uint TargetEnd { get; }
     public SheetLevel IssuerLocation { get; }
     public bool IsRepeatable { get; }
+    public bool RepeatsAnytime { get; }
     public ImmutableList<PreviousQuestInfo> PreviousQuests { get; private set; }
     public EQuestJoin PreviousQuestJoin { get; }
     public uint? JournalGenre { get; set; }
@@ -199,6 +207,8 @@ internal sealed class QuestInfo : IQuestInfo
             var _ => questId
         };
     }
+
+    public List<QuestPrerequisite> Prerequisites { get; } = [];
 
     public void AddPreviousQuest(PreviousQuestInfo previous) => PreviousQuests = [.. PreviousQuests, previous];
 

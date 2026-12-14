@@ -7,12 +7,10 @@ namespace Questionable.Controller.Steps.Shared;
 
 internal static class Purchase
 {
-    // Knightshopper's currency ids, from the IPC docs it ships with.
     internal const int CompanySeals = 1;
     internal const int Gil = 2;
     internal const int Tomestone = 7;
 
-    // Null leaves the purchase to the quest path: special shops that take anything but tomestones.
     public static int? GetCurrency(QuestStep step, ShopData shopData, TomestoneShopData tomestoneShopData)
     {
         if (step is not { InteractionType: EInteractionType.PurchaseItem, ItemId: { } itemId })
@@ -40,12 +38,12 @@ internal static class Purchase
                 return [];
 
             return [new BuyTask(step.ItemId!.Value, Math.Max(1, step.ItemCount.GetValueOrDefault(1)), step.ItemQuality,
-                currency)];
+                currency, Vendor: currency == Tomestone ? null : step.DataId)];
         }
     }
 
     internal sealed record BuyTask(uint ItemId, int ItemCount, EItemQuality Quality = EItemQuality.Any,
-        int Currency = Gil, bool Optional = false) : ITask
+        int Currency = Gil, bool Optional = false, uint? Vendor = null) : ITask
     {
         public override string ToString() => $"Buy({ItemCount}x {ItemId})";
     }
@@ -59,6 +57,7 @@ internal static class Purchase
         private readonly IDataManager? _dataManager;
         private readonly ILogger<BuyExecutor>? _logger;
         private readonly MappingTheRealmIpc? _mappingTheRealm;
+        private readonly ICondition? _condition;
         private static readonly TimeSpan LoadWait = TimeSpan.FromSeconds(30);
         private static readonly TimeSpan LoadRetry = TimeSpan.FromSeconds(2);
         private static readonly TimeSpan VendorWait = TimeSpan.FromSeconds(10);
@@ -70,11 +69,13 @@ internal static class Purchase
         private long? _completedAt;
         private long? _loadingSince;
         private long _lastTry;
+        private bool _fightFirst;
 
         public BuyExecutor(KnightshopperIpc knightshopperIpc, PurchaseState state,
             MovementController movementController, IChatGui? chatGui = null, IDataManager? dataManager = null,
-            ILogger<BuyExecutor>? logger = null, MappingTheRealmIpc? mappingTheRealm = null)
+            ILogger<BuyExecutor>? logger = null, MappingTheRealmIpc? mappingTheRealm = null, ICondition? condition = null)
         {
+            _condition = condition;
             _mappingTheRealm = mappingTheRealm;
             _knightshopperIpc = knightshopperIpc;
             _state = state;
@@ -91,6 +92,7 @@ internal static class Purchase
             _loadingSince = null;
             _vendor = null;
             _routeSeen = null;
+            _fightFirst = false;
             try
             {
                 return StartBuying();
@@ -123,50 +125,57 @@ internal static class Purchase
         {
             string item = ItemName();
             _logger?.LogWarning("Skipped buying {Count}x {Item}: {Reason}", Task.ItemCount, item, e.Message);
-            _chatGui?.Print(_LF("Skipped buying {0}: {1}", item, e.Message), CommandHandler.MessageTag,
+            _chatGui?.Print(_LF("Skipped buying {0}: {1}", item, e.Shown), CommandHandler.MessageTag,
                 CommandHandler.TagColor);
         }
 
         private bool StartBuying()
         {
             if (_state.HasOperation)
-                throw new TaskException(_state.BlockReason!);
+                throw new TaskException(_state.Block!.Value);
             int owned = CountInInventory(Task);
             if (owned >= Task.ItemCount)
                 return false;
 
             if (Task.Quality == EItemQuality.HQ)
-                throw new TaskException("A shop cannot supply the required HQ quest item");
+                throw new TaskException(_LE("A shop cannot supply the required HQ quest item"));
 
             if (Task.Currency == Gil)
                 CheckGil(Task.ItemCount - owned);
 
             if (!_knightshopperIpc.IsReady())
-                throw NeedsPlayerException.PluginMissing("Knightshopper", "buying quest items");
+                throw NeedsPlayerException.PluginMissing("Knightshopper", _LE("buying quest items"));
 
             if (_knightshopperIpc.GetBusy() != false)
-                throw new NeedsPlayerException("Knightshopper is busy or unavailable; finish its current work before buying quest items");
+                throw new NeedsPlayerException(_LE("Knightshopper is busy or unavailable; finish its current work before buying quest items"));
+
+            // Knightshopper's teleport fails in combat (1162).
+            _fightFirst = FightsFirst(_operationId.HasValue, InCombat);
+            if (_fightFirst)
+                return true;
 
             _movementController.Stop();
             long now = TimeProvider.System.GetTimestamp();
-            // A route Questionable just stopped runs on for a moment, and MappingTheRealm refuses Knightshopper's until it ends (1509).
+            // MappingTheRealm refuses Knightshopper's route until the stopped one ends (1509).
             _routeSeen ??= now;
             if (Travel.Executor.WaitsForOldRoute(_mappingTheRealm?.GetPathing() == true, TimeProvider.System.GetElapsedTime(_routeSeen.Value)))
                 return true;
 
-            if (_vendor == null)
+            // Knightshopper's own pick teleported a new Limsa character away from Summerford's vendor (463).
+            if (Task.Vendor == null && _vendor == null)
             {
                 _vendor = _knightshopperIpc.FindVendor(Task.Currency, Task.ItemId);
                 _vendorAsked = now;
             }
 
-            if (WaitsForVendor(_vendor.IsCompleted, TimeProvider.System.GetElapsedTime(_vendorAsked)))
+            if (_vendor != null && WaitsForVendor(_vendor.IsCompleted, TimeProvider.System.GetElapsedTime(_vendorAsked)))
                 return true;
 
             // shortcut: an unanswered search isn't cancelled, upgrade if Knightshopper stays busy after the wait.
-            uint? vendor = _vendor.IsCompletedSuccessfully ? _vendor.Result : null;
+            uint? vendor = Task.Vendor ?? (_vendor is { IsCompletedSuccessfully: true } ? _vendor.Result : null);
+            uint total = (uint)Task.ItemCount + _knightshopperIpc.CountedElsewhere(Task.ItemId, Inventory.Count(Task.ItemId, equipped: true));
             KnightshopperIpc.EStartResult result =
-                _knightshopperIpc.Buy(Task.Currency, Task.ItemId, (uint)Task.ItemCount, vendor, out _, out string message);
+                _knightshopperIpc.Buy(Task.Currency, Task.ItemId, total, vendor, out _, out string message);
             if (result is KnightshopperIpc.EStartResult.Started or KnightshopperIpc.EStartResult.Uncertain)
                 _operationId = _state.Id;
             if (result == KnightshopperIpc.EStartResult.NotReady)
@@ -178,22 +187,25 @@ internal static class Purchase
                 _ when WaitsForLoad(result, TimeProvider.System.GetElapsedTime(_loadingSince ??= now)) => true,
                 KnightshopperIpc.EStartResult.EmptyList when CountInInventory(Task) >= Task.ItemCount => false,
                 KnightshopperIpc.EStartResult.NotAllowed => throw new TaskException(
-                    "Knightshopper blocked the purchase. Enable its IPC permissions and add Questionable to its allowed plugins."),
+                    _LE("Knightshopper blocked the purchase. Enable its IPC permissions and add Questionable to its allowed plugins.")),
                 KnightshopperIpc.EStartResult.InvalidCurrency when Task.Currency == CompanySeals => throw new TaskException(
-                    "This Knightshopper version can't buy with company seals. Update Knightshopper, then restart Questionable."),
-                var _ => throw new TaskException(string.Create(CultureInfo.InvariantCulture, $"Knightshopper didn't buy {Task.ItemCount}x {Task.ItemId} ({result}): {message}"))
+                    _LE("This Knightshopper version can't buy with company seals. Update Knightshopper, then restart Questionable.")),
+                var _ => throw new TaskException(_LE("Knightshopper didn't buy {0}x {1} ({2}): {3}", Task.ItemCount, Task.ItemId, result, message))
             };
         }
 
-        // Knightshopper answers NotReady while it loads vendor data right after being enabled.
         internal static bool WaitsForLoad(KnightshopperIpc.EStartResult result, TimeSpan waited) =>
             result == KnightshopperIpc.EStartResult.NotReady && waited < LoadWait;
 
         internal static bool WaitsForVendor(bool answered, TimeSpan waited) => !answered && waited < VendorWait;
 
+        internal static bool FightsFirst(bool started, bool inCombat) => !started && inCombat;
+
+        private bool InCombat => _condition?[ConditionFlag.InCombat] == true;
+
         private ETaskResult UpdateBuying()
         {
-            if (_operationId == null && (_loadingSince != null || _vendor != null || _routeSeen != null))
+            if (_operationId == null && (_fightFirst || _loadingSince != null || _vendor != null || _routeSeen != null))
             {
                 if (_vendor != null && WaitsForVendor(_vendor.IsCompleted, TimeProvider.System.GetElapsedTime(_vendorAsked)))
                     return ETaskResult.StillRunning;
@@ -203,7 +215,7 @@ internal static class Purchase
             }
 
             if (!_operationId.HasValue || _state.Id != _operationId || _state.NeedsConfirmation)
-                throw new TaskException(_state.BlockReason ?? "Knightshopper is no longer buying for Questionable");
+                throw new TaskException(_state.Block ?? _LE("Knightshopper is no longer buying for Questionable"));
 
             ExternalOperationStatus status = _state.Status;
             switch (status)
@@ -215,25 +227,31 @@ internal static class Purchase
                         return ETaskResult.TaskComplete;
                     }
 
-                    // Allow the final inventory update to arrive after the provider's result.
+                    // The last items can arrive after the provider's result.
                     _completedAt ??= TimeProvider.System.GetTimestamp();
                     if (TimeProvider.System.GetElapsedTime(_completedAt.Value) < TimeSpan.FromSeconds(2))
                         return ETaskResult.StillRunning;
+                    _logger?.LogWarning("Knightshopper reported success for {ItemId} without the items: {Message}", Task.ItemId, _state.Message);
+                    string result = _state.Message;
                     _state.TryClearFinished(_operationId);
-                    throw new TaskException(string.Create(CultureInfo.InvariantCulture, $"Knightshopper finished, but the inventory does not contain {Task.ItemCount}x {Task.ItemId}"));
+                    if (OutOfGil(result, ItemName()) is { } outOfGil)
+                        throw new NeedsPlayerException(outOfGil);
+                    throw new TaskException(_LE("Knightshopper finished, but the inventory does not contain {0}x {1}", Task.ItemCount, Task.ItemId));
 
                 case ExternalOperationStatus.Failed:
                 case ExternalOperationStatus.Cancelled:
                     string message = _state.Message;
                     _state.TryClearFinished(_operationId);
-                    throw new TaskException(string.Create(CultureInfo.InvariantCulture, $"Knightshopper didn't buy {Task.ItemCount}x {Task.ItemId} ({status}): {message}"));
+                    if (message.Contains("MogVault is unavailable", StringComparison.Ordinal))
+                        throw new NeedsPlayerException(_LE("Knightshopper needs the MogVault plugin to buy {0}. Install or update MogVault, then restart Questionable.", ItemName()));
+                    throw new TaskException(_LE("Knightshopper didn't buy {0}x {1} ({2}): {3}", Task.ItemCount, Task.ItemId, status, message));
 
                 default:
                     return ETaskResult.StillRunning;
             }
         }
 
-        // Knightshopper reports a purchase it couldn't afford as finished, which hides the reason.
+        // Knightshopper reports a purchase it couldn't afford as finished.
         private unsafe void CheckGil(int count)
         {
             uint price = _dataManager?.GetExcelSheet<LuminaItem>().GetRowOrDefault(Task.ItemId)?.PriceMid ?? 0;
@@ -251,21 +269,28 @@ internal static class Purchase
                 _knightshopperIpc.CancelWork();
         }
 
-        public override bool ShouldInterruptOnDamage() => false;
+        public override bool ShouldInterruptOnDamage() => !_operationId.HasValue;
+
+        public override bool WasInterrupted() => FightsFirst(_operationId.HasValue, InCombat) || base.WasInterrupted();
 
         private static unsafe int CountInInventory(BuyTask task)
         {
             if (InventoryManager.Instance() == null)
-                throw new TaskException("Inventory is unavailable; cannot verify the purchase");
+                throw new TaskException(_LE("Inventory is unavailable; cannot verify the purchase"));
 
-            // Bought gear can be equipped as an upgrade right away; it still counts as bought.
             return Inventory.Count(task.ItemId, task.Quality, equipped: true);
         }
     }
 
-    internal static string? GilShortage(uint price, int count, uint gil, string item)
+    // Teleporting to the vendor can spend the gil the price check counted on (3852).
+    internal static LocalText? OutOfGil(string? result, string item) =>
+        result?.Contains("Insufficient Gil", StringComparison.Ordinal) == true
+            ? _LE("Not enough gil to buy {0}. Knightshopper said: {1}", item, result)
+            : null;
+
+    internal static LocalText? GilShortage(uint price, int count, uint gil, string item)
     {
         long need = (long)price * count;
-        return need > gil ? string.Create(CultureInfo.InvariantCulture, $"Not enough gil to buy {count}x {item}: it costs {need} gil and you have {gil}.") : null;
+        return need > gil ? _LE("Not enough gil to buy {0}x {1}: it costs {2} gil and you have {3}.", count, item, need, gil) : null;
     }
 }

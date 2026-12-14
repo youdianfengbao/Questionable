@@ -1,3 +1,4 @@
+using System.Xml.Linq;
 using ECommons.ExcelServices;
 using ECommons.ImGuiMethods;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
@@ -153,6 +154,39 @@ internal sealed class GeneralConfigComponent : ConfigComponent
         DrawRewardRedemption();
     }
 
+    private static readonly Dictionary<string, string> EnglishNames = new(StringComparer.Ordinal)
+    {
+        ["en"] = "English",
+        ["ja-jp"] = "Japanese",
+        ["zh-cn"] = "Chinese (Simplified)",
+        ["zh-tw"] = "Chinese (Traditional)",
+        ["ko"] = "Korean",
+    };
+
+    private static readonly Lazy<Dictionary<string, string>> LanguageSamples = new(() =>
+    {
+        string[] keys = ["Language", "Preferences", "Preferred combat job", "Mount for travel",
+            "The mount MappingTheRealm calls on Questionable's trips. 'MappingTheRealm's setting' uses the mount chosen in MappingTheRealm."];
+        using Stream stream = typeof(GeneralConfigComponent).Assembly.GetManifestResourceStream("Resources.I18N.xml")!;
+        return XDocument.Load(stream).Root!.Elements("Entry")
+            .Where(x => keys.Contains(x.Element("Key")?.Value))
+            .SelectMany(x => x.Elements("Value"))
+            .GroupBy(x => x.Attribute("lang")!.Value, StringComparer.Ordinal)
+            .ToDictionary(x => x.Key, x => string.Concat(x.Select(v => v.Value)), StringComparer.Ordinal);
+    });
+
+    private static unsafe bool CanDraw(string text)
+    {
+        var font = ImGui.GetFont();
+        foreach (char character in text)
+        {
+            if (character > 0x7F && font.FindGlyphNoFallback(character) == null)
+                return false;
+        }
+
+        return true;
+    }
+
     private void DrawPreferences(Vector2 size)
     {
         using QstWidgets.CardScope card = QstWidgets.TitledCard(_L("Preferences"));
@@ -161,10 +195,13 @@ internal sealed class GeneralConfigComponent : ConfigComponent
             { "ja-jp", _L("Japanese") },
             { "zh-cn", _L("Chinese (Simplified)") },
             { "zh-tw", _L("Chinese (Traditional)") },
-            { "ko",    _L("Korean") + " (WIP)" }
+            { "ko",    _L("Korean") }
         };
         string language = Configuration.General.Language;
-        if (ImGuiComponentsLocal.DrawSearchableCombo(_L("Language"), languages.Keys.ToArray(), languages.Values.ToArray(),
+        // Dalamud only loads Korean / Chinese glyphs when Dalamud itself uses that language; without them the window is boxes.
+        string[] codes = languages.Keys.Where(x => x == language || CanDraw(LanguageSamples.Value.GetValueOrDefault(x, ""))).ToArray();
+        string[] names = codes.Select(x => CanDraw(languages[x]) ? languages[x] : EnglishNames[x]).ToArray();
+        if (ImGuiComponentsLocal.DrawSearchableCombo(_L("Language"), codes, names,
             Configuration.General.Language, ref _languageSearch, ref language))
         {
             Configuration.SetLanguage(language);
@@ -244,7 +281,6 @@ internal sealed class GeneralConfigComponent : ConfigComponent
                 Configuration.General.GearsetUpdateSource = gearsetSource;
                 Save();
             }
-            // A missing Stylist keeps the saved choice; gear steps use Vanilla until it is installed again.
         }
         ImGui.EndGroup();
         if (!StylistIpc.IsInstalled && ImGui.IsItemHovered())
@@ -347,23 +383,6 @@ internal sealed class GeneralConfigComponent : ConfigComponent
                     ImGuiComponents.HelpMarker(_L("TextAdvance still accepts and turns in quests, but you watch cutscenes and click through dialogue yourself."));
                 }
             }
-            bool useEscToCancelQuesting = Configuration.General.UseEscToCancelQuesting;
-            if (ImGui.Checkbox(_L("使用 ESC 取消任务/移动"), ref useEscToCancelQuesting))
-            {
-                Configuration.General.UseEscToCancelQuesting = useEscToCancelQuesting;
-                Save();
-            }
-
-            ImGuiComponents.HelpMarker(_L("Pressing Escape stops Questionable and its movement."));
-
-            bool stopOnPlayerMove = Configuration.General.StopOnPlayerMove;
-            if (ImGui.Checkbox(_L("Stop when you move your character"), ref stopOnPlayerMove))
-            {
-                Configuration.General.StopOnPlayerMove = stopOnPlayerMove;
-                Save();
-            }
-
-            ImGuiComponents.HelpMarker(_L("Pressing a movement key while Questionable runs stops it. Typing in chat doesn't count."));
 
             bool confirmCurrencyOverCap = Configuration.General.ConfirmCurrencyOverCap;
             if (ImGui.Checkbox(_L("Keep going when a reward goes over a currency cap"), ref confirmCurrencyOverCap))
@@ -395,6 +414,16 @@ internal sealed class GeneralConfigComponent : ConfigComponent
 
             ImGuiComponents.HelpMarker(
                 _L("Summons your chocobo companion in the field with Gysahl Greens when it isn't summoned or has under 5 minutes left (needs 'My Feisty Little Chocobo'). Knightshopper buys 99 more when you run out. Pandora's Box auto-summon pauses while Questionable runs."));
+
+            DrawCheckbox(_L("Skip sniping"),
+                () => Configuration.General.SkipSniping,
+                value => Configuration.General.SkipSniping = value,
+                _L("Skips the sniping minigame in quests while Questionable runs. Off: Questionable waits there so you can do it yourself, and dailies with sniping are skipped."));
+
+            DrawCheckbox(_L("Do active time maneuvers"),
+                () => Configuration.General.ClearTimeManeuvers,
+                value => Configuration.General.ClearTimeManeuvers = value,
+                _L("Presses the buttons for you when a prompt appears in a duty or quest battle while Questionable runs. Off: you press them yourself."));
         }
     }
 
@@ -660,7 +689,7 @@ internal sealed class GeneralConfigComponent : ConfigComponent
         _ => _L("Highest vendor value"),
     };
 
-    // The settings store "skip", so a ticked box means the quest is picked up.
+    // The settings store "skip".
     private void DrawPickUp(string label, Func<bool> getSkip, Action<bool> setSkip, string help) =>
         DrawCheckbox(label, () => !getSkip(), value => setSkip(!value), help);
 

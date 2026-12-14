@@ -23,7 +23,7 @@ internal sealed class QuestSelectionController(Configuration configuration)
             .ThenBy(x => x.FindSequence(0)?.FindStep(0)?.TerritoryId == territory ? 0 : 1)
             .FirstOrDefault();
 
-    // Completed repeatables can still be accepted, so the quest must be both complete and no longer accepted.
+    // Completed repeatables can still be accepted.
     public EStopPoint? GetStopPoint(QuestProgress? started, bool stopAfterCurrentQuest, IQuestSelectionState state)
     {
         if (started == null || !state.IsComplete(started.Quest.Id) || state.IsAccepted(started.Quest.Id))
@@ -33,7 +33,6 @@ internal sealed class QuestSelectionController(Configuration configuration)
         return stopAfterCurrentQuest ? EStopPoint.AfterCurrentQuest : null;
     }
 
-    // The rules fire on accepting or finishing; a character list also visits characters that got there earlier.
     public ElementId? ReachedStopQuest(IQuestSelectionState state)
     {
         Configuration.StopConfiguration stop = configuration.Stop;
@@ -60,7 +59,7 @@ internal sealed class QuestSelectionController(Configuration configuration)
 
     internal static bool IsSettling(DateTime since, DateTime now) => now - since < TimeSpan.FromSeconds(1);
 
-    // Quest state read during a teleport can briefly offer another quest (e.g. a priority quest).
+    // During a teleport the game can briefly offer another quest.
     internal static bool ShouldHoldStartedQuest(QuestProgress? started, bool betweenAreas) => started != null && betweenAreas;
 
     internal static QuestProgress ResumeOrStart(QuestProgress? displaced, Quest quest, byte sequence) =>
@@ -68,7 +67,7 @@ internal sealed class QuestSelectionController(Configuration configuration)
             ? new(quest, sequence, displaced.Step)
             : new(quest, sequence);
 
-    // Leaving a duty, or a quest that can't be resumed from elsewhere (e.g. the ferry-only Isles of Umbre), strands the player.
+    // Leaving a duty or a ferry-only place strands the player.
     internal static bool CanSwitchToPriorityQuest(QuestProgress? started, ElementId priorityQuestId, bool inDuty) =>
         started == null || started.Quest.Id == priorityQuestId || (!inDuty && started.Quest.Root.Interruptible);
 
@@ -91,7 +90,6 @@ internal sealed class QuestSelectionController(Configuration configuration)
         if (isPriority(currentQuest.Quest))
             return false;
 
-        // "Ifrit Bleeds, We Can Kill It" is accepted during the MSQ 'Moving On', so it isn't a priority quest.
         if (QuestData.HardModePrimals.Contains(currentQuest.Quest.Id))
             return false;
 
@@ -163,7 +161,8 @@ internal sealed class QuestSelectionController(Configuration configuration)
     private sealed class NextRule : IQuestRule
     {
         public QuestChoice? Offer(QuestSelectionContext context) =>
-            context.Slots.Next is { } quest && context.State.IsReadyToAccept(quest.Quest.Id) &&
+            context.Slots.Next is { } quest &&
+            (context.State.IsReadyToAccept(quest.Quest.Id) || (quest.Redo && context.State.CanRedo(quest.Quest.Id))) &&
             !SetAsideQuests.Contains(quest.Quest.Id, quest.Sequence)
                 ? QuestChoice.ForSlot(EQuestSource.Next, quest)
                 : null;
@@ -175,7 +174,8 @@ internal sealed class QuestSelectionController(Configuration configuration)
         {
             Quest? candidate = context.PriorityQuests
                 .FirstOrDefault(x => !context.IsAcceptOnly(x.Id) && !SetAsideQuests.Contains(x.Id, context.State.GetSequence(x.Id)) &&
-                    (context.State.IsReadyToAccept(x.Id, ignoreLevel: true) || context.State.IsAccepted(x.Id)));
+                    (context.State.IsReadyToAccept(x.Id, ignoreLevel: true) || context.State.CanRedo(x.Id) ||
+                     (context.State.IsAccepted(x.Id) && !context.State.IsHidden(x.Id))));
             if (candidate == null || !CanSwitchToPriorityQuest(context.Slots.Started, candidate.Id, context.State.InDuty))
                 return null;
 
@@ -205,8 +205,10 @@ internal interface IQuestSelectionState
     bool InDuty { get; }
     bool BetweenAreas { get; }
     bool IsAccepted(ElementId questId);
+    bool IsHidden(ElementId questId) => false;
     bool IsComplete(ElementId questId);
     bool IsReadyToAccept(ElementId questId, bool ignoreLevel = false);
+    bool CanRedo(ElementId questId) => false;
     bool HasClassJobAtQuestLevel(ElementId questId);
     byte GetSequence(ElementId questId);
     QuestReference GetCurrentQuest(bool allowNewMsq, bool skipPriority = false);
@@ -229,7 +231,7 @@ internal sealed class QuestSelectionContext(
     public Func<ElementId, bool> IsAcceptOnly => isAcceptOnly;
     public IQuestSelectionState State => state;
     public bool CanInterrupt => canInterrupt;
-    // The journal lookup puts priority quests ahead of an accepted MSQ; with interrupting off the MSQ has to win.
+    // The journal lookup puts priority quests ahead of an accepted MSQ.
     public QuestReference Current => _current ??= state.GetCurrentQuest(
         allowNewMsq: automation != EAutomationType.SingleQuestB, skipPriority: !canInterrupt);
 }

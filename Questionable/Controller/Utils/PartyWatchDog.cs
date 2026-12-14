@@ -52,7 +52,7 @@ internal sealed class PartyWatchDog : IDisposable
             case TerritoryIntendedUseEnum.Large_Scale_Raid:
             case TerritoryIntendedUseEnum.Large_Scale_Savage_Raid:
             case TerritoryIntendedUseEnum.Blunderville:
-                StopIfRunning($"Unsupported Area entered ({newTerritoryId})");
+                StopIfRunning($"Unsupported Area entered ({newTerritoryId})", _LF("you entered an unsupported area ({0})", newTerritoryId));
                 break;
             case TerritoryIntendedUseEnum.Dungeon:
             case TerritoryIntendedUseEnum.Variant_Dungeon:
@@ -82,18 +82,18 @@ internal sealed class PartyWatchDog : IDisposable
             _logger.LogDebug("Territory {TerritoryId} with {MemberCount} members, alliance: {IsInAlliance}",
                 _uncheckedTerritoryId, memberCount, isInAlliance);
             if (memberCount > 1 || isInAlliance)
-                StopIfRunning("Other party members present");
+                StopIfRunning("Other party members present", _L("other party members are present"));
 
             _uncheckedTerritoryId = null;
         }
     }
 
-    private void StopIfRunning(string reason)
+    private void StopIfRunning(string reason, string shown)
     {
         if (_questController.IsRunning || _questController.AutomationType != QuestController.EAutomationType.Manual)
         {
             _chatGui.Print(
-                $"Questionable 正在停止: {reason}. 如果你认为这是不正常的，请手动重启 Questionable.",
+                _LF("Questionable 正在停止: {0}. 如果你认为这是不正常的，请手动重启 Questionable.", shown),
                 CommandHandler.MessageTag, CommandHandler.TagColor);
             _questController.Stop(reason);
         }

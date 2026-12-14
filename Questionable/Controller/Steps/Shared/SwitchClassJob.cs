@@ -43,7 +43,7 @@ internal static class SwitchClassJob
         return NeedsSwitch(accepted, current, questJobs, current.Level(), accepted.Level(), questLevel, fights) ? accepted : null;
     }
 
-    // Any-job quests still need a high enough combat job (2012 left on ARC 4; 661's fight started on WVR).
+    // Any-job quests still need a high enough combat job (2012, 661).
     internal static bool NeedsSwitch(Job accepted, Job current, IReadOnlyList<Job> questJobs, int currentLevel,
         int acceptedLevel, int questLevel, bool fights = false) =>
         accepted != Job.ADV && accepted != current && questJobs.Count > 0 &&
@@ -60,7 +60,7 @@ internal static class SwitchClassJob
     internal sealed class Executor(ClassJobUtils classJobUtils, IDataManager dataManager)
         : DelayedTaskExecutor<Task>(TimeSpan.Zero), IToastAware
     {
-        // "Unable to change classes." and "Unable to equip “<gear set>.”", each with "Insufficient Armoury Chest space."
+        // "Insufficient Armoury Chest space."
         private static readonly uint[] ArmoryFullMessages = [722, 759];
         // "Unable to equip “<gear set>.” One or more items missing."
         private const uint ItemsMissingMessage = 760;
@@ -70,7 +70,7 @@ internal static class SwitchClassJob
         protected override unsafe bool StartInternal()
         {
             if (!classJobUtils.SwitchJob(Task.ClassJob))
-                throw new NeedsPlayerException($"No gearset found for {Task.ClassJob}");
+                throw new NeedsPlayerException(_LE("No gearset found for {0}", Task.ClassJob));
             return true;
         }
 
@@ -81,10 +81,9 @@ internal static class SwitchClassJob
             if (PlayerState.Instance()->CurrentClassJobId == (uint)Task.ClassJob)
                 return ETaskResult.TaskComplete;
             if (_armoryFull)
-                throw new NeedsPlayerException($"The Armoury Chest is full, so the game won't switch to {Task.ClassJob}. Make room in it, then restart Questionable.");
+                throw new NeedsPlayerException(_LE("The Armoury Chest is full, so the game won't switch to {0}. Make room in it, then restart Questionable.", Task.ClassJob));
             if (_itemsMissing)
-                throw new NeedsPlayerException($"The {Task.ClassJob} gearset is missing items, so the game won't switch to it. Update the gearset, then restart Questionable.");
-            // A shop or event still closing isn't a failed switch.
+                throw new NeedsPlayerException(_LE("The {0} gearset is missing items, so the game won't switch to it. Update the gearset, then restart Questionable.", Task.ClassJob));
             if (!ClassJobUtils.CanSwitchJob)
             {
                 _giveUpAt = null;
@@ -92,7 +91,7 @@ internal static class SwitchClassJob
             }
             _giveUpAt ??= DateTime.Now.AddSeconds(15);
             if (DateTime.Now > _giveUpAt)
-                throw new TaskException($"Could not switch to {Task.ClassJob}");
+                throw new TaskException(_LE("Could not switch to {0}", Task.ClassJob));
             if (EzThrottler.Throttle("SwitchJob"))
                 StartInternal();
             return ETaskResult.StillRunning;

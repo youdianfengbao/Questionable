@@ -117,12 +117,6 @@ RotationSolverReborn is a community-made fork of the original RotationSolver plu
 
 The following plugins are recommended, but not required.
 
-- ### [CBT (formerly known as Automaton)](https://github.com/Jaksuhn/Automaton)
-CBT is a tweak collection plugin that largely focuses on automating small and frequent tasks. Questionable uses it for the "Sniper No Sniping" tweak, which automatically completes sniping tasks introduced in Stormblood.
-
-- ### [Pandora's Box](https://github.com/PunishXIV/PandorasBox)
-Pandora's Box is a tweak collection plugin. Questionable uses it for the "Auto Active Time Maneuver" tweak, which automatically completes active time maneuvers in duties.
-
 - ### [Artisan](https://github.com/PunishXIV/Artisan)
 Artisan is a plugin for automating crafting. Questionable uses it for quests that involve crafting.
 
@@ -130,7 +124,10 @@ Artisan is a plugin for automating crafting. Questionable uses it for quests tha
 WahTools is a collection of tools, including Feesh for automated fishing. Questionable uses Feesh for quests that involve fishing.
 
 - ### [AutoRetainer](https://github.com/PunishXIV/AutoRetainer)
-AutoRetainer manages retainers and switches characters. Questionable uses its character list and relogging to quest on several characters in a row.
+AutoRetainer manages retainers and switches characters. Questionable uses its character list and relogging to quest on several characters in a row, and has it take craft materials from your retainers.
+
+- ### [MogVault](https://github.com/Knightmore/MogVault)
+MogVault keeps track of what all your characters and retainers hold. Together with AutoRetainer, Questionable uses it to take craft materials from your retainers before buying or gathering them.
 
 - ### [Mogmail](https://github.com/Nexaii/Mogmail)
 Mogmail claims mail attachments in bulk. Between quests, Questionable uses it to claim waiting Mog Station and reward mail at a delivery moogle.

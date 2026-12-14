@@ -39,14 +39,12 @@ internal static class Interact
         return fallback;
     }
 
-    // The current combat job can usually take a battle society quest too, so the society job has to be forced.
     internal static Job? SocietyJobSwitch(IReadOnlyList<Job> acceptableJobs, Job current, EAlliedSociety society,
         Job societyJob, bool lowest, Func<Job> combatJob)
     {
         if (society != EAlliedSociety.None)
             return societyJob != Job.ADV && current != societyJob && acceptableJobs.Contains(societyJob) ? societyJob : null;
 
-        // With 'Lowest level' the society job keeps changing, so every other quest goes back to the preferred job.
         if (!acceptableJobs.Contains(current) || !lowest && (societyJob == Job.ADV || current != societyJob))
             return null;
 
@@ -54,7 +52,11 @@ internal static class Interact
         return back != Job.ADV && back != current && acceptableJobs.Contains(back) ? back : null;
     }
 
-    // A crafter or gatherer can take most story quests, but the quest's fights then fail (Operation Archon on FSH).
+    // The setting's default reads "Same as preferred combat job".
+    internal static Job SocietyJob(bool lowest, Job setting, Func<Job> lowestJob, Func<Job> combatJob) =>
+        lowest ? lowestJob() : setting == Job.ADV ? combatJob() : setting;
+
+    // A crafter or gatherer can accept, but the quest's fights then fail.
     internal static bool NeedsCombatJob(Job current, IReadOnlyList<Job> questJobs, EAlliedSociety society) =>
         society == EAlliedSociety.None && current is >= Job.CRP and <= Job.FSH &&
         questJobs.Any(x => x is not (>= Job.CRP and <= Job.FSH or Job.ADV));
@@ -64,11 +66,10 @@ internal static class Interact
 
     internal const int MaxUnmountTries = 3;
 
-    // A mount the game won't let you leave still gets the interaction once the tries run out.
     internal static bool ShouldUnmount(bool mounted, bool isGatheringPoint, int tries) =>
         mounted && !isGatheringPoint && tries < MaxUnmountTries;
 
-    internal sealed class Factory(AutomatonIpc automatonIpc, BossModIpc bossModIpc, Configuration configuration, RedoUtil redoUtil,
+    internal sealed class Factory(AutoSnipe autoSnipe, BossModIpc bossModIpc, Configuration configuration, RedoUtil redoUtil,
         ShopData shopData,
         TomestoneShopData tomestoneShopData) : ITaskFactory
     {
@@ -83,7 +84,6 @@ internal static class Interact
 
                 if (step.InteractionType is EInteractionType.AcceptQuest && sequence.Sequence > 0 && redoUtil.IsActive())
                 {
-                    // Can't accept other quests during NG+
                     yield break;
                 }
                 if (step.InteractionType is EInteractionType.CompleteQuest ||
@@ -116,7 +116,7 @@ internal static class Interact
             }
             else if (step.InteractionType == EInteractionType.Snipe)
             {
-                if (!automatonIpc.IsAutoSnipeEnabled)
+                if (!autoSnipe.IsReady)
                     yield break;
             }
             else if (step.InteractionType == EInteractionType.UnlockTaxiStand)
@@ -136,7 +136,6 @@ internal static class Interact
             if (!step.DataId.HasValue)
                 throw new ArgumentException($"{nameof(step.DataId)} is missing", nameof(step));
 
-            // if we're fast enough, it is possible to get the smalltalk prompt
             if (sequence.Sequence == 0 && sequence.Steps.IndexOf(step) == 0)
                 yield return new WaitAtEnd.WaitDelay();
 
@@ -180,7 +179,6 @@ internal static class Interact
     internal sealed class Executor
     (
         GameFunctions gameFunctions,
-        CameraFunctions cameraFunctions,
         Configuration configuration,
         IChatGui chatGui,
         ICondition condition,
@@ -194,12 +192,15 @@ internal static class Interact
     {
         private static readonly TimeSpan RefusalWindow = TimeSpan.FromSeconds(2);
         private const float CloseRange = 2f;
+        private const int MaxBusyTries = 15;
 
         private DateTime _continueAt = DateTime.MinValue;
         private DateTime? _triggeredAt;
         private bool _tooFar;
+        private bool _bagsFull;
+        private int _busyTries;
+        private string? _refused;
         private EInteractionState _interactionState = EInteractionState.None;
-        private bool _needsFacing;
         private bool _needsUnmount;
         private int _unmountTries;
         private int _landingTries;
@@ -215,12 +216,17 @@ internal static class Interact
 
         public override ETaskResult Update()
         {
-            // MappingTheRealm can stop at the edge of the game's range, and a plain retry ends at the same spot.
+            if (_bagsFull)
+                throw new NeedsPlayerException(_LE("Your inventory is full, so the game cancelled the quest event. Make room, then start Questionable again."));
+
+            // MappingTheRealm can stop at the edge of the game's range.
             if (_tooFar)
                 return Task.MovedCloser
-                    ? throw new TaskException(string.Create(CultureInfo.InvariantCulture,
-                        $"Still too far away to interact with {Task.DataId}, even after moving within {CloseRange} yalms"))
+                    ? throw new TaskException(_LE("Still too far away to interact with {0}, even after moving within {1} yalms", Task.DataId, CloseRange))
                     : ETaskResult.CreateNewTasks;
+
+            if (_refused != null)
+                throw new TaskException(_LE("The game kept refusing to interact with {0}: {1}", Task.DataId, _refused));
 
             if (DateTime.Now <= _continueAt)
                 return ETaskResult.StillRunning;
@@ -232,14 +238,6 @@ internal static class Interact
             IGameObject? gameObject = gameFunctions.FindObjectByDataId(Task.DataId);
             if (gameObject == null)
                 return ETaskResult.StillRunning;
-
-            if (_needsFacing)
-            {
-                cameraFunctions.Face(gameObject.Position);
-                _continueAt = DateTime.Now.AddSeconds(0.2);
-                _needsFacing = false;
-                return ETaskResult.StillRunning;
-            }
 
             if (SwitchToAcceptJob() is { } acceptResult)
                 return acceptResult;
@@ -256,13 +254,12 @@ internal static class Interact
                 return ETaskResult.StillRunning;
             }
 
-            // The game's own dismount on interact can pass for the finished interaction, so get off the mount first.
+            // The game's own dismount can pass for the finished interaction.
             bool mounted = condition[ConditionFlag.Mounted];
             bool isGatheringPoint = gameObject.ObjectKind == ObjectKind.GatheringPoint;
             // While flying, dismount only makes the mount land.
             if (mounted && !isGatheringPoint && condition[ConditionFlag.InFlight])
             {
-                // The game refuses an interaction in the air, and QST would only notice through the stuck handling.
                 if (_landingTries++ >= 20)
                 {
                     logger.LogWarning("Still flying near {DataId} after trying to land, travelling to it again", Task.DataId);
@@ -292,7 +289,7 @@ internal static class Interact
                 _reportedStillMounted = true;
             }
 
-            // In the air the game rejects the interaction but still reports success.
+            // In the air the game rejects the interaction but reports success.
             if (condition[ConditionFlag.Jumping] || condition[ConditionFlag.Jumping61] || IsFalling())
             {
                 _continueAt = DateTime.Now.AddSeconds(0.25);
@@ -409,7 +406,6 @@ internal static class Interact
             {
                 var jobGearSets = classJobUtils.GetJobGearSets(combatOnly: false);
                 Job currentJob = (Job)player.ClassJob.Value.RowId;
-                // The current job needs no gear set to switch to (152 and 639 on FSH without one).
                 List<Job> acceptableJobs = [.. Task.Quest.Info.ClassJobs
                     .Where(x => jobGearSets.Count == 0 || x == currentJob || jobGearSets.Any(v => v.ClassJob.Equals(x)))
                     .OrderByDescending(x => jobGearSets.Where(v => v.ClassJob.Equals(x)).Select(v => (int)v.Level).DefaultIfEmpty().Max())
@@ -421,18 +417,19 @@ internal static class Interact
                     logger.LogInformation("{QuestId} acceptableJobs: {AcceptableJobs}", Task.Quest.Id, acceptableJobsText);
                 }
                 if (acceptableJobs.Count == 0)
-                    throw new NeedsPlayerException(_LF("_JobGearsetError", Task.Quest.Info.ClassJobs[0].ToFriendlyString(), Task.Quest.Info.Name));
+                    throw new NeedsPlayerException(_LE("{1} needs a job like {0}, and this character has no gear set for one. Unlock that job and save a gear set for it in the Character window (or equip a missing soul crystal), then restart Questionable.", Task.Quest.Info.ClassJobs[0].ToFriendlyString(), Task.Quest.Info.Name));
 
-                // The game won't offer the quest on a class below its level.
                 List<Job> levelledJobs = [.. acceptableJobs.Where(x => gameState.GetClassJobLevel(x) >= Task.Quest.Info.Level)];
                 if (levelledJobs.Count > 0)
                     acceptableJobs = levelledJobs;
 
                 Job playerJob = (Job)player.ClassJob.Value.RowId;
                 bool lowest = configuration.General.SocietyLowestJob;
+                Func<Job> combatJob = () => classJobUtils.LookupConfiguredJob(EExtendedClassJob.ConfiguredCombatJob);
                 Job? societySwitch = SocietyJobSwitch(acceptableJobs, playerJob, Task.Quest.Info.AlliedSociety,
-                    lowest ? LowestCombatJob(acceptableJobs, gameState.GetClassJobLevel) : configuration.General.SocietyCombatJob,
-                    lowest, () => classJobUtils.LookupConfiguredJob(EExtendedClassJob.ConfiguredCombatJob));
+                    SocietyJob(lowest, configuration.General.SocietyCombatJob,
+                        () => LowestCombatJob(acceptableJobs, gameState.GetClassJobLevel), combatJob),
+                    lowest, combatJob);
                 bool needsCombat = jobGearSets.Count > 0 &&
                     NeedsCombatJob(playerJob, acceptableJobs, Task.Quest.Info.AlliedSociety);
                 if (!acceptableJobs.Contains(playerJob) || societySwitch != null || needsCombat)
@@ -451,7 +448,7 @@ internal static class Interact
                     }
 
                     if (!classJobUtils.SwitchJob(candidate) && !_reportedWrongJob)
-                        throw new NeedsPlayerException(_LF("_JobGearsetError", candidate.ToFriendlyString(), Task.Quest.Info.Name));
+                        throw new NeedsPlayerException(_LE("{1} needs a job like {0}, and this character has no gear set for one. Unlock that job and save a gear set for it in the Character window (or equip a missing soul crystal), then restart Questionable.", candidate.ToFriendlyString(), Task.Quest.Info.Name));
                     logger.LogInformation("Switched from {OldJob} to {NewJob}", playerJob, candidate);
 
                     _continueAt = DateTime.Now.AddSeconds(0.2);
@@ -464,7 +461,7 @@ internal static class Interact
 
         private ETaskResult? SwitchToQuestJob()
         {
-            // Accepted class/job quests must be progressed on their original class; switch back before interacting.
+            // Accepted class quests only progress on their original class.
             if (!_reportedWrongJob && Task.Quest != null &&
                 InteractionType is EInteractionType.CompleteQuest or EInteractionType.Interact &&
                 objectTable[0] is IPlayerCharacter completionPlayer &&
@@ -507,17 +504,34 @@ internal static class Interact
             }
         }
 
-        // The game answers an out-of-range interact with "Too far away." while the call still reports success.
+        // Out of range the call still reports success.
         public bool OnErrorToast(SeString message)
         {
-            if (!IsRefusal(_interactionState == EInteractionState.Triggered, _triggeredAt, DateTime.Now) ||
-                !toastClassifier.IsTooFarAway(message.TextValue))
+            _bagsFull |= toastClassifier.IsBagsFull(message.TextValue);
+            if (!IsRefusal(_interactionState == EInteractionState.Triggered, _triggeredAt, DateTime.Now))
                 return false;
 
-            logger.LogInformation("Too far away to interact with {DataId}, travelling to it again", Task.DataId);
+            if (toastClassifier.IsTooFarAway(message.TextValue))
+            {
+                logger.LogInformation("Too far away to interact with {DataId}, travelling to it again", Task.DataId);
+                _tooFar = true;
+            }
+            // A refused interaction still reports success, so it passed for done (2902).
+            else if (toastClassifier.IsBusy(message.TextValue))
+            {
+                if (++_busyTries > MaxBusyTries)
+                    _refused = message.TextValue;
+                else
+                    logger.LogInformation("The game refused to interact with {DataId} ({Reason}), trying again",
+                        Task.DataId, message.TextValue);
+                _continueAt = DateTime.Now.AddSeconds(1);
+            }
+            else
+                return false;
+
             ProgressContext = null;
             _interactionState = EInteractionState.None;
-            _tooFar = true;
+            _delayedFinalCheck = false;
             return false;
         }
 
@@ -538,10 +552,11 @@ internal static class Interact
             InteractionType = Task.InteractionType;
             _loggedAcceptableJobs = null;
             _unmountTries = 0;
+            _busyTries = 0;
+            _refused = null;
             _landingTries = 0;
             _reportedStillMounted = false;
 
-            _needsFacing = true;
             IGameObject? gameObject = gameFunctions.FindObjectByDataId(Task.DataId);
             if (gameObject == null)
             {

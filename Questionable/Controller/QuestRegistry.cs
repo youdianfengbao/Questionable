@@ -6,7 +6,6 @@ using ECommons.ExcelServices;
 using FFXIVClientStructs.FFXIV.Application.Network.WorkDefinitions;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
-using Questionable.AutoGen.Plugin;
 using static Questionable.Domain.QuestInfo;
 using static Questionable.Utils.CacheUtils;
 using Sheets = Lumina.Excel.Sheets;
@@ -26,7 +25,6 @@ internal sealed class QuestRegistry : IDisposable
     private readonly Dictionary<ElementId, Quest> _quests = [];
     private readonly QuestValidator _questValidator;
     private readonly Configuration _configuration;
-    private readonly DraftQuestPathService _draftQuestPathService;
 
     private readonly ICallGateProvider<object> _reloadDataIpc;
     private readonly TerritoryData _territoryData;
@@ -40,7 +38,6 @@ internal sealed class QuestRegistry : IDisposable
         ILogger<QuestRegistry> logger,
         TerritoryData territoryData,
         Configuration configuration,
-        DraftQuestPathService draftQuestPathService,
         IFramework framework,
         IChatGui chatGui)
     {
@@ -53,11 +50,10 @@ internal sealed class QuestRegistry : IDisposable
         _territoryData = territoryData;
         _chatGui = chatGui;
         _configuration = configuration;
-        _draftQuestPathService = draftQuestPathService;
         _reloadDataIpc = _pluginInterface.GetIpcProvider<object>("Questionable.ReloadData");
     }
 
-    // Read live: QST loads before login, when the game still reports A Realm Reborn.
+    // Read live: before login the game still reports A Realm Reborn.
     public unsafe EExpansionVersion CharacterExpansion => (EExpansionVersion)PlayerState.Instance()->MaxExpansion;
 
     public IEnumerable<Quest> AllQuests => _quests.Values;
@@ -74,7 +70,7 @@ internal sealed class QuestRegistry : IDisposable
 
     public void Reload() => Reload(projectInBackground: false);
 
-    // At game start, reading the project folder can take longer than Dalamud waits for a plugin to load.
+    // Reading the project folder can take longer than Dalamud waits for a plugin.
     public void Reload(bool projectInBackground)
     {
         _projectLoad?.Cancel();
@@ -91,7 +87,6 @@ internal sealed class QuestRegistry : IDisposable
         || true
 #endif
         ;
-        // The user folder overrides project paths, so in the background case it waits for them.
         if (withProject && projectInBackground && GetProjectDirectory() is { } projectDirectory)
             StartProjectLoad(projectDirectory);
         else
@@ -166,7 +161,7 @@ internal sealed class QuestRegistry : IDisposable
                 {
                     _quests.Clear();
 
-                    _chatGui.PrintError($"加载任务预设失败 - {e.GetType().Name}: {e.Message}", CommandHandler.MessageTag, CommandHandler.TagColor);
+                    _chatGui.PrintError(_LF("加载任务预设失败 - {0}: {1}", e.GetType().Name, e.Message), CommandHandler.MessageTag, CommandHandler.TagColor);
                     _logger.LogError(e, "Failed to load quests from project directory");
                 }
             }
@@ -202,7 +197,7 @@ internal sealed class QuestRegistry : IDisposable
             {
                 _logger.LogError(e, "Failed to load quests from project directory");
                 _ = _framework.RunOnFrameworkThread(() => _chatGui.PrintError(
-                    $"Unable to load quests from the project folder - {e.GetType().Name}: {e.Message}",
+                    _LF("Unable to load quests from the project folder - {0}: {1}", e.GetType().Name, e.Message),
                     CommandHandler.MessageTag, CommandHandler.TagColor));
             }
         }, token);
@@ -242,7 +237,6 @@ internal sealed class QuestRegistry : IDisposable
             ReadDirectory(childDirectory, quests, token);
     }
 
-    // A newer reload or an unload drops a result that arrives late.
     private void ApplyProject(List<ParsedQuest> quests, CancellationTokenSource load)
     {
         if (_projectLoad != load || load.IsCancellationRequested)
@@ -352,7 +346,7 @@ internal sealed class QuestRegistry : IDisposable
 
     private static ParsedQuest? ParseQuest(string fileName, Stream stream)
     {
-        // Custom delivery paths (S*) were dropped in 2.0, but older downloaded bundles still carry them.
+        // Older downloaded bundles still carry custom delivery paths (S*).
         ElementId? questId = ExtractQuestIdFromName(fileName);
         if (questId is null or SatisfactionSupplyNpcId)
             return null;

@@ -6,7 +6,6 @@ internal interface IQuestGameState : IPrerequisiteState
 {
     bool HasQuestManager { get; }
     bool IsQuestAccepted(ushort questId);
-    bool IsQuestComplete(ushort questId);
     byte GetQuestSequence(ushort questId);
     QuestProgressInfo? GetQuestProgress(ushort questId);
 
@@ -18,7 +17,7 @@ internal interface IQuestGameState : IPrerequisiteState
 
     IReadOnlyList<ushort> TrackedQuestIds { get; }
     IReadOnlyList<(ushort QuestId, byte Sequence, bool IsHidden)> NormalQuests { get; }
-    bool IsReadyToTurnIn(string questName);
+    bool IsReadyToTurnIn(ushort questId);
     bool HasCraftMaterials(uint itemId);
 
     short CurrentLevel { get; }
@@ -44,14 +43,15 @@ internal interface IQuestGameState : IPrerequisiteState
     bool IsAetherCurrentUnlocked(uint aetherCurrentId);
     bool IsTeleportUnlocked { get; }
     int Gil { get; }
+    int CompanySeals { get; }
     IReadOnlyDictionary<uint, uint>? TeleportCosts { get; }
     IReadOnlyList<EAetheryteLocation> AetherytesIn(uint territoryId);
-    // Zones in one region are walkable from each other (city halves, a city and its neighbouring zones).
     uint RegionOf(uint territoryId);
 
     uint TerritoryType { get; }
     bool HasPlayer { get; }
     ushort CurrentMountId { get; }
+    bool IsCarrying { get; }
 
     ScenarioGuide ReadScenarioGuide();
     ushort? NewGamePlusQuestId { get; }

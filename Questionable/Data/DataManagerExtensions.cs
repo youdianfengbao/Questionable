@@ -13,6 +13,10 @@ public static class DataManagerExtensions
         return string.IsNullOrEmpty(name) ? itemId.ToString(CultureInfo.InvariantCulture) : name;
     }
 
+    public static int ItemCastSeconds(this IDataManager dataManager, uint itemId) => itemId >= 2_000_000
+        ? dataManager.GetExcelSheet<Lumina.Excel.Sheets.EventItem>().GetRowOrDefault(itemId)?.CastTime ?? 0
+        : dataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>().GetRowOrDefault(itemId)?.CastTimeSeconds ?? 0;
+
     public static ReadOnlySeString? GetSeString<T>(this IDataManager dataManager, uint rowId, Func<T, ReadOnlySeString?> mapper)
     where T : struct, IExcelRow<T>
     {
@@ -57,7 +61,8 @@ public static class DataManagerExtensions
                 return Regex.Escape(payload.ToString());
 
             return "(.*)";
-        })), RegexOptions.CultureInvariant, matchTimeout: TimeSpan.FromMilliseconds(1000));
+            // Game-filled lists arrive with real line breaks (Addon 4609).
+        })), RegexOptions.CultureInvariant | RegexOptions.Singleline, matchTimeout: TimeSpan.FromMilliseconds(1000));
     }
 
     public static string WithMacrosReplaced(this ReadOnlySeString text)

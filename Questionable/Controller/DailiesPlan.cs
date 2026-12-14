@@ -3,11 +3,11 @@ using Newtonsoft.Json;
 namespace Questionable.Controller;
 
 internal sealed class DailiesPlan(IReadOnlyList<EAlliedSociety> societies,
-    IReadOnlyDictionary<EAlliedSociety, int>? arrLimits = null)
+    IReadOnlyDictionary<EAlliedSociety, int>? arrLimits = null, Func<EAlliedSociety, int>? doneToday = null)
 {
     internal sealed record Entry(QuestId Id, EAlliedSociety Society, bool Daily, bool Accepted, bool Ready,
         EAlliedSocietyRank Rank, byte Sequence, uint Territory, Vector3? Position, bool CraftReady = false,
-        string? BlockReason = null, bool KeepCurrent = false, bool Later = false);
+        string? BlockReason = null, bool KeepCurrent = false, bool Later = false, bool WorkLeft = false);
 
     private readonly EAlliedSociety[] _order = [.. societies];
     private readonly Dictionary<QuestId, int> _attempts = [];
@@ -22,7 +22,7 @@ internal sealed class DailiesPlan(IReadOnlyList<EAlliedSociety> societies,
     public string? StopReason { get; private set; }
 
     public Entry? Choose(IReadOnlyList<Entry> entries, int allowances, uint territory, Vector3? position,
-        ElementId? current = null)
+        ElementId? current = null, IReadOnlyDictionary<EAlliedSociety, int>? repRoom = null)
     {
         foreach (Entry entry in entries)
             _societyOf[entry.Id] = entry.Society;
@@ -62,8 +62,7 @@ internal sealed class DailiesPlan(IReadOnlyList<EAlliedSociety> societies,
             return Pick(story);
         }
 
-        List<QuestId> planned = PlanDailies(available, allowances,
-            society => _accepted.Count(x => _societyOf.GetValueOrDefault(x) == society));
+        List<QuestId> planned = PlanDailies(available, allowances, Taken, repRoom);
         List<Entry> work = [.. available.Where(x => x.Daily && (x.Accepted || planned.Contains(x.Id)))];
         foreach (Entry blocked in work.Where(x => x.BlockReason != null).ToList())
         {
@@ -73,7 +72,6 @@ internal sealed class DailiesPlan(IReadOnlyList<EAlliedSociety> societies,
         if (work.Count == 0)
             return null;
 
-        // Ixal craft materials carry a timed buff.
         Entry? craft = Travel(work.Where(x => x.Accepted && x.CraftReady), territory, position).FirstOrDefault();
         if (craft != null)
             return Pick(craft);
@@ -86,7 +84,7 @@ internal sealed class DailiesPlan(IReadOnlyList<EAlliedSociety> societies,
         if (accept != null)
             return Pick(accept);
 
-        List<Entry> unfinished = [.. batch.Where(x => x.Sequence != 255)];
+        List<Entry> unfinished = [.. batch.Where(x => x.Sequence != 255 || x.WorkLeft)];
         List<Entry> stages = unfinished.Count > 0 ? unfinished : batch;
         uint zone = stages.Any(x => x.Territory == territory)
             ? territory
@@ -94,18 +92,26 @@ internal sealed class DailiesPlan(IReadOnlyList<EAlliedSociety> societies,
         return Pick(Travel(stages.Where(x => x.Territory == zone), territory, position).First());
     }
 
-    private List<QuestId> PlanDailies(List<Entry> available, int allowances, Func<EAlliedSociety, int> accepted) =>
+    // A restart forgets this run's dailies; the game still knows which were done today.
+    private int Taken(EAlliedSociety society) => doneToday == null
+        ? _accepted.Count(x => _societyOf.GetValueOrDefault(x) == society)
+        : doneToday(society) + _accepted.Count(x => _societyOf.GetValueOrDefault(x) == society && !Completed.Contains(x));
+
+    private List<QuestId> PlanDailies(List<Entry> available, int allowances, Func<EAlliedSociety, int> accepted,
+        IReadOnlyDictionary<EAlliedSociety, int>? repRoom) =>
         DailiesController.Plan(societies,
             society => available.Where(x => x.Society == society && x.Daily && !x.Accepted && x.Ready && x.BlockReason == null)
-                // The giver offers the new rank's dailies only once the day's set is accepted.
+                // The new rank's dailies are only offered once the day's set is accepted.
                 .Select(x => (x.Id, x.Later ? EAlliedSocietyRank.None : x.Rank)), _ => true, allowances,
-            society => DailiesController.Room(society, accepted(society), arrLimits));
+            society => Math.Min(DailiesController.Room(society, accepted(society), arrLimits),
+                repRoom?.GetValueOrDefault(society, int.MaxValue) ?? int.MaxValue));
 
     internal sealed record Outlook(List<QuestId> RankUps, List<QuestId> Dailies, Dictionary<QuestId, string> Unfinished,
         Dictionary<QuestId, string> NotAccepted, string? StopReason);
 
-    // Mirrors Choose: a blocked unlock or rank-up quest ends the run; the run orders the rest by travel.
-    public Outlook Preview(IReadOnlyList<Entry> entries, int allowances)
+    // Mirrors Choose; keep them in step.
+    public Outlook Preview(IReadOnlyList<Entry> entries, int allowances,
+        IReadOnlyDictionary<EAlliedSociety, int>? repRoom = null)
     {
         List<Entry> available = [.. entries.Where(x => societies.Contains(x.Society) && (x.Accepted || x.Ready || x.BlockReason != null))];
         List<Entry> stories = [.. available.Where(x => !x.Daily && (x.Accepted || x.Ready))];
@@ -113,7 +119,8 @@ internal sealed class DailiesPlan(IReadOnlyList<EAlliedSociety> societies,
         List<QuestId> dailies = stop != null
             ? []
             : [.. available.Where(x => x.Daily && x.Accepted && x.BlockReason == null).Select(x => x.Id),
-                .. PlanDailies(available, allowances, society => available.Count(x => x.Society == society && x.Accepted))];
+                .. PlanDailies(available, allowances,
+                    society => available.Count(x => x.Society == society && x.Accepted) + (doneToday?.Invoke(society) ?? 0), repRoom)];
         return new(
             stop != null ? [] : [.. stories.Where(x => x.BlockReason == null).Select(x => x.Id)],
             dailies,

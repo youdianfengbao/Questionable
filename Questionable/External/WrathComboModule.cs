@@ -224,15 +224,15 @@ internal sealed class WrathComboModule : ICombatModule, IDisposable
     {
         _bossModIpc.VerifyPreset();
         if (_lease == null)
-            throw new TaskException("Wrath Combo stopped letting Questionable control it.");
+            throw new TaskException(_LE("Wrath Combo stopped letting Questionable control it."));
         try
         {
             if (!WrathIPCWrapper.IPCReady())
-                throw NeedsPlayerException.PluginMissing("WrathCombo", "combat");
+                throw NeedsPlayerException.PluginMissing("WrathCombo", _LE("combat"));
         }
         catch (Exception e) when (e is not TaskException)
         {
-            throw NeedsPlayerException.PluginMissing("WrathCombo", "combat", e);
+            throw NeedsPlayerException.PluginMissing("WrathCombo", _LE("combat"), e);
         }
     }
 
@@ -272,7 +272,6 @@ internal static class WrathResultExtensions
         return failed.Length == 0;
     }
 
-    // Duplicate means the value was already set, e.g. on a lease Wrath handed back to a re-registering plugin.
     public static bool IsSuccess(this SetResult result) =>
         result is SetResult.Okay or SetResult.OkayWorking or SetResult.Duplicate;
 }

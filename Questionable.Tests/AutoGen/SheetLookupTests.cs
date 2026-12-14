@@ -1,6 +1,7 @@
 using Lumina.Excel.Sheets;
 using Questionable.Data;
 using Questionable.Domain;
+using Questionable.Model.Common;
 using Questionable.Model.Questing;
 using Xunit;
 
@@ -22,13 +23,33 @@ public sealed class SheetLookupTests(GameDataFixture fixture) : IClassFixture<Ga
     }
 
     [GameDataFact]
-    public void Facewear_UsesGlassesRow()
+    public void RequiresMount_MatchesMountActionSheet()
     {
-        var goggles = fixture.GameData!.Quests.Module.GetSheet<Item>().GetRow(52447);
+        var mountActions = fixture.GameData!.Quests.Module.GetSheet<MountAction>()
+            .SelectMany(x => x.Action).Select(x => x.RowId).Where(x => x != 0).ToHashSet();
 
-        var reward = Assert.IsType<ItemReward.FacewearReward>(ItemReward.Create(goggles, new QuestId(1)));
+        foreach (EAction action in Enum.GetValues<EAction>())
+            Assert.True(mountActions.Contains((uint)action) == action.RequiresMount(), action.ToString());
+    }
 
-        Assert.Equal(709, reward.GlassesId);
+    [GameDataFact]
+    public void MountSheet_MarksQuestAndAmaroMounts()
+    {
+        var mounts = fixture.GameData!.Quests.Module.GetSheet<Mount>();
+
+        Assert.Equal(3u, mounts.GetRow(198).FlyingCondition.RowId);
+        Assert.Equal(2u, mounts.GetRow(1).FlyingCondition.RowId);
+        Assert.True(mounts.GetRow(14).Order < 0);
+        Assert.True(mounts.GetRow(1).Order >= 0);
+    }
+
+    [GameDataFact]
+    public void BardingsAndKits_AreRewards()
+    {
+        var items = fixture.GameData!.Quests.Module.GetSheet<Item>();
+
+        Assert.Equal(EItemRewardType.Barding, ItemReward.Create(items.GetRow(41470), new QuestId(1))?.Type);
+        Assert.Equal(EItemRewardType.FramersKit, ItemReward.Create(items.GetRow(40500), new QuestId(1))?.Type);
     }
 
     [GameDataFact]

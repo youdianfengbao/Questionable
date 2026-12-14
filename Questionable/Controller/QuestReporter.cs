@@ -19,7 +19,6 @@ internal sealed class QuestReporter
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan FreshWindow = TimeSpan.FromMinutes(15);
 
-    // The Worker accepts up to 16 entries, including Questionable and Paths.
     internal static readonly string[] TrackedPlugins =
         ["BossMod", "vnavmesh", "TextAdvance", "Lifestream", "AutoDuty", "WrathCombo", "RotationSolver", "GatherChill",
             "Knightshopper", "WahTools", "MappingTheRealm"];
@@ -82,11 +81,12 @@ internal sealed class QuestReporter
 
     public void Problem(EProblemKind kind) => _pending = kind;
 
-    public EProblemKind? Stopped(QuestProgress? at, string reason, IReadOnlyList<string> recentTasks)
+    public EProblemKind? Stopped(QuestProgress? at, string reason, IReadOnlyList<string> recentTasks,
+        bool waitingOnPlayer = false)
     {
         EProblemKind? kind = StopKind(_pending, reason);
         _pending = null;
-        if (kind == null || at == null ||
+        if (kind == null || at == null || SkipsReport(kind, waitingOnPlayer) ||
             Build(at.Quest, at.Sequence, at.Step, kind, recentTasks) is not { } body)
             return kind;
 
@@ -158,6 +158,10 @@ internal sealed class QuestReporter
             return ReportStatus.Evaluate(reports, EReportFetch.Ready, _now());
         }
     }
+
+    // Stopping while a step hands control to the player isn't a path problem.
+    internal static bool SkipsReport(EProblemKind? kind, bool waitingOnPlayer) =>
+        kind == EProblemKind.PlayerStopped && waitingOnPlayer;
 
     private static EProblemKind? StopKind(EProblemKind? pending, string reason) =>
         pending ?? (QuestStopPolicy.ExcludedStopReasons.Any(x => x.Equals(reason, StringComparison.OrdinalIgnoreCase))

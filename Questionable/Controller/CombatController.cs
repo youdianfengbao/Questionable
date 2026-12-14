@@ -83,14 +83,14 @@ internal sealed class CombatController : IDisposable
         [ECombatModule.RotationSolverReborn] = ("Rotation Solver Reborn", "RotationSolver"),
     };
 
-    internal const string CantFightMessage =
-        "This step is a fight, but you're on a crafter or gatherer. Switch to a combat job, then press Start.";
+    internal static LocalText CantFightMessage =>
+        _LE("This step is a fight, but you're on a crafter or gatherer. Switch to a combat job, then press Start.");
 
     internal static bool CantFight(Job job) => job is >= Job.CRP and <= Job.FSH;
 
-    internal static string NoModuleMessage(ECombatModule picked) => CombatPlugins.TryGetValue(picked, out var plugin)
-        ? $"{plugin.Name} is the combat plugin, but it didn't take this fight. Check that it's installed and loaded on the Plugins page."
-        : "No combat plugin is set up for this fight. Pick one on the Basics page.";
+    internal static LocalText NoModuleMessage(ECombatModule picked) => CombatPlugins.TryGetValue(picked, out var plugin)
+        ? _LE("{0} is the combat plugin, but it didn't take this fight. Check that it's installed and loaded on the Plugins page.", plugin.Name)
+        : _LE("No combat plugin is set up for this fight. Pick one on the Basics page.");
 
     private void LogNoModule()
     {
@@ -103,7 +103,8 @@ internal sealed class CombatController : IDisposable
             plugin.Name, installed != null, installed?.IsLoaded == true, installed?.Version);
     }
     public bool HasPendingCleanup => _pendingCleanup != null;
-    public string? BlockReason { get; private set; }
+    private LocalText? _block;
+    public string? BlockReason => _block?.Shown;
 
     public void Dispose()
     {
@@ -115,7 +116,7 @@ internal sealed class CombatController : IDisposable
     {
         Stop("Starting combat");
         if (HasPendingCleanup)
-            throw new TaskException(BlockReason!);
+            throw new TaskException(_block!.Value);
         if (combatData.SpawnType == EEnemySpawnType.FinishCombatIfAny && !_condition[ConditionFlag.InCombat])
             return false;
         if (_objectTable[0] is IPlayerCharacter player && CantFight((Job)player.ClassJob.RowId))
@@ -132,12 +133,12 @@ internal sealed class CombatController : IDisposable
         }
         _logger.LogInformation("Combat module: {CombatModule}", combatModule);
 
-        // Record cleanup first: a throwing or rejected start can still hold resources.
+        // Record cleanup first: a throwing start can still hold resources.
         _pendingCleanup = combatModule;
         try
         {
             if (!combatModule.Start(combatData))
-                throw new TaskException($"{combatModule.Name} refused to start the fight.");
+                throw new TaskException(_LE("{0} refused to start the fight.", combatModule.Name));
 
             _currentFight = new()
             {
@@ -161,7 +162,7 @@ internal sealed class CombatController : IDisposable
     public EStatus Update()
     {
         if (HasPendingCleanup)
-            throw new TaskException(BlockReason ?? "Waiting for combat cleanup.");
+            throw new TaskException(_block ?? _LE("Waiting for combat cleanup."));
         if (_currentFight == null)
             return EStatus.Complete;
 
@@ -175,7 +176,7 @@ internal sealed class CombatController : IDisposable
             Stop("Combat interrupted");
             if (e is TaskException)
                 throw;
-            throw new TaskException("Combat provider failed; quest execution stopped.", e);
+            throw new TaskException(_LE("Combat provider failed; quest execution stopped."), e);
         }
     }
 
@@ -376,7 +377,7 @@ internal sealed class CombatController : IDisposable
                 _currentFight.Data.SpawnType != EEnemySpawnType.FateEnemies)
                 return (null, "FATE mob");
 
-            // The same kind of enemy can roam outside the FATE, and those kills don't count.
+            // The same enemy also roams outside the FATE, where kills don't count.
             if (_currentFight.Data.SpawnType == EEnemySpawnType.FateEnemies && gameObjectStruct->FateId == 0)
                 return (0, "Not in FATE");
 
@@ -422,7 +423,6 @@ internal sealed class CombatController : IDisposable
 
             if (battleNpc.BattleNpcKind is BattleNpcSubKind.BNpcPart or BattleNpcSubKind.Combatant)
             {
-                // FATE and turn-in NPCs the game marks as hostile.
                 if (gameObjectStruct->NamePlateIconId is 60093 or 60732)
                     return (null, "FATE NPC");
 
@@ -435,7 +435,6 @@ internal sealed class CombatController : IDisposable
         return (null, "Not BattleNpc");
     }
 
-    // Entries without quest markers count only our kills; other players make that count unreliable.
     private void CountKillOfLastTarget()
     {
         if (_currentFight?.LastTargetId is not { } lastTargetId)
@@ -523,7 +522,7 @@ internal sealed class CombatController : IDisposable
 
     private void MoveToTarget(IGameObject gameObject)
     {
-        // A route of ours fights Boss Mod's own movement and fails, which stops the quest (1204 FATE).
+        // A route of ours fights Boss Mod's movement and fails (1204).
         IGameObject? player = _objectTable[0];
         if (player == null || _currentFight?.Module.MovesPlayer == true)
             return;
@@ -620,14 +619,14 @@ internal sealed class CombatController : IDisposable
             {
                 _pendingCleanup = null;
                 _cleanupFailureLogged = false;
-                BlockReason = null;
+                _block = null;
                 return;
             }
-            BlockReason = $"Waiting for {_pendingCleanup.Name} to give back combat control.";
+            _block = _LE("Waiting for {0} to give back combat control.", _pendingCleanup.Name);
         }
         catch (Exception e)
         {
-            BlockReason = $"Combat cleanup failed: {e.Message}";
+            _block = _LE("Combat cleanup failed: {0}", e.Message);
             if (!_cleanupFailureLogged)
             {
                 _logger.LogWarning(e, "Could not release combat control; keeping cleanup for retry");

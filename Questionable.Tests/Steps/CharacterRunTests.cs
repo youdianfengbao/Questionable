@@ -51,4 +51,25 @@ public sealed class CharacterRunTests
     public void ShareTrip_TriesTheInnOnce(bool homeWorld, bool sanctuary, int trips, bool innTried,
         int expected) =>
         Assert.Equal(expected, (int)CharacterRun.ShareTrip(homeWorld, sanctuary, trips, innTried));
+
+    [Theory]
+    [InlineData(new ushort[] { 1, 2 }, new ushort[] { 2, 1 }, true)]
+    [InlineData(new ushort[] { 1, 2 }, new ushort[] { 1, 2, 3 }, false)]
+    [InlineData(new ushort[] { 1, 2 }, new ushort[] { 1 }, false)]
+    [InlineData(new ushort[] { 1 }, new ushort[] { 2 }, false)]
+    [InlineData(new ushort[0], new ushort[0], true)]
+    public void Result_StaysUntilJournalChanges(ushort[] before, ushort[] now, bool same) =>
+        Assert.Equal(same, CharacterRun.SameQuests(before, now));
+
+    [Theory]
+    [InlineData("Finished", "Level stop condition reached [50]", false, 0)]
+    [InlineData("Finished", "No quest active", false, 1)]
+    [InlineData("Finished", "Quest level too high", true, 1)]
+    [InlineData("Finished", "No quest active", true, 2)]
+    [InlineData("Finished", "Duty without Duty Support", false, 2)]
+    [InlineData("Stuck", "Stuck after retries", false, 3)]
+    [InlineData("PlayerStopped", "UI stop", false, 3)]
+    [InlineData("", "Tasks failed to create", false, 3)]
+    public void Result_MatchesStopReason(string kind, string reason, bool setAside, int expected) =>
+        Assert.Equal(expected, (int)CharacterRun.GetResult(kind, reason, setAside));
 }

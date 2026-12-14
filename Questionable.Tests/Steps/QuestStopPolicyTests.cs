@@ -15,7 +15,6 @@ public sealed class QuestStopPolicyTests
 {
     [Theory]
     [InlineData("UI stop", true, false)]
-    [InlineData("ESC pressed", true, false)]
     [InlineData("Skip", true, true)]
     [InlineData("Task failed to update", true, true)]
     [InlineData("Logged out", true, true)]
@@ -85,7 +84,7 @@ public sealed class QuestStopPolicyTests
 
     [Theory]
     [InlineData("Stop command", true)]
-    [InlineData("Player moved", false)]
+    [InlineData("UI stop", false)]
     public void RequestedStop_SkipsEndActions(string label, bool requested)
     {
         var configuration = Config();
@@ -119,6 +118,26 @@ public sealed class QuestStopPolicyTests
         policy.Apply("No quest active", true, finished: true, idle: true);
 
         Assert.Equal(expected, string.Join(',', effects));
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void ArmedStop_CanEndTheList(bool endsList, bool expectedAsk)
+    {
+        bool? asked = null;
+        var policy = new QuestStopPolicy(Config(), _ => { }, _ => { }, _ => { },
+            Substitute.For<IChatGui>(), NullLogger<QuestStopPolicy>.Instance)
+        {
+            IsListRun = true,
+            EndsList = endsList,
+            StopHandler = canContinue => (asked = canContinue).Value,
+        };
+
+        policy.Apply("Stop after quest [1]", true, finished: true);
+
+        Assert.Equal(expectedAsk, asked);
+        Assert.False(policy.EndsList);
     }
 
     [Theory]

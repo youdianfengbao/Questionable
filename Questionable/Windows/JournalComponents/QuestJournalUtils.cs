@@ -30,7 +30,7 @@ internal sealed class QuestJournalUtils
         if (!popup)
             return;
 
-        // Only worked out while the menu is open: this runs for every row on every frame.
+        // Runs for every row on every frame.
         List<IQuestInfo> prereqs = [];
         if (questFunctions.prereqCache.TryGetValue(questInfo.QuestId.Value, out HashSet<IQuestInfo>? value))
             prereqs = value.Where(q => !questFunctions.IsQuestComplete(q.QuestId)).ToList();
@@ -131,7 +131,7 @@ internal sealed class QuestJournalUtils
             }
             using (ImRaii.Disabled(questInfo.QuestId is not QuestId))
             {
-                if (ImGui.MenuItem("View on Console Games Wiki"))
+                if (ImGui.MenuItem(_L("View on Console Games Wiki")))
                     MoreInfoUtils.SearchConsoleGamesWiki(questInfo.SimplifiedName);
             }
             if (configuration.Advanced.Debug)
@@ -225,7 +225,7 @@ internal sealed class QuestJournalUtils
 
     internal static void ShowFilterContextMenu(QuestJournalComponent journal)
     {
-        if (ImGuiComponentsLocal.IconButtonWithText(FontAwesomeIcon.Filter, ("Filter")))
+        if (ImGuiComponentsLocal.IconButtonWithText(FontAwesomeIcon.Filter, _L("Filter")))
             ImGui.OpenPopup("##QuestFilters");
 
         using ImRaii.PopupDisposable popup = ImRaii.Popup("##QuestFilters");
@@ -259,7 +259,6 @@ internal sealed class QuestJournalUtils
         {
             foreach (IQuestInfo quest in quests)
             {
-                // Only quests we can accept now; another class's level is enough, the accept step switches to it.
                 if (questFunctions.CanQueueSociety(quest.QuestId) &&
                     questFunctions.IsReadyToAcceptQuest(quest.QuestId, ignoreLevel: true) &&
                     questFunctions.HasClassJobAtQuestLevel(quest.QuestId))
@@ -287,7 +286,8 @@ internal sealed class QuestJournalUtils
     private void AddToPriority(IEnumerable<IQuestInfo> quests)
     {
         foreach (IQuestInfo quest in quests)
-            if (!questFunctions.IsQuestUnobtainable(quest.QuestId) && !questFunctions.IsQuestComplete(quest.QuestId))
+            if (!questFunctions.IsQuestUnobtainable(quest.QuestId) &&
+                (!questFunctions.IsQuestComplete(quest.QuestId) || questFunctions.CanRedoQuest(quest.QuestId)))
                 questController.PriorityManager.Add(quest.QuestId);
     }
 
@@ -306,7 +306,7 @@ internal sealed class QuestJournalUtils
         var _ = gameGui.OpenMapWithMapLink(mapLink);
         if (!travel)
             return;
-        // Thrown from window drawing it breaks the whole window (another plugin moving, MappingTheRealm missing).
+        // Thrown from window drawing it breaks the whole window.
         try
         {
             movementController.NavigateTo(EMovementType.None, questInfo.IssuerDataId, location.Position, new()

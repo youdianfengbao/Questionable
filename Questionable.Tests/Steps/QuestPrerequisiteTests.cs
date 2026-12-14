@@ -45,6 +45,14 @@ public sealed class QuestPrerequisiteTests
     }
 
     [Fact]
+    public void RetiredChocobo_CountsAsRanked()
+    {
+        _state.HasRetiredChocobo = true;
+
+        Assert.Null(new ChocoboRankPrerequisite(40).GetUnmetReason(_state));
+    }
+
+    [Fact]
     public void UnlockLink_MustBeUnlocked()
     {
         var prerequisite = new UnlockLinkPrerequisite(113);
@@ -52,6 +60,18 @@ public sealed class QuestPrerequisiteTests
         Assert.Equal("Needs an earlier unlock", prerequisite.GetUnmetReason(_state));
         _state.UnlockLinks.Add(113);
         Assert.Null(prerequisite.GetUnmetReason(_state));
+    }
+
+    [Theory]
+    [InlineData(3, false)]
+    [InlineData(4, true)]
+    public void CustomDelivery_NeedsRank(byte rank, bool met)
+    {
+        _state.DeliveryRanks[2] = rank;
+
+        string? reason = new DeliveryRankPrerequisite(2, 4).GetUnmetReason(_state);
+
+        Assert.Equal(met ? null : "Needs custom delivery rank 4", reason);
     }
 
     [Theory]
@@ -77,16 +97,32 @@ public sealed class QuestPrerequisiteTests
         Assert.Equal("Needs one of: A, B (+1)", PreviousQuestReason.Format(anyOf: true, ["A", "B", "C"]));
     }
 
+    [Fact]
+    public void DyeQuest_NeedsAnyJobQuest()
+    {
+        var state = new FakeState();
+        var prerequisite = new AnyQuestPrerequisite(1060, 1102);
+
+        Assert.NotNull(prerequisite.GetUnmetReason(state));
+        state.Quests.Add(1102);
+        Assert.Null(prerequisite.GetUnmetReason(state));
+    }
+
     private sealed class FakeState : IPrerequisiteState
     {
         public HashSet<int> Achievements { get; } = [];
         public HashSet<ushort> Mounts { get; } = [];
         public HashSet<ushort> UnlockLinks { get; } = [];
+        public Dictionary<byte, byte> DeliveryRanks { get; } = [];
         public byte ChocoboRacingRank { get; set; }
+        public bool HasRetiredChocobo { get; set; }
         public byte? DomanEnclaveMilestone { get; set; }
 
+        public byte GetDeliveryRank(byte npcRowId) => DeliveryRanks.GetValueOrDefault(npcRowId);
         public bool IsAchievementComplete(int[] achievementIds) => achievementIds.All(Achievements.Contains);
         public bool IsMountUnlocked(ushort mountId) => Mounts.Contains(mountId);
+        public HashSet<ushort> Quests { get; } = [];
+        public bool IsQuestComplete(ushort questId) => Quests.Contains(questId);
         public bool IsUnlockLinkUnlocked(ushort unlockLinkId) => UnlockLinks.Contains(unlockLinkId);
         public string AchievementName(int achievementId) => string.Create(CultureInfo.InvariantCulture, $"A{achievementId}");
         public string MountName(ushort mountId) => $"M{mountId}";

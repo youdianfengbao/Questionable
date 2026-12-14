@@ -55,6 +55,9 @@ internal static class UseItem
 
     }
 
+    // The game can still refuse an item up to 2 s after its use.
+    internal static TimeSpan UseTime(int castSeconds) => TimeSpan.FromSeconds(Math.Max(castSeconds, 2) + 1);
+
     internal interface IUseTask : ITask
     {
         ElementId? QuestId { get; }
@@ -88,6 +91,7 @@ internal static class UseItem
 
         protected abstract bool Use();
 
+
         protected bool IsMounted => condition[ConditionFlag.Mounted];
 
         protected virtual bool Approaching() => false;
@@ -97,10 +101,10 @@ internal static class UseItem
         {
             InventoryManager* inventoryManager = InventoryManager.Instance();
             if (inventoryManager == null)
-                throw new TaskException("No InventoryManager");
+                throw new TaskException(_LE("No InventoryManager"));
 
             if (inventoryManager->GetInventoryItemCount(ItemId) == 0)
-                throw new NeedsPlayerException($"You don't have any {dataManager.ItemName(ItemId)} (normal quality) in your inventory.");
+                throw new NeedsPlayerException(_LE("You don't have any {0} (normal quality) in your inventory.", dataManager.ItemName(ItemId)));
 
             UseNow();
             return true;
@@ -110,10 +114,10 @@ internal static class UseItem
         {
             ProgressContext = InteractionProgressContext.FromActionUseOrDefault(() => _usedItem = Use());
             _usedAt = DateTime.Now;
-            _continueAt = DateTime.Now.Add(GetRetryDelay());
+            _continueAt = DateTime.Now.Add(UseTime(dataManager.ItemCastSeconds(ItemId)));
         }
 
-        // The game refuses some uses (in combat, wrong area, busy) with an error toast while UseItem still reports success.
+        // The game refuses some uses while UseItem still reports success.
         internal static bool IsRefusalOfLastUse(bool usedItem, DateTime? usedAt, DateTime now) =>
             usedItem && usedAt is { } at && now - at <= RefusalWindow;
 
@@ -154,21 +158,22 @@ internal static class UseItem
                 return ETaskResult.StillRunning;
 
             if (_refusals >= MaxRefusals)
-                throw new TaskException($"The game refused to use {dataManager.ItemName(ItemId)}: {_lastRefusal}");
+                throw new TaskException(_LE("The game refused to use {0}: {1}", dataManager.ItemName(ItemId), _lastRefusal ?? ""));
 
             if (StartingCombat && condition[ConditionFlag.InCombat])
                 return ETaskResult.TaskComplete;
 
             if (!_usedItem)
             {
+                // A rotation casting in a fight makes the game refuse the item (1001).
+                if (condition[ConditionFlag.Casting])
+                    return ETaskResult.StillRunning;
                 UseNow();
                 return ETaskResult.StillRunning;
             }
 
             return ETaskResult.TaskComplete;
         }
-
-        private static TimeSpan GetRetryDelay() => TimeSpan.FromSeconds(5);
 
         protected virtual bool Approach() => false;
 
@@ -262,7 +267,7 @@ internal static class UseItem
             return true;
         }
 
-        // MappingTheRealm may mount for the walk, and the game refuses items while mounted.
+        // The game refuses items while mounted.
         internal static bool WaitsForApproach(int approaches, bool walking, bool mounted) =>
             approaches > 0 && (walking || mounted);
 

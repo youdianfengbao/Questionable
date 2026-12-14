@@ -301,7 +301,7 @@ internal sealed class CommandHandler : IDisposable
                     rewards.ToArray().Length != 0)
                     _chatGui.Print($"{string.Join(',', rewards)}", MessageTag, TagColor);
                 else
-                    _chatGui.Print("no results", MessageTag, TagColor);
+                    _chatGui.Print(_L("no results"), MessageTag, TagColor);
                 break;
 
             case "tname":
@@ -336,7 +336,7 @@ internal sealed class CommandHandler : IDisposable
                 else if (parts.Length == 1 && _questController.CurrentQuest?.Quest is { } currentQuest)
                     _navCheck.Start([currentQuest], currentQuest.Id.ToString());
                 else
-                    _chatGui.PrintError("Usage: /qst navcheck [questId|all|stop] (no argument checks the current quest)",
+                    _chatGui.PrintError(_L("Usage: /qst navcheck [questId|all|stop] (no argument checks the current quest)"),
                         MessageTag, TagColor);
                 break;
 
@@ -345,7 +345,7 @@ internal sealed class CommandHandler : IDisposable
                 if (eventQuests.Length > 0)
                     _chatGui.Print(string.Join(", ", eventQuests));
                 else
-                    _chatGui.Print("There are no active event quests.", MessageTag, TagColor);
+                    _chatGui.Print(_L("There are no active event quests."), MessageTag, TagColor);
                 break;
 
             case "unlock-links":
@@ -376,7 +376,6 @@ internal sealed class CommandHandler : IDisposable
                         if (!uiState->IsChocoboTaxiStandUnlocked(i + 0x120000u) && taxiStandNames.HasRow(i + 0x120000u))
                         {
                             ChocoboTaxiStand row = taxiStandNames.GetRow(i + 0x120000u);
-                            // 0 and 1 are unused
                             if (row.TargetLocations[0].RowId >= 2)
                                 taxiStands.Add(string.Create(CultureInfo.InvariantCulture, $"{row.PlaceName} ({i})"));
                         }
@@ -492,7 +491,6 @@ internal sealed class CommandHandler : IDisposable
     private void PrintNotNumber(string value) =>
         _chatGui.PrintError(_LF("'{0}' is not a number.", value), MessageTag, TagColor);
 
-    [SuppressMessage("Globalization", "CA1305")]
     private static string FormatQuestWork(string[] parts, bool high = false)
     {
         List<string> values = [];
@@ -618,7 +616,7 @@ internal sealed class CommandHandler : IDisposable
         {
             Mount? row = _dataManager.GetExcelSheet<Mount>().GetRowOrDefault(mountId.Value);
             _chatGui.Print(
-                _LF("Mount ID: {0}, Name: {1}, Obtainable: {2}", mountId, row?.Singular.ToString(null, CultureInfo.InvariantCulture) ?? "", (row?.Order == -1 ? "No" : "Yes")),
+                _LF("Mount ID: {0}, Name: {1}, Obtainable: {2}", mountId, row?.Singular.ToString(null, CultureInfo.InvariantCulture) ?? "", (row?.Order == -1 ? _L("No") : _L("Yes"))),
                 MessageTag, TagColor);
         }
         else

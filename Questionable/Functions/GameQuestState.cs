@@ -1,4 +1,3 @@
-using System.Text;
 using Dalamud.Memory;
 using ECommons.ExcelServices;
 using FFXIVClientStructs.FFXIV.Application.Network.WorkDefinitions;
@@ -6,7 +5,6 @@ using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
-using FFXIVClientStructs.FFXIV.Client.UI.Arrays;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using Lumina.Excel.Sheets;
 using Achievement = FFXIVClientStructs.FFXIV.Client.Game.UI.Achievement;
@@ -21,16 +19,10 @@ internal sealed unsafe class GameQuestState(
     IClientState clientState,
     IObjectTable objectTable,
     IDataManager dataManager,
-    GameGuiAdapter gameGui) : IQuestGameState
+    GameGuiAdapter gameGui,
+    GameFunctions gameFunctions) : IQuestGameState
 {
     private const int TurnInIcon = 71025;
-
-    private readonly AchievementCache _achievements = new(
-        () => ProfileController.CurrentContentId,
-        () => Achievement.Instance()->IsLoaded(),
-        id => Achievement.Instance()->IsComplete(id),
-        () => AgentAchievement.Instance()->Show(),
-        () => AgentAchievement.Instance()->Hide());
 
     public bool HasQuestManager => QuestManager.Instance() != null;
     public bool IsQuestAccepted(ushort questId) => QuestManager.Instance()->IsQuestAccepted(questId);
@@ -52,7 +44,7 @@ internal sealed unsafe class GameQuestState(
 
     public IReadOnlyList<(ushort Id, ushort Phase)> ActiveFestivals => _festivals.Get(ReadFestivals);
 
-    // Inns and other indoor zones report no festivals even while an event runs.
+    // Indoor zones report no festivals even while an event runs.
     private IReadOnlyList<(ushort Id, ushort Phase)> ReadFestivals()
     {
         GameMain* gameMain = GameMain.Instance();
@@ -109,17 +101,18 @@ internal sealed unsafe class GameQuestState(
         }
     }
 
-    public bool IsReadyToTurnIn(string questName)
+    private readonly Dictionary<ushort, uint> _questIcons = [];
+
+    public bool IsReadyToTurnIn(ushort questId)
     {
-        ToDoListStringArray* toDoStrings = ToDoListStringArray.Instance();
-        ToDoListNumberArray* toDoNumbers = ToDoListNumberArray.Instance();
-        for (int i = 0; i < toDoNumbers->QuestTypeIcon.Length; i++)
+        // The game rebuilds this list after every quest change; an icon is 0 until that's done.
+        foreach (ref readonly QuestTodoList.TrackedQuest quest in UIState.Instance()->QuestTodoList.Todo.TrackedQuests.AsSpan())
         {
-            if (questName == Encoding.UTF8.GetString(toDoStrings->QuestTexts[i].AsSpan()))
-                return toDoNumbers->QuestTypeIcon[i] == TurnInIcon;
+            if (quest.IconId != 0)
+                _questIcons[quest.QuestId] = quest.IconId;
         }
 
-        return false;
+        return _questIcons.GetValueOrDefault(questId) == TurnInIcon;
     }
 
     public bool HasCraftMaterials(uint itemId)
@@ -178,6 +171,7 @@ internal sealed unsafe class GameQuestState(
     public bool IsAetheryteUnlocked(EAetheryteLocation aetheryte) => aetheryteFunctions.IsAetheryteUnlocked(aetheryte);
     public bool IsTeleportUnlocked => aetheryteFunctions.IsTeleportUnlocked();
     public int Gil => InventoryManager.Instance()->GetItemCountInContainer(1, InventoryType.Currency);
+    public int CompanySeals => (int)InventoryManager.Instance()->GetCompanySeals(PlayerState.Instance()->GrandCompany);
 
     public IReadOnlyDictionary<uint, uint>? TeleportCosts
     {
@@ -207,6 +201,8 @@ internal sealed unsafe class GameQuestState(
 
     public uint TerritoryType => clientState.TerritoryType;
     public bool HasPlayer => objectTable[0] != null;
+
+    public bool IsCarrying => gameFunctions.IsMountOrSprintBlocked();
 
     public ushort CurrentMountId
     {
@@ -238,14 +234,28 @@ internal sealed unsafe class GameQuestState(
 
         if (gameGui.TryGetAddonByName<AtkUnitBase>("QuestRedoHud", out AtkUnitBase* addon) &&
             addon->AtkValuesCount == 4 &&
-            // 0 active, 1 paused, 2 before e.g. 'Alzadaal's Legacy', 3 /ng+ open while active, 4 suspended or just turned in.
+            // 0 active, 1 paused, 2 before e.g. 'Alzadaal's Legacy', 3 /ng+ open, 4 suspended or just turned in.
             addon->AtkValues[0].UInt is 0 or 2 or 3 or 4)
             return MemoryHelper.Read<ushort>((nint)questRedoHud + offset);
 
         return null;
     }
 
-    public byte ChocoboRacingRank => RaceChocoboManager.Instance()->Rank;
+    public byte ChocoboRacingRank
+    {
+        get
+        {
+            // The game only loads the rank for the Gold Saucer window and racing NPCs; until then it reads 0 (576).
+            RaceChocoboManager* manager = RaceChocoboManager.Instance();
+            if (HasPlayer && manager->State == RaceChocoboManager.RaceChocoboState.Invalid)
+                manager->RequestParameters();
+
+            return manager->Rank;
+        }
+    }
+
+    // Retiring takes rank 40 and leaves no chocobo to read it from; 9579-9596 are the retired registration forms.
+    public bool HasRetiredChocobo => Enumerable.Range(9579, 18).Any(x => Inventory.Count((uint)x) > 0);
 
     public byte? DomanEnclaveMilestone
     {
@@ -256,7 +266,20 @@ internal sealed unsafe class GameQuestState(
         }
     }
 
-    public bool IsAchievementComplete(int[] achievementIds) => _achievements.IsComplete(achievementIds);
+    public byte GetDeliveryRank(byte npcRowId)
+    {
+        Span<byte> ranks = SatisfactionSupplyManager.Instance()->SatisfactionRanks;
+        return npcRowId >= 1 && npcRowId <= ranks.Length ? ranks[npcRowId - 1] : (byte)0;
+    }
+
+    public bool IsAchievementComplete(int[] achievementIds)
+    {
+        if (HasPlayer && Achievement.Instance()->State == Achievement.AchievementState.Invalid)
+            Achievement.Instance()->RequestCompletedAchievements();
+
+        return achievementIds.All(x => Achievement.Instance()->IsComplete(x));
+    }
+
     public bool IsMountUnlocked(ushort mountId) => PlayerState.Instance()->IsMountUnlocked(mountId);
     public bool IsUnlockLinkUnlocked(ushort unlockLinkId) => UIState.Instance()->IsUnlockLinkUnlocked(unlockLinkId);
     public bool IsAetherCurrentUnlocked(uint aetherCurrentId) => PlayerState.Instance()->IsAetherCurrentUnlocked(aetherCurrentId);

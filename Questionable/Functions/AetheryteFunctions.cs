@@ -32,7 +32,7 @@ internal sealed unsafe class AetheryteFunctions
         .GroupBy(x => x.Crystal)
         .ToDictionary(g => g.Key, g => g.First().RowId);
 
-    // From ICE (Ices-Cosmic-Exploration, AgentWKSMissionEx.IsWKSAetheryteUnlocked): bit (row - 1) is set once unlocked; ClientStructs doesn't name +0xECC.
+    // From ICE: bit (row - 1) is set once unlocked; ClientStructs doesn't name +0xECC.
     public bool? IsCosmicAethernetUnlocked(uint dataId)
     {
         if (!CosmicAethernets().TryGetValue(dataId, out uint row))
@@ -98,7 +98,7 @@ internal sealed unsafe class AetheryteFunctions
 
             if (ActionManager.Instance()->GetActionStatus(ActionType.Action, TeleportAction) == 0)
             {
-                // fallback if return isn't available or (more likely) on a different aetheryte
+                // Return isn't available or goes to another aetheryte.
                 _logger.LogInformation("Teleporting to aetheryte {AetheryteId}", aetheryteId);
                 return Telepo.Instance()->Teleport(aetheryteId, subIndex);
             }

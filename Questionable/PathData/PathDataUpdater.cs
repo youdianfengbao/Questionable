@@ -155,7 +155,6 @@ internal sealed class PathDataUpdater : IDisposable, IAsyncDisposable
                 }
                 catch (Exception) when (_shutdownToken.IsCancellationRequested)
                 {
-                    // Unload cancels downloads, retries and queued framework work.
                 }
                 catch (Exception e)
                 {
@@ -194,7 +193,7 @@ internal sealed class PathDataUpdater : IDisposable, IAsyncDisposable
         _shutdownToken.ThrowIfCancellationRequested();
         if (retryCount >= 10)
         {
-            // A plugin update discards the old bundle; without one there are no quests at all.
+            // Without the old bundle there are no quests at all.
             if (_configuration.PathData.InstalledDataVersion != 0)
             {
                 Status = _L("Update check failed; will retry next launch");
@@ -359,7 +358,7 @@ internal sealed class PathDataUpdater : IDisposable, IAsyncDisposable
         }).WaitAsync(_shutdownToken).ConfigureAwait(false);
     }
 
-    // Saving serializes the settings, which the game thread edits.
+    // The game thread edits the settings while they are saved.
     private Task OnGameThread(Action action) =>
         _runOnFrameworkThread(() => WhileActive(action)).WaitAsync(_shutdownToken);
 

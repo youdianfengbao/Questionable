@@ -46,12 +46,13 @@ internal static class ServiceCollectionExtensions
     public static void AddTaskRegistrations(IServiceCollection serviceCollection)
     {
         serviceCollection.AddTaskFactory<QuestCleanUp.CheckAlliedSocietyMount>();
+        serviceCollection.AddTaskExecutor<QuestCleanUp.WaitForMount, QuestCleanUp.WaitForMountExecutor>();
         serviceCollection.AddTaskFactoryAndExecutor<QuestCleanUp.CloseAddonTask, QuestCleanUp.CloseAddonFactory, QuestCleanUp.CloseAddonExecutor>();
         serviceCollection.AddTaskExecutor<AbandonQuest.Task, AbandonQuest.Executor>();
         serviceCollection.AddTaskFactory<CleanUpOtherQuests.Factory>();
         serviceCollection
             .AddTaskFactoryAndExecutor<SkipCondition.Task, SkipCondition.Factory, SkipCondition.Executor>();
-        // Before the reward redeem: after the trip, the step is planned again anyway.
+        // Before the reward redeem: the step is planned again after the trip.
         serviceCollection.AddTaskFactory<JobGear.Factory>();
         serviceCollection.AddTaskExecutor<JobGear.Take, JobGear.TakeExecutor>();
         serviceCollection.AddTaskExecutor<JobGear.Done, JobGear.DoneExecutor>();
@@ -67,10 +68,11 @@ internal static class ServiceCollectionExtensions
         serviceCollection.AddTaskExecutor<SummoningBell.Reach, SummoningBell.ReachExecutor>();
         serviceCollection.AddTaskExecutor<SummoningBell.Send, SummoningBell.SendExecutor>();
         serviceCollection.AddTaskExecutor<SummoningBell.Restock, SummoningBell.RestockExecutor>();
+        serviceCollection.AddTaskExecutor<SummoningBell.RestockDone, SummoningBell.RestockDoneExecutor>();
         serviceCollection.AddTaskExecutor<SummoningBell.Done, SummoningBell.DoneExecutor>();
         serviceCollection
             .AddTaskFactoryAndExecutor<RedeemRewardItems.Task, RedeemRewardItems.Factory, RedeemRewardItems.Executor>();
-        // Before class changes and travel, while the character is still on foot from the last step.
+        // Before class changes and travel, while still on foot.
         serviceCollection
             .AddTaskFactoryAndExecutor<SummonChocobo.Task, SummonChocobo.Factory, SummonChocobo.Executor>();
         serviceCollection.AddTaskExecutor<SummonChocobo.Restocked, SummonChocobo.RestockedExecutor>();

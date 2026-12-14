@@ -32,14 +32,14 @@ internal static class NextQuest
             if (questFunctions.GetPriorityQuests(onlyClassAndRoleQuests: true).Contains(nextQuestId))
                 return null;
 
-            if (questController.PriorityManager.Quests.Any(q => questFunctions.IsReadyToAcceptQuest(q.Id)))
+            if (questController.PriorityManager.Quests.Any(q => questFunctions.IsReadyToAcceptQuest(q.Id) || questFunctions.CanRedoQuest(q.Id)))
                 return null;
 
             return new SetQuestTask(nextQuestId, quest.Id);
         }
     }
 
-    // Many class quest paths never name their follow-up, and some end on a hand-in QST fills in itself (FSH 2087).
+    // Many class quest paths never name their follow-up (2087).
     internal static ElementId? FollowUp(IQuestInfo finished, Func<Job, IReadOnlyList<IQuestInfo>> classQuests)
     {
         if (finished.QuestId is not QuestId id)
@@ -58,7 +58,7 @@ internal static class NextQuest
         return null;
     }
 
-    // Some quests end on their last talk and have no hand-in step; that step carries the link (4996, 5000).
+    // Some quests have no hand-in step; the last talk carries the link (4996, 5000).
     internal static bool EndsQuest(Quest quest, QuestSequence sequence, QuestStep step) =>
         step.InteractionType == EInteractionType.CompleteQuest ||
         quest.FindSequence(255) is not { Steps.Count: > 0 } &&

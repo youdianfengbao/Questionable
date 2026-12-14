@@ -148,7 +148,7 @@ internal sealed class ReportApi : IDisposable
         long latest = (now ?? DateTimeOffset.UtcNow).AddMinutes(5).ToUnixTimeMilliseconds();
         if (reply is not { At: > 0, Quests: not null } || !ValidTime(reply.At, latest))
             return null;
-        // Report writes and summary reads can be served by different Worker clocks.
+        // Writes and reads can be served by different Worker clocks.
         long evidenceLimit = Math.Min(latest, reply.At + (long)TimeSpan.FromMinutes(5).TotalMilliseconds);
         Dictionary<string, Dictionary<string, PathReports>> quests = [];
         foreach ((string quest, Dictionary<string, PathReports>? paths) in reply.Quests)
@@ -172,7 +172,7 @@ internal sealed class ReportApi : IDisposable
         (reports.FifthWorkedAt == null || reports.Worked >= QuestReporter.MinReports) &&
         ValidTime(reports.LastReportAt, evidenceLimit) && ValidTime(reports.LastWorkedAt, evidenceLimit) &&
         ValidTime(reports.FifthWorkedAt, evidenceLimit) && ValidTime(reports.LastProblemAt, evidenceLimit) &&
-        ValidTime(reports.VerifiedAt, evidenceLimit);
+        ValidTime(reports.VerifiedAt, evidenceLimit) && ValidTime(reports.RepeatStopAt, evidenceLimit);
 
     private static bool ValidTime(long? at, long latest) =>
         at == null || (at is >= 0 and <= 253402300799999 && at <= latest);
@@ -210,5 +210,6 @@ internal sealed class ReportApi : IDisposable
     internal sealed record StatusReply(long At, Dictionary<string, Dictionary<string, PathReports>> Quests);
 
     internal sealed record PathReports(int Worked, int Total, int RecentWorked, int RecentProblems,
-        long? LastReportAt, long? LastWorkedAt, long? FifthWorkedAt, long? LastProblemAt, long? VerifiedAt);
+        long? LastReportAt, long? LastWorkedAt, long? FifthWorkedAt, long? LastProblemAt, long? VerifiedAt,
+        long? RepeatStopAt = null);
 }

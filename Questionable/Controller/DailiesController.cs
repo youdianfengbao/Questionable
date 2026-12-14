@@ -56,7 +56,7 @@ internal sealed class DailiesController(
         _societies = [.. societies.Distinct()];
         _societyReasons.Clear();
         LastResult = "";
-        _plan = new(_societies, configuration.Dailies.ArrLimits);
+        _plan = new(_societies, configuration.Dailies.ArrLimits, DoneToday);
         if (!questController.BeginDailies(this))
         {
             _plan = null;
@@ -80,7 +80,7 @@ internal sealed class DailiesController(
             return null;
         List<DailiesPlan.Entry> entries = Entries(_societies, current, _societyReasons);
         DailiesPlan.Entry? next = _plan.Choose(entries, (int)questFunctions.SocietyAllowances,
-            gameState.TerritoryType, objectTable.LocalPlayer?.Position, current?.Quest.Id);
+            gameState.TerritoryType, objectTable.LocalPlayer?.Position, current?.Quest.Id, RepRoom(_societies));
         if (next == null && _plan.StopReason is { } reason)
             chatGui.Print(reason, CommandHandler.MessageTag, CommandHandler.TagColor);
         return next != null && questRegistry.TryGetQuest(next.Id, out Quest? chosen) ? chosen : null;
@@ -126,6 +126,7 @@ internal sealed class DailiesController(
 
             int added = entries.Count;
             string? lockedReason = null;
+            bool byHand = configuration.Stop is { Enabled: true, BeforeRankUpQuests: true };
             EAlliedSocietyRank? newRank = locked ? null : societyQuests.NewRankToday(society);
             foreach (QuestInfo info in quests)
             {
@@ -154,6 +155,9 @@ internal sealed class DailiesController(
                     questFunctions.HasCraftMaterials(itemId)) == true;
                 bool hasJob = questFunctions.HasClassJobAtQuestLevel(id);
                 bool turnInReady = accepted && quest != null && questFunctions.OnlyTurnInLeft(quest, sequence);
+                // Some dailies gather or fish in their last stage (Qitari 3827).
+                bool workLeft = accepted && sequence == 255 && !gameState.IsReadyToTurnIn(id.Value) &&
+                                stage?.Steps.Any(x => x.InteractionType != EInteractionType.CompleteQuest) == true;
                 string? blocked = unavailable ?? (turnInReady ? null : GetBlockReason(quest, info, accepted, hasJob,
                     quest != null && questFunctions.NeedsPlayer(quest)));
                 bool manualBattle = !info.IsRepeatable && quest != null && quest.AllSteps().Any(x =>
@@ -168,10 +172,12 @@ internal sealed class DailiesController(
 
                 if (manualBattle)
                     blocked = _LF("Do dailies stopped: the rank-up quest {0} has a quest battle that cannot run automatically. Complete it manually, then start dailies again.", info.Name);
+                if (blocked == null && StopsBeforeStory(byHand, info.IsRepeatable, accepted || (ready && hasJob)))
+                    blocked = _LF("Do dailies stopped before {0}: unlock and rank-up quests are set to be played by hand on the Stopping page. Play it yourself, then start dailies again.", info.Name);
                 entries.Add(new(id, society, info.IsRepeatable, accepted, ready && hasJob, info.AlliedSocietyRank,
                     sequence, target?.TerritoryId ?? 0, target?.Position, craftReady, blocked,
                     current?.Quest.Id == id && accepted && quest != null && questFunctions.KeepDaily(quest, sequence),
-                    info.IsRepeatable && info.AlliedSocietyRank == newRank));
+                    info.IsRepeatable && info.AlliedSocietyRank == newRank, workLeft));
             }
 
             if (locked && entries.Count == added && lockedReason != null)
@@ -181,15 +187,42 @@ internal sealed class DailiesController(
         return entries;
     }
 
+    private int DoneToday(EAlliedSociety society) => questData.GetAllByAlliedSociety(society)
+        .Count(x => x.QuestId is QuestId id && questFunctions.IsDailyAlliedSocietyQuest(id) && questFunctions.IsPriorityQuestDone(id));
+
     public DailiesPlan.Outlook? Preview(IReadOnlyList<EAlliedSociety> societies, Dictionary<EAlliedSociety, string> societyReasons)
     {
         if (!clientState.IsLoggedIn || societies.Count == 0)
             return null;
 
         List<EAlliedSociety> distinct = [.. societies.Distinct()];
-        return new DailiesPlan(distinct, configuration.Dailies.ArrLimits)
-            .Preview(Entries(distinct, null, societyReasons), (int)questFunctions.SocietyAllowances);
+        return new DailiesPlan(distinct, configuration.Dailies.ArrLimits, DoneToday)
+            .Preview(Entries(distinct, null, societyReasons), (int)questFunctions.SocietyAllowances, RepRoom(distinct));
     }
+
+    // Past the rank's reputation cap a daily gives nothing until the rank-up quest is done.
+    private Dictionary<EAlliedSociety, int> RepRoom(IEnumerable<EAlliedSociety> societies)
+    {
+        Dictionary<EAlliedSociety, int> room = [];
+        foreach (EAlliedSociety society in societies.Distinct())
+        {
+            List<QuestInfo> quests = questData.GetAllByAlliedSociety(society);
+            if (quests.Where(x => !x.IsRepeatable).All(x => questFunctions.IsQuestComplete(x.QuestId)))
+                continue;
+
+            (_, ushort current, ushort needed) = questFunctions.GetRankAndReputation(society);
+            List<QuestInfo> dailies = [.. quests.Where(x => x.IsRepeatable)];
+            int pending = dailies.Where(x => questFunctions.IsQuestAccepted(x.QuestId)).Sum(x => x.SocietyRepValue);
+            int perDaily = dailies.Where(x => questFunctions.IsReadyToAcceptQuest(x.QuestId, ignoreLevel: true))
+                .Select(x => (int)x.SocietyRepValue).DefaultIfEmpty(0).Max();
+            room[society] = DailiesNeeded(needed, current, pending, perDaily);
+        }
+
+        return room;
+    }
+
+    internal static int DailiesNeeded(int needed, int current, int pending, int perDaily) =>
+        needed == 0 || perDaily == 0 ? int.MaxValue : Math.Max(0, needed - current - pending + perDaily - 1) / perDaily;
 
     public string LastResult { get; private set; } = "";
 
@@ -244,7 +277,9 @@ internal sealed class DailiesController(
             status, plan.FinishedDailies, plan.FinishedStories, plan.Skipped.Count, plan.Blocked.Count);
     }
 
-    // A Realm Reborn societies offer three dailies per rank; without a cap one of them takes all 12 allowances.
+    internal static bool StopsBeforeStory(bool byHand, bool daily, bool next) => byHand && !daily && next;
+
+    // Without a cap one A Realm Reborn society takes all 12 allowances.
     internal const int ArrDailies = 3;
 
     internal static bool IsArr(EAlliedSociety society) => society is >= EAlliedSociety.Amaljaa and <= EAlliedSociety.Ixal;

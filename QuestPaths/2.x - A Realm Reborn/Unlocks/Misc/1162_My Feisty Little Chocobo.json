@@ -45,12 +45,18 @@
       "TerritoryId": 148,
       "Steps": [
         {
-          "InteractionType": "UseItem",
-          "ItemId": 4868
+          "InteractionType": "PurchaseItem",
+          "ItemId": 4868,
+          "ItemCount": 1,
+          "ItemQuality": "NQ"
         },
         {
           "Position": [-301.59653, 62.76247, -52.496593],
           "InteractionType": "WalkTo",
+          "ItemId": 4868
+        },
+        {
+          "InteractionType": "UseItem",
           "ItemId": 4868
         },
         {

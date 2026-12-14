@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using ECommons.ExcelServices;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
+using Questionable.Controller.Steps.Movement;
 using AozAction = Lumina.Excel.Sheets.AozAction;
 namespace Questionable.Controller.Steps.Interactions;
 
@@ -44,7 +45,8 @@ internal static class ActionStep
         EAction Action,
         List<QuestWorkValue?>? CompletionFlags,
         bool IgnoreResult = false,
-        float Timeout = 0.5f) : ITask
+        float Timeout = 0.5f,
+        bool MovedCloser = false) : ITask
     {
         public bool ShouldRedoOnInterrupt() => true;
         public override string ToString() => $"技能({Action})";
@@ -57,12 +59,15 @@ internal static class ActionStep
         ICondition condition,
         ILogger<UseOnObjectExecutor> logger,
         IQuestGameState gameState,
-        IDataManager dataManager) : TaskExecutor<UseOnObject>
+        IDataManager dataManager,
+        IClientState clientState) : TaskExecutor<UseOnObject>, ITaskExecutor.IExtraTaskCreator
     {
         private const int MaxAttempts = 10;
         private const int BlueMageSlots = 24;
+        private const uint NotEnoughMana = 568;
+        private const uint Transpose = 149;
+        private const uint UmbralSoul = 16506;
 
-        // The game accepting an action doesn't mean it went off, so give the server time to confirm before retrying.
         private static readonly TimeSpan AcceptedRetryDelay = TimeSpan.FromSeconds(3);
 
         private static DateTime _mountRetry = DateTime.MinValue;
@@ -71,6 +76,7 @@ internal static class ActionStep
         private int _attempts;
         private int _landings;
         private bool _accepted;
+        private DateTime? _outOfManaSince;
         private readonly List<(InterruptHandler.ActionRequest Request, long AfterVersion)> _requests = [];
         private bool _confirmed;
 
@@ -81,11 +87,12 @@ internal static class ActionStep
             _attempts = 0;
             _landings = 0;
             _accepted = false;
+            _outOfManaSince = null;
             _continueAt = DateTime.MinValue;
             _retryAt = DateTime.MinValue;
             if (SetBlueMageSpell())
             {
-                // The spell can't be used until the server has the new action list.
+                // The spell can't be used until the server has the new list.
                 _continueAt = DateTime.Now.AddSeconds(1);
                 return true;
             }
@@ -156,7 +163,7 @@ internal static class ActionStep
                         return checkCompletionFlags();
                     }
 
-                    throw new TaskException($"Unable to use action {Task.Action}");
+                    throw new TaskException(_LE("Unable to use action {0}", Task.Action));
                 }
 
                 // Some actions never send an action effect.
@@ -168,7 +175,7 @@ internal static class ActionStep
             if (DateTime.Now < _retryAt || condition[ConditionFlag.Casting])
                 return ETaskResult.StillRunning;
 
-            // Some society mount actions are refused in the air (Namazu Wasshoi, 3115); a dismount while flying only lands.
+            // Some society mount actions are refused in the air (3115).
             if (LandsFirst(_accepted, condition[ConditionFlag.Mounted] && condition[ConditionFlag.InFlight], _landings))
             {
                 _landings++;
@@ -178,12 +185,12 @@ internal static class ActionStep
                 return ETaskResult.StillRunning;
             }
 
-            // Landing just above the ground dismounts completely (Trample, 3038); the step's planning goes back for the mount.
-            if (LostMount(Task.Action, _landings, condition[ConditionFlag.Mounted], _accepted) &&
+            // Landing just above the ground (3038) or a fight can take the quest mount away.
+            if (LostMount(Task.Action, condition[ConditionFlag.Mounted], _accepted) &&
                 DateTime.Now - _mountRetry > TimeSpan.FromMinutes(2))
             {
                 _mountRetry = DateTime.Now;
-                logger.LogWarning("Landing for {Action} took the mount away, going back for it", Task.Action);
+                logger.LogWarning("Lost the mount for {Action}, going back for it", Task.Action);
                 return ETaskResult.RetryStep;
             }
 
@@ -193,6 +200,12 @@ internal static class ActionStep
                 if (gameObject == null || !gameObject.IsTargetable)
                     return ETaskResult.StillRunning;
 
+                if (!WasStarted && !Task.MovedCloser && gameFunctions.IsOutOfSkillRange(gameObject, Task.Action))
+                {
+                    logger.LogInformation("{Action} can't reach {DataId} from here, moving closer", Task.Action, Task.DataId);
+                    return ETaskResult.CreateNewTasks;
+                }
+
                 TryUseAction(gameObject);
             }
             else
@@ -200,6 +213,15 @@ internal static class ActionStep
 
             return ETaskResult.StillRunning;
         }
+
+        public IEnumerable<ITask> CreateExtraTasks() => MoveCloser(
+            new Travel.Task(clientState.TerritoryType, gameFunctions.FindObjectByDataId(Task.DataId!.Value)?.Position,
+                Task.DataId, QuestStep.DefaultStopDistance),
+            Task with { MovedCloser = true });
+
+        // The route there can mount and fly, and a grounded skill is then refused in the air (68).
+        internal static List<ITask> MoveCloser(Travel.Task travel, UseOnObject retry) =>
+            retry.Action.RequiresMount() ? [travel, retry] : [travel, new MountStep.UnmountTask(), retry];
 
         // Based on WrathCombo's BlueMageService.
         private unsafe bool SetBlueMageSpell()
@@ -215,7 +237,7 @@ internal static class ActionStep
             if (slot == null)
                 return false;
             if (slot < 0)
-                throw new TaskException($"Your Blue Mage action list is full; free a slot for {Task.Action}.");
+                throw new TaskException(_LE("Your Blue Mage action list is full; free a slot for {0}.", Task.Action));
 
             logger.LogInformation("Putting {Action} in Blue Mage slot {Slot}", Task.Action, slot.Value + 1);
             actionManager->AssignBlueMageActionToSlot(slot.Value, actionId);
@@ -228,13 +250,35 @@ internal static class ActionStep
         internal static bool BeastOut(EAction action, Func<byte> activeHorn) =>
             action is EAction.FirstBattlehorn or EAction.SecondBattlehorn or EAction.ThirdBattlehorn && activeHorn() != 0;
 
+        // Longer than this and the stuck check restarts the step.
+        internal static bool WaitsForMana(TimeSpan waited) => waited < TimeSpan.FromSeconds(20);
+
+        // A Black Mage gets no MP back in Astral Fire (2589).
+        internal static uint? ManaSkill(Job job, int elementStance) => (job, elementStance) switch
+        {
+            (Job.BLM, > 0) => Transpose,
+            (Job.BLM, < 0) => UmbralSoul,
+            _ => null,
+        };
+
+        private static unsafe void RestoreMana()
+        {
+            ActionManager* actionManager = ActionManager.Instance();
+            if (ManaSkill((Job)PlayerState.Instance()->CurrentClassJobId, JobGaugeManager.Instance()->BlackMage.ElementStance) is { } skill &&
+                actionManager->GetActionStatus(ActionType.Action, skill) == 0)
+                actionManager->UseAction(ActionType.Action, skill);
+        }
+
         internal static bool LandsFirst(bool accepted, bool flying, int landings) => !accepted && flying && landings < 5;
 
-        internal static bool LostMount(EAction action, int landings, bool mounted, bool accepted) =>
-            action.RequiresMount() && landings > 0 && !mounted && !accepted;
+        internal static bool LostMount(EAction action, bool mounted, bool accepted) =>
+            action.RequiresMount() && !mounted && !accepted;
 
         internal static int? BlueMageSlot(IReadOnlyList<uint> slots, uint actionId) =>
             slots.Contains(actionId) ? null : slots.ToList().IndexOf(0);
+
+        // A queued skill is accepted without a range check.
+        internal bool WasStarted => _requests.Any(x => x.Request.SourceSequence != null);
 
         private void TryUseAction(IGameObject? gameObject)
         {
@@ -244,12 +288,23 @@ internal static class ActionStep
                 ? gameFunctions.UseAction(gameObject, Task.Action, out request)
                 : gameFunctions.UseAction(Task.Action, out request);
 
+            if (gameObject != null && gameFunctions.RefusalStatus == NotEnoughMana)
+            {
+                _outOfManaSince ??= DateTime.Now;
+                if (WaitsForMana(DateTime.Now - _outOfManaSince.Value))
+                {
+                    RestoreMana();
+                    _retryAt = DateTime.Now.AddSeconds(1);
+                    return;
+                }
+            }
+
             RecordAttempt(accepted, request, afterVersion);
         }
 
         internal void RecordAttempt(bool accepted, InterruptHandler.ActionRequest? request, long afterVersion)
         {
-            // Hooks can queue a native request while returning false. Its matching spell/target still proves execution.
+            // Hooks can queue a request while returning false.
             if (request != null)
                 _requests.Add((accepted ? request : request with { SourceSequence = null }, afterVersion));
             _attempts++;
@@ -276,7 +331,7 @@ internal static class ActionStep
                 : ETaskResult.StillRunning;
         }
 
-        public override bool ShouldInterruptOnDamage() => true;
+        public override bool ShouldInterruptOnDamage() => !Task.Action.RequiresMount();
     }
 
     internal sealed record UseMudraOnObject

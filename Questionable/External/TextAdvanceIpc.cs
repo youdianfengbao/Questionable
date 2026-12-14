@@ -1,3 +1,6 @@
+using FFXIVClientStructs.FFXIV.Component.GUI;
+using Questionable.Controller.GameUi;
+
 namespace Questionable.External;
 
 [RegisterSingleton]
@@ -20,6 +23,9 @@ internal sealed class TextAdvanceIpc : Ipc, IDisposable
     private static readonly TimeSpan PauseGrace = TimeSpan.FromSeconds(20);
     private readonly IChatGui _chatGui;
     private readonly MappingTheRealmIpc _mappingTheRealm;
+    private readonly ICondition _condition;
+    private readonly GameGuiAdapter _gameGui;
+    private DateTime? _sceneSince;
     private bool _warnedPaused;
     private DateTime? _pausedSince;
     private readonly EzIPCDisposalToken[] _disposalTokens;
@@ -29,14 +35,17 @@ internal sealed class TextAdvanceIpc : Ipc, IDisposable
     private bool _hasControl;
     private bool _sentDontSkipCutscenes;
     private bool _sentCompleteQuests;
+    private bool _sentHoldSkip;
 
     public TextAdvanceIpc(IDalamudPluginInterface pluginInterface, IFramework framework,
         QuestController questController, Configuration configuration, IChatGui chatGui,
-        MappingTheRealmIpc mappingTheRealm, ILogger<TextAdvanceIpc> logger)
+        MappingTheRealmIpc mappingTheRealm, ICondition condition, GameGuiAdapter gameGui, ILogger<TextAdvanceIpc> logger)
     {
         _logger = logger;
         _chatGui = chatGui;
         _mappingTheRealm = mappingTheRealm;
+        _condition = condition;
+        _gameGui = gameGui;
         _framework = framework;
         _questController = questController;
         _configuration = configuration;
@@ -64,26 +73,30 @@ internal sealed class TextAdvanceIpc : Ipc, IDisposable
         QuestController.QuestProgress? progress = _questController.CurrentQuest;
         bool completeQuests = CompletesQuestHere(progress?.FindStep(),
             progress?.Quest.Info is QuestInfo { CompletesInstantly: true });
-        // A missing or unloading TextAdvance must not throw from every framework update.
+        bool holdSkip = progress?.FindStep()?.InteractionType == EInteractionType.SinglePlayerDuty && SceneJustStarted();
+        // A missing TextAdvance must not throw from every framework update.
         if (_configuration.General.ConfigureTextAdvance && hasActiveQuest)
         {
-            if (_hasControl && (dontSkipCutscenes != _sentDontSkipCutscenes || completeQuests != _sentCompleteQuests))
+            if (_hasControl && (dontSkipCutscenes != _sentDontSkipCutscenes || completeQuests != _sentCompleteQuests ||
+                holdSkip != _sentHoldSkip))
             {
-                // Keep control throughout, or TextAdvance's own auto-interact/cutscene settings take over.
+                // Otherwise TextAdvance's own settings take over.
                 if (IpcInvoke.SafeFunc(() => _enableExternalControl(
-                        _pluginName, CreateConfig(dontSkipCutscenes, completeQuests)), fallback: false))
+                        _pluginName, CreateConfig(dontSkipCutscenes, completeQuests, holdSkip)), fallback: false))
                 {
                     _sentDontSkipCutscenes = dontSkipCutscenes;
                     _sentCompleteQuests = completeQuests;
+                    _sentHoldSkip = holdSkip;
                 }
             }
             else if (IpcInvoke.SafeFunc<bool?>(() => _isInExternalControl(), fallback: null) == false &&
                      IpcInvoke.SafeFunc(() => _enableExternalControl(
-                         _pluginName, CreateConfig(dontSkipCutscenes, completeQuests)), fallback: false))
+                         _pluginName, CreateConfig(dontSkipCutscenes, completeQuests, holdSkip)), fallback: false))
             {
                 _hasControl = true;
                 _sentDontSkipCutscenes = dontSkipCutscenes;
                 _sentCompleteQuests = completeQuests;
+                _sentHoldSkip = holdSkip;
                 _logger.LogInformation("Took control of TextAdvance (skip cutscenes: {Skip}, turn in quests: {TurnIn})",
                     !dontSkipCutscenes, completeQuests);
             }
@@ -106,10 +119,23 @@ internal sealed class TextAdvanceIpc : Ipc, IDisposable
         }
     }
 
-    // Another plugin can pause TextAdvance even while we control it; Accept then waits forever.
+    // Skipping a quest battle's intro while it fades in cancels it, and the battle then never ends (2588).
+    private unsafe bool SceneJustStarted()
+    {
+        bool playing = _condition[ConditionFlag.OccupiedInCutSceneEvent] &&
+            !_condition[ConditionFlag.BetweenAreas] && !_condition[ConditionFlag.BetweenAreas51];
+        _sceneSince = playing ? _sceneSince ?? DateTime.Now : null;
+        bool fading = _gameGui.TryGetAddonByName("FadeMiddle", out AtkUnitBase* fade) && fade->IsVisible;
+        return HoldsSkip(DateTime.Now - _sceneSince, fading);
+    }
+
+    internal static bool HoldsSkip(TimeSpan? playing, bool fading) =>
+        fading || playing is not { } time || time < TimeSpan.FromSeconds(3);
+
+    // Another plugin can pause TextAdvance even while Questionable controls it.
     private void WarnIfPaused()
     {
-        // MappingTheRealm pauses TextAdvance while it walks, and teleports pause it briefly.
+        // MappingTheRealm and teleports pause TextAdvance briefly.
         string[] pausers = _stopRequests.Count == 0
             ? []
             : OutsidePausers([.. _stopRequests],
@@ -132,7 +158,7 @@ internal sealed class TextAdvanceIpc : Ipc, IDisposable
             CommandHandler.MessageTag, CommandHandler.TagColor);
     }
 
-    // Plugins Questionable runs pause TextAdvance while they work (Knightshopper buying, Lifestream travelling).
+    // Knightshopper and Lifestream pause TextAdvance while they work.
     internal static string[] OutsidePausers(IEnumerable<string> names, IReadOnlyList<(string InternalName, string Name)> installed) =>
     [
         .. names.Where(name => !QuestReporter.TrackedPlugins.Contains(
@@ -140,18 +166,18 @@ internal sealed class TextAdvanceIpc : Ipc, IDisposable
             StringComparer.OrdinalIgnoreCase))
     ];
 
-    // Talking to a giver for a middle step would otherwise turn in another finished quest of theirs.
+    // A middle step's talk would otherwise turn in another finished quest.
     internal static bool CompletesQuestHere(QuestStep? step, bool completesInstantly) =>
         step == null || step.InteractionType == EInteractionType.CompleteQuest || step.TurnInQuestId != null ||
         (step.InteractionType == EInteractionType.AcceptQuest && completesInstantly);
 
-    private static ExternalTerritoryConfig CreateConfig(bool dontSkipCutscenes, bool completeQuests) => new()
+    private static ExternalTerritoryConfig CreateConfig(bool dontSkipCutscenes, bool completeQuests, bool holdSkip) => new()
     {
         EnableQuestAccept = true,
         EnableQuestComplete = completeQuests,
         EnableRewardPick = false,
         EnableRequestHandin = true,
-        EnableCutsceneEsc = !dontSkipCutscenes,
+        EnableCutsceneEsc = !dontSkipCutscenes && !holdSkip,
         EnableCutsceneSkipConfirm = !dontSkipCutscenes,
         EnableTalkSkip = !dontSkipCutscenes,
         EnableRequestFill = true,

@@ -22,7 +22,6 @@ internal sealed class Configuration : IPluginConfiguration
 
     internal static void ClearRuntime(Configuration configuration) =>
         Interlocked.CompareExchange(ref _runtimeInstance, null, configuration);
-    #region Serialised data
     public const int PluginSetupVersion = 6;
     public const int PluginConfigVersion = 2;
     public int PluginSetupCompleteVersion { get; set; }
@@ -47,19 +46,18 @@ internal sealed class Configuration : IPluginConfiguration
     public int Version { get; set; } = PluginConfigVersion;
     public int WigglyQuestOffIn { get; set; }
     public int BossModRebornOffIn { get; set; }
+    public int BossModOffIn { get; set; }
 
     public bool AutoRedeemOffResetApplied { get; set; }
     public bool StepRefreshResetApplied { get; set; }
     public bool ProblemStopApplied { get; set; }
     public bool ClaimMailOnApplied { get; set; }
 
-    // Null for users from before the window existed.
     public string? WhatsNewVersion { get; set; }
 
     public Dictionary<string, Dictionary<string, JObject>> Profiles { get; set; } = [];
 
     public Dictionary<string, string> CharacterProfiles { get; set; } = [];
-    #endregion
 
 
     internal bool IsPluginSetupComplete() => PluginSetupCompleteVersion == PluginSetupVersion;
@@ -75,7 +73,6 @@ internal sealed class Configuration : IPluginConfiguration
     internal GeneralConfiguration BaseGeneral => _general;
     internal AdvancedConfiguration BaseAdvanced => _advanced;
 
-    #region Character Profiles
     internal event EventHandler? LanguageChanged;
 
     internal void SetLanguage(string language)
@@ -192,7 +189,7 @@ internal sealed class Configuration : IPluginConfiguration
                     return null;
 
                 JObject merged = JObject.FromObject(@base);
-                // A null over a list or object setting would load fine and crash quest selection later.
+                // A null over a list or object setting loads fine and crashes quest selection later.
                 if (patch.Properties().Any(x => merged.Property(x.Name, StringComparison.Ordinal) is not { } setting ||
                                                 (x.Value.Type == JTokenType.Null && setting.Value.Type != JTokenType.Null)))
                     return null;
@@ -215,7 +212,7 @@ internal sealed class Configuration : IPluginConfiguration
             return false;
 
         bool active = ActiveProfileName == profileName;
-        // Otherwise re-applying it first saves the old settings over the new patches.
+        // Re-applying it first would save the old settings over the new patches.
         if (active)
             ActiveProfileName = null;
         Profiles[profileName] = patches;
@@ -314,9 +311,7 @@ internal sealed class Configuration : IPluginConfiguration
         CharacterProfiles.TryGetValue(contentId, out var profileName) && Profiles.ContainsKey(profileName)
             ? profileName
             : null;
-    #endregion
 
-    #region Variables
     // Saved by name in RewardOrder and RewardRulesOff.
     internal enum ERewardRule
     {
@@ -342,10 +337,10 @@ internal sealed class Configuration : IPluginConfiguration
         public EGearsetUpdateSource GearsetUpdateSource { get; set; } = EGearsetUpdateSource.Vanilla;
         public string ChocoboName { get; set; } = "陆行鸟";
         public bool SummonChocobo { get; set; }
+        public bool SkipSniping { get; set; } = true;
+        public bool ClearTimeManeuvers { get; set; } = true;
         public bool CollectJobGear { get; set; } = true;
         public string DisplayName { get; set; } = "Anonymous";
-        public bool UseEscToCancelQuesting { get; set; } = true;
-        public bool StopOnPlayerMove { get; set; }
         public bool ShowIncompleteSeasonalEvents { get; set; } = true;
         public bool ShowCompleteSeasonalEvents { get; set; }
         public bool HideInAllInstances { get; set; } = true;
@@ -396,6 +391,7 @@ internal sealed class Configuration : IPluginConfiguration
         public bool LevelToStopAfter { get; set; }
         public int TargetLevel { get; set; } = 50;
         public bool PriorityListEmpty { get; set; }
+        public bool BeforeRankUpQuests { get; set; }
         public bool RunCommandAfterStop { get; set; }
         public string CommandAfterStop { get; set; } = "";
         public bool RemoveWhenCompleteConditionMet { get; set; }
@@ -404,7 +400,7 @@ internal sealed class Configuration : IPluginConfiguration
         public EDestination Destination { get; set; }
         public int WaitSeconds { get; set; }
 
-        // A list, so a profile replaces it as a whole when merged.
+        // A list, so a profile replaces it as a whole.
         public List<StopPreset> PresetsAfterQuest { get; set; } = [];
 
         internal string? GetPreset(ElementId questId)
@@ -422,7 +418,6 @@ internal sealed class Configuration : IPluginConfiguration
         }
     }
 
-    // Outside the profiles: the player's answer and the admin token belong to this install.
     internal sealed class ReportConfiguration
     {
         // CN: 国服默认不上报路径数据（默认 null 在上游语义中同为不共享，这里显式固定）
@@ -432,10 +427,8 @@ internal sealed class Configuration : IPluginConfiguration
         public bool ReportProjectPaths { get; set; }
     }
 
-    // Outside the profile sections, so each character keeps its own record.
     internal sealed class JobGearConfiguration
     {
-        // Content id to the sets already collected, as "<job>:<level>".
         public Dictionary<string, List<string>> Collected { get; set; } = [];
     }
 
@@ -444,10 +437,19 @@ internal sealed class Configuration : IPluginConfiguration
         public List<ulong> EnabledIds { get; set; } = [];
         public Dictionary<ulong, uint> EmptyMailCount { get; set; } = [];
         public bool StopAtGroupDuties { get; set; }
+        public bool StopButtonsEndList { get; set; }
         public bool ApplyShare { get; set; }
         public string ShareCode { get; set; } = string.Empty;
         public uint ShareCategories { get; set; }
         public Dictionary<ulong, string> ShareApplied { get; set; } = [];
+        public Dictionary<ulong, CharacterResult> Results { get; set; } = [];
+    }
+
+    internal sealed class CharacterResult
+    {
+        public Controller.CharacterRun.EResult Result { get; set; }
+        public string Reason { get; set; } = string.Empty;
+        public List<ushort> Quests { get; set; } = [];
     }
 
     internal sealed class StopPreset
@@ -456,7 +458,7 @@ internal sealed class Configuration : IPluginConfiguration
         public string Preset { get; set; } = string.Empty;
     }
 
-    // Values are Satisfy's run kinds: 0 craft, 1 gather, 2 fish.
+    // Satisfy's run kinds: 0 craft, 1 gather, 2 fish.
     internal enum EDeliveryItem
     {
         Craft,
@@ -490,6 +492,7 @@ internal sealed class Configuration : IPluginConfiguration
         public int UnsyncLevelGap { get; set; } = 15;
         public bool SetAsideManualDuties { get; set; } = true;
         public bool CatchUpForStory { get; set; }
+        public bool LootOutsideMainScenario { get; set; } = true;
         public HashSet<uint> WhitelistedDutyCfcIds { get; set; } = [];
         public HashSet<uint> BlacklistedDutyCfcIds { get; set; } = [];
         public Dictionary<string, bool> ExpansionHeaderStates { get; set; } = [];
@@ -501,7 +504,7 @@ internal sealed class Configuration : IPluginConfiguration
         public bool RetryOnFailure { get; set; } = true;
         public int MaxAttempts { get; set; } = 5;
 
-        [SuppressMessage("Performance", "CA1822", Justification = "Will be fixed when no longer WIP")]
+        [SuppressMessage("Performance", "CA1822")]
         public byte RetryDifficulty => 2;
 
         public HashSet<uint> WhitelistedSinglePlayerDutyCfcIds { get; set; } = [];
@@ -578,7 +581,7 @@ internal sealed class Configuration : IPluginConfiguration
         }
     }
 
-    // The old auto refresh was hidden in 2025 with some users' saved value still on.
+    // Some users still have the hidden old setting saved as on.
     internal void ResetAutoStepRefresh()
     {
         _general.AutoStepRefreshEnabled = false;
@@ -594,7 +597,7 @@ internal sealed class Configuration : IPluginConfiguration
         }
     }
 
-    // The stop command used to run after problem stops too; keep that for setups that already use it.
+    // Setups that already used the stop command keep it after problem stops.
     internal void KeepProblemStop()
     {
         _stop.RunAfterProblemStop = _stop.RunCommandAfterStop;
@@ -608,7 +611,7 @@ internal sealed class Configuration : IPluginConfiguration
         }
     }
 
-    // Claiming reward mail was saved as off while it had no setting; it is on by default now.
+    // Saved as off before it had a setting.
     internal void TurnOnClaimMail()
     {
         _general.ClaimMail = true;
@@ -655,7 +658,6 @@ internal sealed class Configuration : IPluginConfiguration
 
         public DateTimeOffset? LastCheck { get; set; }
     }
-    #endregion
     public sealed class ElementIdNConverter : JsonConverter<ElementId>
     {
         public override void WriteJson(JsonWriter writer, ElementId? value, JsonSerializer serializer) => writer.WriteValue(value?.ToString());

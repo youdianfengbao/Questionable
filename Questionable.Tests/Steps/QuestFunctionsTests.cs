@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Dalamud.Plugin.Services;
 using ECommons.ExcelServices;
 using NSubstitute;
@@ -41,6 +42,50 @@ public sealed class QuestFunctionsTests
         Assert.Equal(["Needs quest: Sage Council"], LockReasons(3));
         _state.Complete.Add(2);
         Assert.Empty(LockReasons(3));
+    }
+
+    [Fact]
+    public void AcceptedAlternative_LocksQuest()
+    {
+        _catalog.Add(TestQuestInfo.Create(680)
+            .With(nameof(QuestInfo.Expansion), EExpansionVersion.ARealmReborn)
+            .With(nameof(QuestInfo.QuestLockJoin), EQuestJoin.AtLeastOne)
+            .With(nameof(QuestInfo.QuestLocks), ImmutableList.Create(new QuestId(681))));
+
+        Assert.False(_functions.IsQuestUnobtainable(new QuestId(680)));
+        _state.Accepted.Add(681);
+        Assert.True(_functions.IsQuestUnobtainable(new QuestId(680)));
+    }
+
+    [Fact]
+    public void PickUp_NeedsEarlierQuests()
+    {
+        _catalog.Add(TestQuestInfo.Create(3246, previous: [new(new QuestId(3245))]));
+
+        Assert.False(_functions.ArePreviousQuestsMet(new QuestId(3246), new QuestId(3650)));
+        Assert.True(_functions.ArePreviousQuestsMet(new QuestId(3246), new QuestId(3245)));
+        _state.Complete.Add(3245);
+        Assert.True(_functions.ArePreviousQuestsMet(new QuestId(3246), new QuestId(3650)));
+    }
+
+    [Fact]
+    public void FirstClass_LocksOtherStarts()
+    {
+        QuestInfo[] quests =
+        [
+            TestQuestInfo.Create(107), // Limsa Lominsa
+            TestQuestInfo.Create(39), // Gridania
+            TestQuestInfo.Create(1, previous: [new(new QuestId(39))]),
+            TestQuestInfo.Create(108, previous: [new(new QuestId(107))]).With(nameof(QuestInfo.ClassUnlock), Job.MRD),
+            TestQuestInfo.Create(109, previous: [new(new QuestId(107))]).With(nameof(QuestInfo.ClassUnlock), Job.ACN),
+            TestQuestInfo.Create(122, previousJoin: EQuestJoin.AtLeastOne, previous: [new(new QuestId(108)), new(new QuestId(109))]),
+            TestQuestInfo.Create(179).With(nameof(QuestInfo.ClassUnlock), Job.MRD).With(nameof(QuestInfo.NotForFirstClass), true),
+            TestQuestInfo.Create(180).With(nameof(QuestInfo.ClassUnlock), Job.LNC).With(nameof(QuestInfo.NotForFirstClass), true),
+        ];
+
+        Assert.Equal([1, 39, 109, 179],
+            QuestData.FindLockedClassQuests(quests, Job.MRD).Select(x => (int)x.Value).Order());
+        Assert.Empty(QuestData.FindLockedClassQuests(quests, Job.ADV));
     }
 
     [Fact]
@@ -113,6 +158,16 @@ public sealed class QuestFunctionsTests
     }
 
     [Fact]
+    public void LockedAetheryte_NeverLocksStory()
+    {
+        _catalog.Add(TestQuestInfo.Create(1, mainScenario: true), QuestTestData.Seq(0, new QuestStep { TerritoryId = 1185 }));
+        _state.Aetherytes[1185] = [EAetheryteLocation.Tuliyollal];
+        _state.LockedAetherytes.Add(EAetheryteLocation.Tuliyollal);
+
+        Assert.Empty(LockReasons(1));
+    }
+
+    [Fact]
     public void LockedAetheryte_WalkInRegionIsFine()
     {
         _catalog.Add(TestQuestInfo.Create(1), QuestTestData.Seq(0, new QuestStep { TerritoryId = 134 }));
@@ -122,6 +177,39 @@ public sealed class QuestFunctionsTests
         _state.LockedAetherytes.Add(EAetheryteLocation.MiddleLaNosceaSummerfordFarms);
 
         Assert.Empty(LockReasons(1));
+    }
+
+    [Theory]
+    [InlineData(2950u, false, null)]
+    [InlineData(2950u, true, EAetheryteLocation.Eulmore)]
+    [InlineData(22u, true, null)]
+    public void PriorityQuest_NeedsAetheryteBeyondOldRegions(uint region, bool strict, EAetheryteLocation? expected)
+    {
+        Quest quest = Travels(new QuestStep { TerritoryId = 820 });
+        _state.TerritoryType = 819;
+        _state.Regions[819] = _state.Regions[820] = region;
+        _state.Aetherytes[820] = [EAetheryteLocation.Eulmore];
+        _state.LockedAetherytes.Add(EAetheryteLocation.Eulmore);
+
+        Assert.Equal(expected, _functions.GetFirstLockedAetheryte(quest, strict));
+    }
+
+    [Theory]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    public void AcceptedClassQuest_SkippedIfHiddenOrLocked(bool hidden, bool locked, bool expected)
+    {
+        _catalog.Add(TestQuestInfo.Create(1), QuestTestData.Seq(0, new QuestStep { TerritoryId = 820 }));
+        _state.Accepted.Add(1);
+        if (hidden)
+            _state.Hidden.Add(1);
+        _state.TerritoryType = 819;
+        _state.Aetherytes[820] = [EAetheryteLocation.Eulmore];
+        if (locked)
+            _state.LockedAetherytes.Add(EAetheryteLocation.Eulmore);
+
+        Assert.Equal(expected, _functions.CanContinue(new QuestId(1)));
     }
 
     private static Quest Travels(params QuestStep[] steps) =>
@@ -213,6 +301,18 @@ public sealed class QuestFunctionsTests
     }
 
     [Fact]
+    public void ReadyToAccept_NeedsPrerequisites()
+    {
+        QuestInfo quest = TestQuestInfo.Create(1);
+        quest.Prerequisites.Add(new UnlockLinkPrerequisite(226));
+        _catalog.Add(quest);
+        Assert.False(_functions.IsReadyToAcceptQuest(new QuestId(1)));
+
+        _state.UnlockLinks.Add(226);
+        Assert.True(_functions.IsReadyToAcceptQuest(new QuestId(1)));
+    }
+
+    [Fact]
     public void ReadyToAccept_RejectsUnavailable()
     {
         _catalog.Add(TestQuestInfo.Create(1));
@@ -279,6 +379,36 @@ public sealed class QuestFunctionsTests
     }
 
     [Fact]
+    public void Repeatable_RedoOnlyWhenDone()
+    {
+        _catalog.Add(TestQuestInfo.Create(357).With(nameof(QuestInfo.IsRepeatable), true).With(nameof(QuestInfo.RepeatsAnytime), true));
+        _catalog.Add(TestQuestInfo.Create(358).With(nameof(QuestInfo.IsRepeatable), true));
+        _state.Complete.Add(357);
+        _state.Complete.Add(358);
+
+        Assert.False(_functions.IsReadyToAcceptQuest(new QuestId(357)));
+        Assert.True(_functions.CanRedoQuest(new QuestId(357)));
+        Assert.False(_functions.CanRedoQuest(new QuestId(358)));
+        _state.Accepted.Add(357);
+        Assert.False(_functions.CanRedoQuest(new QuestId(357)));
+    }
+
+    [Fact]
+    public void ChocoboQuest_FirstOnceSealsReady()
+    {
+        GuideShows(513);
+        _state.GrandCompany = 1;
+        _state.CurrentClassJobId = (byte)Job.MRD;
+        _catalog.Add(TestQuestInfo.Create(701));
+        _catalog.ClassJobQuests.Add((QuestInfo)_catalog.Add(TestQuestInfo.Create(313)).Info);
+        _state.CompanySeals = 199;
+        Assert.Equal(new QuestId(513), _functions.GetCurrentQuestInternal(allowNewMsq: true).CurrentQuest);
+
+        _state.CompanySeals = 200;
+        Assert.Equal(new QuestId(701), _functions.GetCurrentQuestInternal(allowNewMsq: true).CurrentQuest);
+    }
+
+    [Fact]
     public void MainScenario_SkipsDoneOrHidden()
     {
         GuideShows(10);
@@ -314,6 +444,45 @@ public sealed class QuestFunctionsTests
         Assert.Equal(MainScenarioQuestState.LoadingScreen, _functions.GetMainScenarioQuest().Item1.State);
     }
 
+    [Fact]
+    public void OpeningInstance_OnlyItsOwnQuest()
+    {
+        _catalog.Add(TestQuestInfo.Create(107));
+        _catalog.Add(TestQuestInfo.Create(311));
+        _state.TerritoryType = 181;
+
+        Assert.True(_functions.IsReadyToAcceptQuest(new QuestId(107)));
+        Assert.False(_functions.IsReadyToAcceptQuest(new QuestId(311)));
+        _state.Complete.Add(107);
+        Assert.True(_functions.IsReadyToAcceptQuest(new QuestId(311)));
+    }
+
+    [Fact]
+    public void OpeningQuest_NotCurrentOnceDone()
+    {
+        _catalog.Add(TestQuestInfo.Create(39));
+        _state.Guide = new(EScenarioGuideState.Ready, 0);
+        _state.TerritoryType = 183;
+
+        Assert.Equal(new QuestId(39), _functions.GetCurrentQuest().CurrentQuest);
+        _state.Complete.Add(39);
+        Assert.Null(_functions.GetCurrentQuest().CurrentQuest);
+    }
+
+    [Fact]
+    public void HiddenTrackedQuest_NotCurrent()
+    {
+        _catalog.Add(TestQuestInfo.Create(1162), QuestTestData.Seq(1, new QuestStep(EInteractionType.Interact, 1, null, 148)));
+        _state.Guide = new(EScenarioGuideState.Ready, 0);
+        _state.TrackedQuestIds = [1162];
+        _state.Accepted.Add(1162);
+        _state.Sequences[1162] = 1;
+        Assert.Equal(new QuestId(1162), _functions.GetCurrentQuestInternal(allowNewMsq: true).CurrentQuest);
+
+        _state.Hidden.Add(1162);
+        Assert.NotEqual(new QuestId(1162), _functions.GetCurrentQuestInternal(allowNewMsq: true).CurrentQuest);
+    }
+
     [Theory]
     [InlineData(147u, 1223)]
     [InlineData(999u, 1222)]
@@ -328,6 +497,29 @@ public sealed class QuestFunctionsTests
         _state.TerritoryType = territory;
 
         Assert.Equal(new QuestId(expected), _functions.GetCurrentQuestInternal(allowNewMsq: true).CurrentQuest);
+    }
+
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(true, 255)]
+    [InlineData(false, 1)]
+    public void Carrying_KeepsSameDaily(bool carrying, byte sequence)
+    {
+        _catalog.Add(Daily(1222, EAlliedSociety.Amaljaa), QuestTestData.Seq(1, new QuestStep(EInteractionType.Interact, 1, null, 146)));
+        _catalog.Add(Daily(1223, EAlliedSociety.Amaljaa), QuestTestData.Seq(1, new QuestStep(EInteractionType.Interact, 2, null, 147)));
+        _state.Guide = new(EScenarioGuideState.Ready, 0);
+        _state.TrackedQuestIds = [1222, 1223];
+        _state.Sequences[1222] = 1;
+        _state.Sequences[1223] = 1;
+        _state.TerritoryType = 147;
+        Assert.Equal(new QuestId(1223), _functions.GetCurrentQuestInternal(allowNewMsq: true).CurrentQuest);
+        _functions.RunningQuest = new QuestId(1223);
+
+        _state.Sequences[1223] = sequence;
+        _state.TerritoryType = 146;
+        Assert.Equal(new QuestId(1222), _functions.GetCurrentQuestInternal(allowNewMsq: true).CurrentQuest);
+        _state.IsCarrying = carrying;
+        Assert.Equal(new QuestId((ushort)(carrying ? 1223 : 1222)), _functions.GetCurrentQuestInternal(allowNewMsq: true).CurrentQuest);
     }
 
     [Theory]

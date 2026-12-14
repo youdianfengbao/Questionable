@@ -18,8 +18,6 @@ internal sealed class ArtisanIpc : Ipc, IDisposable
     [EzIPC("IsListRunning")] private readonly Func<bool> _isListRunning = null!;
     [EzIPC("GetEnduranceStatus")] private readonly Func<bool> _getEnduranceStatus = null!;
     [EzIPC("IsBusy")] private readonly Func<bool> _isBusy = null!;
-    [EzIPC("GetRetainerItemCount")] private readonly Func<uint, int> _getRetainerItemCount = null!;
-    [EzIPC("RestockFromRetainers")] private readonly Action<(uint ItemId, int Amount)[]> _restockFromRetainers = null!;
 
     public ArtisanIpc(ILogger<ArtisanIpc> logger, CraftingState operation, ICondition condition)
     {
@@ -29,7 +27,7 @@ internal sealed class ArtisanIpc : Ipc, IDisposable
         _disposalTokens = EzIPC.Init(this, InternalName, SafeWrapper.None);
     }
 
-    // Artisan's "pause when Duty Finder is ready" only clears its stop when you leave a duty, so a declined or expired pop leaves it set.
+    // A declined Duty Finder pop leaves Artisan's stop set.
     internal static bool IsLeftoverStop(bool inDutyOrQueue, bool artisanWorking) => !inDutyOrQueue && !artisanWorking;
 
     public bool TryClearLeftoverStop()
@@ -90,35 +88,6 @@ internal sealed class ArtisanIpc : Ipc, IDisposable
         }
     }
 
-    public int RetainerItemCount(uint itemId)
-    {
-        try
-        {
-            return _getRetainerItemCount(itemId);
-        }
-        catch (Exception e)
-        {
-            _logger.LogDebug(e, "Unable to read Artisan's retainer stock");
-            return 0;
-        }
-    }
-
-    public bool Restock((uint ItemId, int Amount)[] items)
-    {
-        try
-        {
-            _logger.LogInformation("Asking Artisan to take {Items} from the retainers",
-                string.Join(", ", items.Select(x => string.Create(CultureInfo.InvariantCulture, $"{x.Amount}x {x.ItemId}"))));
-            _restockFromRetainers(items);
-            return true;
-        }
-        catch (Exception e)
-        {
-            _logger.LogError(e, "Unable to ask Artisan to restock from the retainers");
-            return false;
-        }
-    }
-
     private ArtisanStartResult? CheckReady() => _operation.HasOperation ? ArtisanStartResult.Busy : GetStatus() switch
     {
         ArtisanStatus.Idle => null,
@@ -151,7 +120,6 @@ internal sealed class ArtisanIpc : Ipc, IDisposable
 
 internal enum ArtisanStartResult
 {
-    // Artisan's IPC returns nothing, so Sent doesn't mean it ran.
     Sent,
     Busy,
     Unavailable,
@@ -165,7 +133,7 @@ internal enum ArtisanStatus
     Queued,
     Busy,
     Paused,
-    // Artisan sets this itself at a Duty Finder pop (quest battles too) and only clears it after the duty if its resume option is on.
+    // Artisan sets this itself at a Duty Finder pop.
     Stopped,
 }
 
@@ -285,9 +253,10 @@ internal sealed class CraftingState(TimeProvider? timeProvider = null)
     public bool HasOperation => Id.HasValue;
     public bool NeedsConfirmation { get; private set; }
 
-    public string? BlockReason => !HasOperation ? null : NeedsConfirmation
-        ? "Artisan may still have crafting work. Finish or stop it in Artisan, then confirm it is stopped."
-        : "Artisan is handling a crafting request. Stop Questionable before starting other work.";
+    public LocalText? Block => !HasOperation ? null : NeedsConfirmation
+        ? _LE("Artisan may still have crafting work. Finish or stop it in Artisan, then confirm it is stopped.")
+        : _LE("Artisan is handling a crafting request. Stop Questionable before starting other work.");
+    public string? BlockReason => Block?.Shown;
 
     public bool CanConfirmIdle => HasOperation && NeedsConfirmation && IdleSettled;
 
@@ -299,7 +268,7 @@ internal sealed class CraftingState(TimeProvider? timeProvider = null)
     public Guid BeginRequest()
     {
         if (HasOperation)
-            throw new TaskException(BlockReason!);
+            throw new TaskException(Block!.Value);
 
         Id = Guid.NewGuid();
         NeedsConfirmation = false;
@@ -345,7 +314,7 @@ internal sealed class CraftingState(TimeProvider? timeProvider = null)
         else
             _idleSince = null;
 
-        // A later idle response cannot prove that a replacement provider finished our request.
+        // A late idle answer can't prove a new provider finished our request.
         if (status == ArtisanStatus.Unavailable)
             NeedsConfirmation = true;
     }

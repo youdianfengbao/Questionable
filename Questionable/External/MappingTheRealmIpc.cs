@@ -10,6 +10,7 @@ internal sealed class MappingTheRealmIpc : Ipc, IDisposable
     [EzIPC("IsPathing")] private readonly Func<bool> _isPathing = null!;
     [EzIPC("PathToTerritory")] private readonly Func<uint, MovementOptions?, Task> _pathToTerritory = null!;
     [EzIPC("PathTo")] private readonly Func<uint, Vector3, MovementOptions?, Task> _pathTo = null!;
+    [EzIPC("PathToAllowPartial")] private readonly Func<uint, Vector3, MovementOptions?, Task<(bool ReachedDestination, uint TerritoryId, Vector3 Position)>> _pathToAllowPartial = null!;
     [EzIPC("PathToArea")] private readonly Func<uint, Vector3, float, bool, MovementOptions?, Task> _pathToArea = null!;
     [EzIPC("PathToInteractable")] private readonly Func<uint, Vector3, uint, float, MovementOptions?, Task> _pathToInteractable = null!;
     [EzIPC("PathToInteractableById")] private readonly Func<uint, uint, float, MovementOptions?, Task> _pathToInteractableById = null!;
@@ -19,6 +20,7 @@ internal sealed class MappingTheRealmIpc : Ipc, IDisposable
 
     internal const uint OwnMount = 0;
     internal const uint RouletteMount = uint.MaxValue;
+    private const int MinApiVersion = 8;
 
     private readonly Configuration _configuration;
 
@@ -30,27 +32,35 @@ internal sealed class MappingTheRealmIpc : Ipc, IDisposable
     }
 
     public override string InternalName => "MappingTheRealm";
-    public override bool IsReady() => IpcInvoke.SafeFunc<int?>(() => _apiVersion(), null) != null;
+    public override bool IsReady() => GetApiVersion() >= MinApiVersion;
+    public bool IsOutdated() => IsTooOld(GetApiVersion());
 
-    // Any plugin's route, not only ours.
+    internal static bool IsTooOld(int? apiVersion) => apiVersion < MinApiVersion;
+
+    private int? GetApiVersion() => IpcInvoke.SafeFunc<int?>(() => _apiVersion(), null);
+
+    public string LastCall { get; private set; } = "";
+
     public bool? GetPathing() => IpcInvoke.SafeFunc<bool?>(() => _isPathing(), null);
 
-    // A range above 0 is yalms to the loaded object; 0 is the game's interaction range.
-    // keepMount leaves the mount alone: a society's quest mount must not be swapped for the travel mount.
+    // Above 0 is yalms to the loaded object; 0 is the game's interaction range.
+    // A society's quest mount must not be swapped for the travel mount.
     public Task Travel(uint territoryId, Vector3? position, uint? dataId, float range = 0, MovementOptions? options = null,
-        bool keepMount = false)
+        bool keepMount = false, bool allowPartial = false)
     {
         options = keepMount ? WithoutFlight(options, _configuration.Advanced.NeverFly) : Options(options);
-        _logger.LogDebug("Asking MappingTheRealm for a route to T{TerritoryId}, position {Position}, object {DataId}, range {Range}{Options}",
-            territoryId, position?.ToString("G5", CultureInfo.InvariantCulture) ?? "-", dataId?.ToString(CultureInfo.InvariantCulture) ?? "-", range,
-            options is null ? "" : $", {options}");
-        return Track(() => (position, dataId) switch
+        (LastCall, Func<Task> start) = ((string, Func<Task>))((position, dataId) switch
         {
-            ({ } at, { } id) => _pathToInteractable(territoryId, at, id, range, options),
-            ({ } at, _) => _pathTo(territoryId, at, options),
-            (_, { } id) => _pathToInteractableById(territoryId, id, range, options),
-            _ => _pathToTerritory(territoryId, options),
+            ({ } at, { } id) => ("PathToInteractable", () => _pathToInteractable(territoryId, at, id, range, options)),
+            ({ } at, _) when allowPartial => ("PathToAllowPartial", () => _pathToAllowPartial(territoryId, at, options)),
+            ({ } at, _) => ("PathTo", () => _pathTo(territoryId, at, options)),
+            (_, { } id) => ("PathToInteractableById", () => _pathToInteractableById(territoryId, id, range, options)),
+            _ => ("PathToTerritory", () => _pathToTerritory(territoryId, options)),
         });
+        _logger.LogDebug("Asking MappingTheRealm ({Call}) for a route to T{TerritoryId}, position {Position}, object {DataId}, range {Range}{Options}",
+            LastCall, territoryId, position?.ToString("G5", CultureInfo.InvariantCulture) ?? "-", dataId?.ToString(CultureInfo.InvariantCulture) ?? "-", range,
+            options is null ? "" : $", {options}");
+        return Track(start);
     }
 
     public Task TravelNear(uint territoryId, Vector3 center, float radius, bool withHeight)
@@ -58,14 +68,15 @@ internal sealed class MappingTheRealmIpc : Ipc, IDisposable
         _logger.LogDebug("Asking MappingTheRealm for ground within {Radius} of {Center} in T{TerritoryId}", radius,
             center.ToString("G5", CultureInfo.InvariantCulture), territoryId);
         MovementOptions? options = Options(null);
+        LastCall = "PathToArea";
         return Track(() => _pathToArea(territoryId, center, radius, withHeight, options));
     }
 
-    // Ranks every known placement of these objects by route cost, across zones.
     public Task TravelToNearest(uint[] objectIds)
     {
         _logger.LogDebug("Asking MappingTheRealm for a route to the nearest of {Objects}", string.Join(", ", objectIds));
         MovementOptions? options = Options(null);
+        LastCall = "PathToNearestEobj";
         return Track(() => _pathToNearestEobj(objectIds, options));
     }
 
@@ -95,7 +106,7 @@ internal sealed class MappingTheRealmIpc : Ipc, IDisposable
             return Task.FromException(e);
         }
 
-        // A route that's replaced before it fails would otherwise log "Unobserved exception in Task".
+        // Otherwise a replaced route logs "Unobserved exception in Task".
         route.ContinueWith(static t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted,
             TaskScheduler.Default);
         return route;
@@ -104,7 +115,6 @@ internal sealed class MappingTheRealmIpc : Ipc, IDisposable
     public Task<bool> CanReach(uint territoryId, Vector3 position, CancellationToken token) =>
         _canReach(territoryId, position, token, null);
 
-    // Only cancels a route Questionable started.
     public void Stop() => IpcInvoke.SafeAction(() => _stop(), _logger, "Could not stop MappingTheRealm");
 
     public void Dispose() => DisposeAll(_disposalTokens);

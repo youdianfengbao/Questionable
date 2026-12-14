@@ -10,7 +10,16 @@ public sealed class PurchaseTests
     public void ShortGil_NamesPriceAndGil()
     {
         Assert.Equal("Not enough gil to buy 1x Leather Eyepatch: it costs 141 gil and you have 138.",
-            Purchase.GilShortage(141, 1, 138, "Leather Eyepatch"));
+            Purchase.GilShortage(141, 1, 138, "Leather Eyepatch")?.English);
+    }
+
+    [Fact]
+    public void KnightshopperOutOfGil_IsYourTurn()
+    {
+        Assert.Equal("Not enough gil to buy Leather Eyepatch. Knightshopper said: Insufficient Gil for Leather Eyepatch. Need 141, have 0.",
+            Purchase.OutOfGil("Insufficient Gil for Leather Eyepatch. Need 141, have 0.", "Leather Eyepatch")?.English);
+        Assert.Null(Purchase.OutOfGil("Bought 1x Leather Eyepatch", "Leather Eyepatch"));
+        Assert.Null(Purchase.OutOfGil(null, "Leather Eyepatch"));
     }
 
     [Theory]
@@ -22,6 +31,13 @@ public sealed class PurchaseTests
     [Fact]
     public void ShortGil_CountsEveryItem() =>
         Assert.NotNull(Purchase.GilShortage(100, 3, 299, "item"));
+
+    [Theory]
+    [InlineData("{\"UseMogVaultForTotalAmounts\":true}", true)]
+    [InlineData("{\"UseMogVaultForTotalAmounts\":false}", false)]
+    [InlineData("{\"Version\":1}", false)]
+    public void KnightshoppersStorageSetting_IsRead(string settings, bool counts) =>
+        Assert.Equal(counts, KnightshopperIpc.CountsStorage(settings));
 
     [Fact]
     public void HugeCount_DoesNotOverflow() =>
@@ -40,4 +56,11 @@ public sealed class PurchaseTests
     [InlineData(true, 0, false)]
     public void VendorSearch_WaitsUpTo10Seconds(bool answered, int seconds, bool waits) =>
         Assert.Equal(waits, Purchase.BuyExecutor.WaitsForVendor(answered, TimeSpan.FromSeconds(seconds)));
+
+    [Theory]
+    [InlineData(false, true, true)]
+    [InlineData(false, false, false)]
+    [InlineData(true, true, false)]
+    public void InCombat_FightsBeforeBuying(bool started, bool inCombat, bool fights) =>
+        Assert.Equal(fights, Purchase.BuyExecutor.FightsFirst(started, inCombat));
 }

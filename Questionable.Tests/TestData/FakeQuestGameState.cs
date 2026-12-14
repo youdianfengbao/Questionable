@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using ECommons.ExcelServices;
 using FFXIVClientStructs.FFXIV.Application.Network.WorkDefinitions;
+using Questionable.Data;
 using Questionable.Domain;
 using Questionable.Functions;
 using Questionable.Model;
@@ -42,8 +43,8 @@ internal sealed class FakeQuestGameState : IQuestGameState
     public IReadOnlyList<(ushort Id, ushort Phase)> ActiveFestivals { get; set; } = [];
     public IReadOnlyList<ushort> TrackedQuestIds { get; set; } = [];
     public IReadOnlyList<(ushort QuestId, byte Sequence, bool IsHidden)> NormalQuests { get; set; } = [];
-    public HashSet<string> ReadyToTurnIn { get; } = [];
-    public bool IsReadyToTurnIn(string questName) => ReadyToTurnIn.Contains(questName);
+    public HashSet<ushort> ReadyToTurnIn { get; } = [];
+    public bool IsReadyToTurnIn(ushort questId) => ReadyToTurnIn.Contains(questId);
     public HashSet<uint> CraftMaterials { get; } = [];
     public bool HasCraftMaterials(uint itemId) => CraftMaterials.Contains(itemId);
 
@@ -51,7 +52,8 @@ internal sealed class FakeQuestGameState : IQuestGameState
     public short MaxLevel { get; set; } = 100;
     public byte CurrentClassJobId { get; set; }
     public IReadOnlyList<short> ClassJobLevels { get; set; } = [];
-    public short GetClassJobLevel(Job classJob) => CurrentLevel;
+    public Dictionary<Job, short> JobLevels { get; } = [];
+    public short GetClassJobLevel(Job classJob) => JobLevels.GetValueOrDefault(classJob, CurrentLevel);
     public byte StartTown { get; set; } = 1;
     public byte MaxExpansion { get; set; } = (byte)EExpansionVersion.Dawntrail;
     public byte FirstClass { get; set; }
@@ -72,6 +74,7 @@ internal sealed class FakeQuestGameState : IQuestGameState
     public bool IsAetheryteUnlocked(EAetheryteLocation aetheryte) => !LockedAetherytes.Contains(aetheryte);
     public bool IsTeleportUnlocked { get; set; } = true;
     public int Gil { get; set; } = 100_000;
+    public int CompanySeals { get; set; }
     public IReadOnlyDictionary<uint, uint>? TeleportCosts { get; set; }
     public Dictionary<uint, List<EAetheryteLocation>> Aetherytes { get; } = [];
     public IReadOnlyList<EAetheryteLocation> AetherytesIn(uint territoryId) => Aetherytes.GetValueOrDefault(territoryId) ?? [];
@@ -80,15 +83,18 @@ internal sealed class FakeQuestGameState : IQuestGameState
     public uint TerritoryType { get; set; }
     public bool HasPlayer { get; set; } = true;
     public ushort CurrentMountId { get; set; }
+    public bool IsCarrying { get; set; }
 
     public ScenarioGuide Guide { get; set; } = new(EScenarioGuideState.Ready);
     public ScenarioGuide ReadScenarioGuide() => Guide;
     public ushort? NewGamePlusQuestId { get; set; }
 
     public byte ChocoboRacingRank { get; set; }
+    public bool HasRetiredChocobo { get; set; }
     public byte? DomanEnclaveMilestone { get; set; }
     public bool IsAchievementComplete(int[] achievementIds) => false;
     public bool IsMountUnlocked(ushort mountId) => false;
+    public byte GetDeliveryRank(byte npcRowId) => 0;
     public bool IsUnlockLinkUnlocked(ushort unlockLinkId) => UnlockLinks.Contains(unlockLinkId);
     public bool IsAetherCurrentUnlocked(uint aetherCurrentId) => AetherCurrents.Contains(aetherCurrentId);
     public string AchievementName(int achievementId) => string.Create(CultureInfo.InvariantCulture, $"A{achievementId}");
@@ -121,13 +127,15 @@ internal sealed class FakeQuestCatalog : IQuestCatalog
     public IQuestInfo GetQuestInfo(ElementId elementId) => _quests[elementId].Info;
     public IReadOnlyList<QuestInfo> MainScenarioQuests => [.. _quests.Values.Select(x => x.Info).OfType<QuestInfo>().Where(x => x.IsMainScenarioQuest)];
     public QuestId LastMainScenarioQuestId { get; set; } = new(9999);
-    public IReadOnlyCollection<QuestId> GetLockedClassQuests() => [];
+    public IReadOnlySet<ElementId> GetLockedClassQuests(Job firstClass) => new HashSet<ElementId>();
 
     public bool TryGetQuest(ElementId questId, [NotNullWhen(true)] out Quest? quest) => _quests.TryGetValue(questId, out quest);
     public bool IsKnownQuest(ElementId questId) => _quests.ContainsKey(questId);
     public IReadOnlyList<(uint CfcId, ElementId QuestId, int Sequence)> LowPriorityCfcQuests => [];
     public List<QuestInfo> ClassJobQuests { get; } = [];
     public IReadOnlyList<QuestInfo> GetKnownClassJobQuests(Job classJob) => ClassJobQuests;
+    public IEnumerable<QuestInfo> GetKnownSocietyStories(EAlliedSociety society) => _quests.Values.Select(x => x.Info)
+        .OfType<QuestInfo>().Where(x => x.AlliedSociety == society && !x.IsRepeatable);
 }
 
 internal static class TestQuestInfo
@@ -145,6 +153,7 @@ internal static class TestQuestInfo
         Set(info, nameof(QuestInfo.PreviousQuestJoin), previousJoin);
         Set(info, nameof(QuestInfo.QuestLocks), ImmutableList<QuestId>.Empty);
         Set(info, nameof(QuestInfo.PreviousInstanceContent), new List<ushort>());
+        Set(info, nameof(QuestInfo.Prerequisites), new List<QuestPrerequisite>());
         Set(info, nameof(QuestInfo.ClassJobs), (IReadOnlyList<Job>)[]);
         Set(info, nameof(QuestInfo.ActionUnlock), new List<string>());
         Set(info, nameof(QuestInfo.ToDoLocations), new List<QuestInfo.SheetLevel>());
