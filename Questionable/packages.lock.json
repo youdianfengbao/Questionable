@@ -163,7 +163,7 @@
       "gatheringpaths": {
         "type": "Project",
         "dependencies": {
-          "Questionable.Model": "[15.756.3.63-cn, )"
+          "Questionable.Model": "[15.756.3.65-cn, )"
         }
       },
       "questionable.model": {
@@ -172,7 +172,7 @@
       "questpaths": {
         "type": "Project",
         "dependencies": {
-          "Questionable.Model": "[15.756.3.63-cn, )"
+          "Questionable.Model": "[15.756.3.65-cn, )"
         }
       }
     }
