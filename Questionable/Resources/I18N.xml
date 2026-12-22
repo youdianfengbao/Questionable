@@ -1279,6 +1279,22 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
+    <Key>Use Dalamud theme</Key>
+    <Value lang="en">Use Dalamud theme</Value>
+    <Value lang="ja-jp">Dalamudのテーマを使う</Value>
+    <Value lang="zh-cn">使用 Dalamud 主题</Value>
+    <Value lang="zh-tw">使用 Dalamud 主題</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
+    <Key>Shows Questionable in the colors of your own Dalamud theme instead of its grey and coral.</Key>
+    <Value lang="en">Shows Questionable in the colors of your own Dalamud theme instead of its grey and coral.</Value>
+    <Value lang="ja-jp">Questionableをグレーとコーラルではなく、お使いのDalamudテーマの色で表示します。</Value>
+    <Value lang="zh-cn">用你自己的 Dalamud 主题颜色显示 Questionable，而不是灰色配珊瑚色。</Value>
+    <Value lang="zh-tw">用你自己的 Dalamud 主題顏色顯示 Questionable，而不是灰色配珊瑚色。</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
     <Key>Show window on start</Key>
     <Value lang="en">Show window on start</Value>
     <Value lang="ja-jp">起動時にウィンドウを表示</Value>
@@ -1989,24 +2005,6 @@
     <Value lang="ko">(현재: {0})</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Windows/ConfigComponents/StopConditionComponent.cs -->
-    <Key>Stop when completing any of the quests selected below:</Key>
-    <Value lang="en">Stop when completing any of the quests selected below:</Value>
-    <Value lang="ja-jp">以下で選択したクエストのいずれかを完了したら停止：</Value>
-    <Value lang="zh-cn">完成以下任一任务时停止：</Value>
-    <Value lang="zh-tw">完成以下任一任務時停止：</Value>
-    <Value lang="ko">아래에서 선택한 퀘스트 중 하나라도 완료하면 중단:</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/ConfigComponents/StopConditionComponent.cs -->
-    <Key>Stop when accepting any of the quests selected below:</Key>
-    <Value lang="en">Stop when accepting any of the quests selected below:</Value>
-    <Value lang="ja-jp">以下で選択したクエストのいずれかを受注したら停止：</Value>
-    <Value lang="zh-cn">接受以下任一任务时停止：</Value>
-    <Value lang="zh-tw">接受以下任一任務時停止：</Value>
-    <Value lang="ko">아래에서 선택한 퀘스트 중 하나라도 수락하면 중단:</Value>
-  </Entry>
-  <Entry>
     <!-- Found in: ../Questionable/Windows/JournalProgressWindow.cs -->
     <Key>Allied Societies</Key>
     <Value lang="en">Allied Societies</Value>
@@ -2014,6 +2012,30 @@
     <Value lang="zh-cn">友好部族</Value>
     <Value lang="zh-tw">友好部族</Value>
     <Value lang="ko">우호 부족</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/JournalComponents/AlliedSocietyComponent.cs -->
+    <Key>Today</Key>
+    <Value lang="en">Today</Value>
+    <Value lang="ja-jp">今日</Value>
+    <Value lang="zh-cn">今天</Value>
+    <Value lang="zh-tw">今天</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/JournalComponents/AlliedSocietyComponent.cs -->
+    <Key>Order</Key>
+    <Value lang="en">Order</Value>
+    <Value lang="ja-jp">順番</Value>
+    <Value lang="zh-cn">顺序</Value>
+    <Value lang="zh-tw">順序</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/JournalComponents/CustomDeliveryComponent.cs -->
+    <Key>This week</Key>
+    <Value lang="en">This week</Value>
+    <Value lang="ja-jp">今週</Value>
+    <Value lang="zh-cn">本周</Value>
+    <Value lang="zh-tw">本週</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/JournalComponents/AlliedSocietyComponent.cs -->
@@ -3431,6 +3453,7 @@
     <!-- Found in: ../Questionable/AutoGen/Plugin/DraftQuestPathService.cs -->
     <Key>A path for this quest already exists: {0}</Key>
     <Value lang="en">A path for this quest already exists: {0}</Value>
+    <Value lang="zh-cn">该任务的路径已存在：{0}</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/AutoGen/Plugin/DraftQuestPathService.cs -->
@@ -4343,11 +4366,11 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
-    <Key>'My Feisty Little Chocobo' lets your chocobo companion fight with you in the field. When ticked, it is done automatically after 'My Little Chocobo'.</Key>
-    <Value lang="en">'My Feisty Little Chocobo' lets your chocobo companion fight with you in the field. When ticked, it is done automatically after 'My Little Chocobo'.</Value>
-    <Value lang="ja-jp">「頼れる相棒」でバディのチョコボがフィールドで一緒に戦えるようになります。チェックすると「念願のマイチョコボ」の後に自動で進めます。</Value>
-    <Value lang="zh-cn">「可靠的搭档」任务可让搭档陆行鸟在野外与你一起战斗。勾选后，会在完成「我的专属陆行鸟」后自动完成该任务。</Value>
-    <Value lang="zh-tw">「可靠的搭檔」任務可讓搭檔陸行鳥在野外與你一起戰鬥。勾選後，會在完成「我的專屬陸行鳥」後自動完成該任務。</Value>
+    <Key>'My Feisty Little Chocobo' lets your chocobo companion fight with you in the field. When on, it is done automatically after 'My Little Chocobo'.</Key>
+    <Value lang="en">'My Feisty Little Chocobo' lets your chocobo companion fight with you in the field. When on, it is done automatically after 'My Little Chocobo'.</Value>
+    <Value lang="ja-jp">「頼れる相棒」でバディのチョコボがフィールドで一緒に戦えるようになります。オンにすると「念願のマイチョコボ」の後に自動で進めます。</Value>
+    <Value lang="zh-cn">「可靠的搭档」任务可让搭档陆行鸟在野外与你一起战斗。开启后，会在完成「我的专属陆行鸟」后自动完成该任务。</Value>
+    <Value lang="zh-tw">「可靠的搭檔」任務可讓搭檔陸行鳥在野外與你一起戰鬥。開啟後，會在完成「我的專屬陸行鳥」後自動完成該任務。</Value>
     <Value lang="ko">'믿을 수 있는 단짝'으로 초코보 동반자가 필드에서 함께 싸울 수 있게 됩니다. 체크하면 '드디어 내 초코보를!' 다음에 자동으로 진행합니다.</Value>
   </Entry>
   <Entry>
@@ -4998,6 +5021,12 @@
     <Value lang="zh-cn">本次支付了金币，未使用传送网使用券。要使用券，请修改游戏传送设置中的“传送网使用券使用设置”。</Value>
     <Value lang="zh-tw">本次支付了金幣，未使用傳送網使用券。要使用券，請修改遊戲傳送設定中的「傳送網使用券使用設定」。</Value>
     <Value lang="ko">에테라이트 이용권 대신 길을 냈습니다. 이용권을 쓰려면 게임 텔레포 설정의 '에테라이트 이용권 사용'을 바꾸세요.</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Controller/GameUi/CraftworksSupplyController.cs -->
+    <Key>Stopped: this delivery needs {0}, and you have none in your inventory. Get one, then press Start.</Key>
+    <Value lang="en">Stopped: this delivery needs {0}, and you have none in your inventory. Get one, then press Start.</Value>
+    <Value lang="zh-cn">已停止：本次交纳需要 {0}，但你的背包中没有。请获取后点击「开始」。</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/GameUi/YesNoChoiceHandler.cs -->
@@ -6315,6 +6344,7 @@
     <!-- Found in: ../Questionable/Windows/Common/Ui/ReportUi.cs -->
     <Key>Several players stopped at the same step: {0}</Key>
     <Value lang="en">Several players stopped at the same step: {0}</Value>
+    <Value lang="zh-cn">多名玩家在同一步骤停止：{0}</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/Common/Ui/ReportUi.cs -->
@@ -6689,21 +6719,25 @@
     <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
     <Key>Skip sniping</Key>
     <Value lang="en">Skip sniping</Value>
+    <Value lang="zh-cn">跳过狙击小游戏</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
     <Key>Skips the sniping minigame in quests while Questionable runs. Off: Questionable waits there so you can do it yourself, and dailies with sniping are skipped.</Key>
     <Value lang="en">Skips the sniping minigame in quests while Questionable runs. Off: Questionable waits there so you can do it yourself, and dailies with sniping are skipped.</Value>
+    <Value lang="zh-cn">在 Questionable 运行期间自动跳过任务中的狙击小游戏。关闭后：Questionable 会停在原地等待你手动完成，含狙击的日常任务将被跳过。</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
     <Key>Do active time maneuvers</Key>
     <Value lang="en">Do active time maneuvers</Value>
+    <Value lang="zh-cn">自动完成 QTE（瞬时操作）</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
     <Key>Presses the buttons for you when a prompt appears in a duty or quest battle while Questionable runs. Off: you press them yourself.</Key>
     <Value lang="en">Presses the buttons for you when a prompt appears in a duty or quest battle while Questionable runs. Off: you press them yourself.</Value>
+    <Value lang="zh-cn">在 Questionable 运行期间，当副本或单人任务战斗中出现 QTE 提示时自动为你按键。关闭后需自行操作。</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
@@ -6860,11 +6894,11 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
-    <Key>Some optional quests (aether currents, ARR alliance raids) end in a duty. When ticked, Questionable moves on to other quests instead of waiting for you to run it.</Key>
-    <Value lang="en">Some optional quests (aether currents, ARR alliance raids) end in a duty. When ticked, Questionable moves on to other quests instead of waiting for you to run it.</Value>
+    <Key>Some optional quests (aether currents, ARR alliance raids) end in a duty. When on, Questionable moves on to other quests instead of waiting for you to run it.</Key>
+    <Value lang="en">Some optional quests (aether currents, ARR alliance raids) end in a duty. When on, Questionable moves on to other quests instead of waiting for you to run it.</Value>
     <Value lang="ja-jp">一部の任意クエスト（風脈、新生アライアンスレイド）はコンテンツ攻略が必要です。有効にすると攻略を待たず他のクエストへ進みます。</Value>
-    <Value lang="zh-cn">部分可选任务（风脉、新生团队任务）需要完成副本。勾选后，Questionable 会继续其他任务，不等待您完成副本。</Value>
-    <Value lang="zh-tw">部分選擇性任務（風脈、新生團隊任務）需要完成副本。勾選後，Questionable 會繼續其他任務，不等待您完成副本。</Value>
+    <Value lang="zh-cn">部分可选任务（风脉、新生团队任务）需要完成副本。开启后，Questionable 会继续其他任务，不等待您完成副本。</Value>
+    <Value lang="zh-tw">部分選擇性任務（風脈、新生團隊任務）需要完成副本。開啟後，Questionable 會繼續其他任務，不等待您完成副本。</Value>
     <Value lang="ko">일부 선택 퀘스트(바람길, 신생 연합 레이드)는 임무로 끝납니다. 체크하면 직접 진행하기를 기다리지 않고 Questionable이 다른 퀘스트로 넘어갑니다.</Value>
   </Entry>
   <Entry>
@@ -7160,6 +7194,7 @@
     <!-- Found in: ../Questionable/Windows/ConfigComponents/PluginConfigComponent.cs -->
     <Key>Knowing which craft materials your retainers hold (with AutoRetainer)</Key>
     <Value lang="en">Knowing which craft materials your retainers hold (with AutoRetainer)</Value>
+    <Value lang="zh-cn">查看雇员持有的制作材料（需搭配 AutoRetainer）</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/PluginConfigComponent.cs -->
@@ -7616,15 +7651,6 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/StopConditionComponent.cs -->
-    <Key>Wait</Key>
-    <Value lang="en">Wait</Value>
-    <Value lang="ja-jp">待機</Value>
-    <Value lang="zh-cn">等待</Value>
-    <Value lang="zh-tw">等待</Value>
-    <Value lang="ko">대기</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/ConfigComponents/StopConditionComponent.cs -->
     <Key>What Questionable does once the commands have run. The game shows its own countdown, which you can cancel. With a character list, this waits for the last character.</Key>
     <Value lang="en">What Questionable does once the commands have run. The game shows its own countdown, which you can cancel. With a character list, this waits for the last character.</Value>
     <Value lang="ja-jp">コマンド実行後のQuestionableの動作です。ゲーム側のカウントダウンはキャンセル可能です。キャラクターリスト使用時は最後のキャラクターまで待ちます。</Value>
@@ -7643,12 +7669,11 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/StopConditionComponent.cs -->
-    <Key>seconds before the next step</Key>
-    <Value lang="en">seconds before the next step</Value>
-    <Value lang="ja-jp">秒後に次のステップへ</Value>
-    <Value lang="zh-cn">秒后执行下一步</Value>
-    <Value lang="zh-tw">秒後執行下一步</Value>
-    <Value lang="ko">초 후 다음 단계</Value>
+    <Key>Wait before the next step (seconds)</Key>
+    <Value lang="en">Wait before the next step (seconds)</Value>
+    <Value lang="ja-jp">次のステップまでの待機時間（秒）</Value>
+    <Value lang="zh-cn">执行下一步前等待（秒）</Value>
+    <Value lang="zh-tw">執行下一步前等待（秒）</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigWindow.cs -->
@@ -11476,6 +11501,7 @@
     <!-- Found in: ../Questionable/Windows/PathEditorComponents/StepFormComponent.cs -->
     <Key>A snipe point; Questionable completes it.</Key>
     <Value lang="en">A snipe point; Questionable completes it.</Value>
+    <Value lang="zh-cn">狙击点；Questionable 将自动完成。</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/PathEditorComponents/StepFormComponent.cs -->
@@ -12012,6 +12038,7 @@
     <!-- Found in: ../Questionable/Controller/CombatModules/ItemUseModule.cs -->
     <Key>Your attacks kill the enemy before Questionable can use the quest item on it. Weaken it and use the item yourself (a low-level job helps), then restart Questionable.</Key>
     <Value lang="en">Your attacks kill the enemy before Questionable can use the quest item on it. Weaken it and use the item yourself (a low-level job helps), then restart Questionable.</Value>
+    <Value lang="zh-cn">你的攻击在 Questionable 使用任务道具前就把敌人击杀了。请自行削弱敌人并使用任务道具（切换低等级职业会更容易），然后重新启动 Questionable。</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/CombatModules/ItemUseModule.cs -->
@@ -12296,16 +12323,19 @@
     <!-- Found in: ../Questionable/Controller/Steps/Common/SummoningBell.cs -->
     <Key>AutoRetainer didn't start at the summoning bell</Key>
     <Value lang="en">AutoRetainer didn't start at the summoning bell</Value>
+    <Value lang="zh-cn">在传唤铃处未能启动 AutoRetainer</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/Steps/Common/SummoningBell.cs -->
     <Key>they didn't have everything, or your inventory is full</Key>
     <Value lang="en">they didn't have everything, or your inventory is full</Value>
+    <Value lang="zh-cn">雇员没有全部所需物品，或你的背包已满</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/Steps/Common/SummoningBell.cs -->
     <Key>Couldn't get all materials from your retainers: {0}. Carrying on without them.</Key>
     <Value lang="en">Couldn't get all materials from your retainers: {0}. Carrying on without them.</Value>
+    <Value lang="zh-cn">未能从雇员处获取全部材料：{0}。将继续执行。</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/Steps/Interactions/ActionStep.cs -->
@@ -12500,81 +12530,97 @@
     <!-- Found in: ../Questionable/Windows/QuestWindow.cs -->
     <Key>Boss Mod Reborn does not have every solo duty supported, do not report anything not working.</Key>
     <Value lang="en">Boss Mod Reborn does not have every solo duty supported, do not report anything not working.</Value>
+    <Value lang="zh-cn">Boss Mod Reborn 并未支持所有单人任务战斗，请勿反馈无法正常运行的问题。</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/Steps/Shared/Purchase.cs -->
     <Key>Not enough gil to buy {0}. Knightshopper said: {1}</Key>
     <Value lang="en">Not enough gil to buy {0}. Knightshopper said: {1}</Value>
+    <Value lang="zh-cn">金币不足，无法购买 {0}。Knightshopper 返回：{1}</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/Steps/Movement/Travel.cs -->
     <Key>This step is in the opening area, which you can't go back to. Press Start once the next quest shows up.</Key>
     <Value lang="en">This step is in the opening area, which you can't go back to. Press Start once the next quest shows up.</Value>
+    <Value lang="zh-cn">此步骤位于无法返回的新手起始区域。待下一个任务出现后再点击「开始」。</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/Steps/Shared/Craft.cs -->
     <Key>Crafting {0} needs the {1} status, and talking to the quest NPC didn't give it back. Get it from them, then press Start.</Key>
     <Value lang="en">Crafting {0} needs the {1} status, and talking to the quest NPC didn't give it back. Get it from them, then press Start.</Value>
+    <Value lang="zh-cn">制作 {0} 需要「{1}」状态，但与任务 NPC 对话后未能重新获得。请从 NPC 处获取该状态后再点击「开始」。</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/Steps/Interactions/Duty.cs -->
     <Key>Starting '{0}' with AutoDuty. It can take a moment before anything moves.</Key>
     <Value lang="en">Starting '{0}' with AutoDuty. It can take a moment before anything moves.</Value>
+    <Value lang="zh-cn">正在使用 AutoDuty 启动「{0}」，角色可能需要片刻才会开始行动。</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Functions/GameFunctions.cs -->
     <Key>'{0}' can't be turned in: you have no {1}. Get it, then press Start.</Key>
     <Value lang="en">'{0}' can't be turned in: you have no {1}. Get it, then press Start.</Value>
+    <Value lang="zh-cn">无法提交「{0}」：你没有 {1}。请获取后再点击「开始」。</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Functions/GameFunctions.cs -->
     <Key>'{0}' can't be turned in: your inventory is full, so there's no room for the reward. Make room, then press Start.</Key>
     <Value lang="en">'{0}' can't be turned in: your inventory is full, so there's no room for the reward. Make room, then press Start.</Value>
+    <Value lang="zh-cn">无法提交「{0}」：你的背包已满，无法容纳任务奖励。请清理背包后再点击「开始」。</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/QuestComponents/QueueComponent.cs -->
     <Key>How many more times to do this repeatable quest before moving on to the next one.</Key>
     <Value lang="en">How many more times to do this repeatable quest before moving on to the next one.</Value>
+    <Value lang="zh-cn">在继续下一个任务前，还需要重复完成此可重复任务的次数。</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/ProfilesConfigComponent.cs -->
     <Key>Stop condition</Key>
     <Value lang="en">Stop condition</Value>
+    <Value lang="zh-cn">停止条件</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/ProfilesConfigComponent.cs -->
     <Key>Stopped at a stop condition you set, such as a quest or level.</Key>
     <Value lang="en">Stopped at a stop condition you set, such as a quest or level.</Value>
+    <Value lang="zh-cn">在您设置的停止条件（例如指定任务或等级）处停止。</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/ProfilesConfigComponent.cs -->
     <Key>Nothing left</Key>
     <Value lang="en">Nothing left</Value>
+    <Value lang="zh-cn">无剩余任务</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/ProfilesConfigComponent.cs -->
     <Key>Stopped: no quest left that this character can do now.</Key>
     <Value lang="en">Stopped: no quest left that this character can do now.</Value>
+    <Value lang="zh-cn">已停止：当前角色没有可继续执行的任务了。</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/ProfilesConfigComponent.cs -->
     <Key>Stopped at a duty without Duty Support. Run it yourself, then start again.</Key>
     <Value lang="en">Stopped at a duty without Duty Support. Run it yourself, then start again.</Value>
+    <Value lang="zh-cn">在不支持剧情辅助器的副本处停止。请自行完成该副本后再重新启动。</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/ProfilesConfigComponent.cs -->
     <Key>Error</Key>
     <Value lang="en">Error</Value>
+    <Value lang="zh-cn">错误</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/ProfilesConfigComponent.cs -->
     <Key>Stopped by an error, or stopped by you.</Key>
     <Value lang="en">Stopped by an error, or stopped by you.</Value>
+    <Value lang="zh-cn">因发生错误停止，或由你手动停止。</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/Steps/Interactions/Interact.cs -->
     <Key>The game kept refusing to interact with {0}: {1}</Key>
     <Value lang="en">The game kept refusing to interact with {0}: {1}</Value>
+    <Value lang="zh-cn">游戏持续拒绝与 {0} 交互：{1}</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/Steps/Interactions/Interact.cs -->
@@ -12728,6 +12774,33 @@
     <Value lang="zh-cn">区域间移动</Value>
     <Value lang="zh-tw">區域間移動</Value>
     <Value lang="ko">지역 간 이동</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Controller/Steps/Interactions/Interact.cs -->
+    <Key>Too far away to interact with {0}</Key>
+    <Value lang="en">Too far away to interact with {0}</Value>
+    <Value lang="ja-jp">{0}に話しかけるには遠すぎます</Value>
+    <Value lang="zh-cn">距离过远，无法与 {0} 交互</Value>
+    <Value lang="zh-tw">距離過遠，無法與 {0} 互動</Value>
+    <Value lang="ko">{0}와(과) 상호작용하기에는 너무 멉니다</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Controller/Steps/Interactions/Interact.cs -->
+    <Key>Couldn't land next to {0}</Key>
+    <Value lang="en">Couldn't land next to {0}</Value>
+    <Value lang="ja-jp">{0}のそばに着地できませんでした</Value>
+    <Value lang="zh-cn">无法在 {0} 旁边降落</Value>
+    <Value lang="zh-tw">無法在 {0} 旁邊降落</Value>
+    <Value lang="ko">{0} 옆에 착지하지 못했습니다</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Controller/Steps/Movement/Travel.cs -->
+    <Key>MappingTheRealm couldn't walk behind the NPC: {0}</Key>
+    <Value lang="en">MappingTheRealm couldn't walk behind the NPC: {0}</Value>
+    <Value lang="ja-jp">MappingTheRealmがNPCの後ろを歩けませんでした: {0}</Value>
+    <Value lang="zh-cn">MappingTheRealm 无法跟在 NPC 身后行走：{0}</Value>
+    <Value lang="zh-tw">MappingTheRealm 無法跟在 NPC 身後行走：{0}</Value>
+    <Value lang="ko">MappingTheRealm이 NPC를 뒤따라 걷지 못했습니다: {0}</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/Steps/Movement/Travel.cs -->
@@ -12940,16 +13013,19 @@
     <!-- Found in: ../Questionable/Controller/Steps/Shared/Craft.cs -->
     <Key>Your inventory is full, so Artisan can't craft {0}. Make room, then restart Questionable.</Key>
     <Value lang="en">Your inventory is full, so Artisan can't craft {0}. Make room, then restart Questionable.</Value>
+    <Value lang="zh-cn">你的背包已满，Artisan 无法制作 {0}。请清理背包后再重新启动 Questionable。</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/Steps/Shared/Craft.cs -->
     <Key>{0} didn't come out high quality, and this quest needs that. Better gear, food or Artisan's solver settings help, or craft it by hand.</Key>
     <Value lang="en">{0} didn't come out high quality, and this quest needs that. Better gear, food or Artisan's solver settings help, or craft it by hand.</Value>
+    <Value lang="zh-cn">制作 {0} 未产出高品质（HQ），但此任务需要 HQ。提升装备、食用食物或调整 Artisan 求解器设置会有所帮助，或者也可以手动制作。</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/Steps/QuestCleanUp.cs -->
     <Key>Talking to the quest NPC again didn't put you back on the mount this quest needs</Key>
     <Value lang="en">Talking to the quest NPC again didn't put you back on the mount this quest needs</Value>
+    <Value lang="zh-cn">再次与任务 NPC 对话未能重新骑上此任务所需的坐骑</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/Steps/Shared/Craft.cs -->
@@ -13135,6 +13211,7 @@
     <!-- Found in: ../Questionable/Controller/Steps/Shared/Craft.cs -->
     <Key>Crafting {0} uses {1}, but the game only takes it from your inventory. Move it out of your Armoury Chest, then restart Questionable.</Key>
     <Value lang="en">Crafting {0} uses {1}, but the game only takes it from your inventory. Move it out of your Armoury Chest, then restart Questionable.</Value>
+    <Value lang="zh-cn">制作 {0} 需要使用 {1}，但游戏只从背包中扣除该物品。请将其从兵装库移至背包，然后重新启动 Questionable。</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/Steps/Shared/Craft.cs -->
@@ -13986,6 +14063,7 @@
     <!-- Found in: ../Questionable/External/GatherChillIpc.cs -->
     <Key>Gather &amp; Chill stops gathering when your inventory has only one free slot. Make room, then restart Questionable.</Key>
     <Value lang="en">Gather &amp; Chill stops gathering when your inventory has only one free slot. Make room, then restart Questionable.</Value>
+    <Value lang="zh-cn">背包仅剩一个空位时 Gather &amp; Chill 会停止采集。请清理背包后再重新启动 Questionable。</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/External/GatherChillIpc.cs -->
@@ -14160,12 +14238,12 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/DutyConfigComponent.cs -->
-    <Key>Experimental. If your current job is at least {0} levels above a duty's sync level, or your average item level is at least 200 above its required item level, Questionable asks AutoDuty to run it solo as an Unrestricted Party. This includes trials.</Key>
-    <Value lang="en">Experimental. If your current job is at least {0} levels above a duty's sync level, or your average item level is at least 200 above its required item level, Questionable asks AutoDuty to run it solo as an Unrestricted Party. This includes trials.</Value>
-    <Value lang="ja-jp">実験的。現在のジョブがコンテンツのシンクレベルより{0}以上高いか、平均アイテムレベルが必要アイテムレベルより200以上高い場合、QuestionableはAutoDutyに制限解除でソロ攻略させます。討滅戦も含みます。</Value>
-    <Value lang="zh-cn">实验性。如果你当前职业比副本的同步等级高至少 {0} 级，或平均装备品级比所需装备品级高至少 200，Questionable 会让 AutoDuty 以解除限制的方式单人运行。包括讨伐战。</Value>
-    <Value lang="zh-tw">實驗性。如果你目前職業比副本的同步等級高至少 {0} 級，或平均裝備品級比所需裝備品級高至少 200，Questionable 會讓 AutoDuty 以解除限制的方式單人執行。包括討伐戰。</Value>
-    <Value lang="ko">실험적. 현재 직업이 임무의 동기화 레벨보다 {0} 이상 높거나 평균 아이템 레벨이 필요 아이템 레벨보다 200 이상 높으면, Questionable이 AutoDuty에 제한 해제로 혼자 진행하게 합니다. 토벌전도 포함됩니다.</Value>
+    <Key>Experimental. If your current job is at least {0} levels above a duty's sync level, or your average item level is at least 200 above its required item level, Questionable asks AutoDuty to run it solo as an Unrestricted Party. This includes trials below level 90.</Key>
+    <Value lang="en">Experimental. If your current job is at least {0} levels above a duty's sync level, or your average item level is at least 200 above its required item level, Questionable asks AutoDuty to run it solo as an Unrestricted Party. This includes trials below level 90.</Value>
+    <Value lang="ja-jp">実験的。現在のジョブがコンテンツのシンクレベルより{0}以上高いか、平均アイテムレベルが必要アイテムレベルより200以上高い場合、QuestionableはAutoDutyに制限解除でソロ攻略させます。レベル90未満の討滅戦も含みます。</Value>
+    <Value lang="zh-cn">实验性。如果你当前职业比副本的同步等级高至少 {0} 级，或平均装备品级比所需装备品级高至少 200，Questionable 会让 AutoDuty 以解除限制的方式单人运行。包括 90 级以下的讨伐战。</Value>
+    <Value lang="zh-tw">實驗性。如果你目前職業比副本的同步等級高至少 {0} 級，或平均裝備品級比所需裝備品級高至少 200，Questionable 會讓 AutoDuty 以解除限制的方式單人執行。包括 90 級以下的討伐戰。</Value>
+    <Value lang="ko">실험적. 현재 직업이 임무의 동기화 레벨보다 {0} 이상 높거나 평균 아이템 레벨이 필요 아이템 레벨보다 200 이상 높으면, Questionable이 AutoDuty에 제한 해제로 혼자 진행하게 합니다. 레벨 90 미만의 토벌전도 포함됩니다.</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/QuestBattleConfigComponent.cs -->

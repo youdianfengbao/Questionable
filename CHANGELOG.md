@@ -1,4 +1,3 @@
-- Feature: craft quests can now take their materials and finished parts (such as ingots) from your retainers first. This needs MogVault and the latest AutoRetainer (4.6.2.37 or newer, currently its testing version). Whatever your retainers don't have is still bought, gathered or crafted, and without those plugins nothing changes. -Kage
-- When a craft doesn't come out high quality and the quest needs it, Questionable now says so instead of showing an unclear Artisan error. -Kage
-- When your inventory is too full to craft, Questionable now tells you to make room. -Kage
-- Bug fix: if you lost the mount an allied society quest gives you (such as the Sanuwa in "Vanish, Vile Vundu"), Questionable could travel on before you were back on it, so the quest couldn't be finished. -Kage
+- Bug fix: Allied society dailies Questionable can't do on its own, such as the FATE ones, are now accepted when you add them to Priority Quests as accept only. "Accept all quests" still skips them. -Kage
+- Bug fix: Starting one specific quest that you had already accepted, no longer stops right away when another quest is first in your quest list. -Kage
+- Bug fix: Questionable no longer stands still on a quest step you'd do yourself when the game has already moved past it. It now carries on with the quest. -Kage

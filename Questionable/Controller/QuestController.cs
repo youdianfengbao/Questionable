@@ -47,6 +47,7 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
     private readonly Configuration _configuration;
     private readonly GameFunctions _gameFunctions;
     private readonly NavmeshIpc _navmesh;
+    private readonly MappingTheRealmIpc _mappingTheRealm;
     private DateTime _meshCheckedAt;
     private DateTime? _meshSince;
     private bool _meshBuilding;
@@ -250,6 +251,7 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
         IObjectTable objectTable,
         GameFunctions gameFunctions,
         NavmeshIpc navmesh,
+        MappingTheRealmIpc mappingTheRealm,
         QuestFunctions questFunctions,
         MovementController movementController,
         CombatController combatController,
@@ -289,6 +291,7 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
         _objectTable = objectTable;
         _gameFunctions = gameFunctions;
         _navmesh = navmesh;
+        _mappingTheRealm = mappingTheRealm;
         _gameGui = gameGui;
         _questFunctions = questFunctions;
         _classJobUtils = classJobUtils;
@@ -582,7 +585,6 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
             _acceptStalls = (CurrentQuest.Quest.Id, stalls);
             if (stalls > maxStalls)
             {
-                _acceptStalls = default;
                 _stopPolicy.ReportStuckLimit(CurrentQuest.Quest, maxStalls);
                 _reports.Problem(EProblemKind.Stuck);
                 Stop("Stuck after retries");
@@ -685,7 +687,9 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
         if (now - _meshCheckedAt >= TimeSpan.FromSeconds(1))
         {
             _meshCheckedAt = now;
-            bool building = _navmesh.IsLoaded() && !_navmesh.IsReady();
+            bool building = MappingTheRealmIpc.ReplacesVnavmesh
+                ? _mappingTheRealm.IsMeshBuilding()
+                : _navmesh.IsLoaded() && !_navmesh.IsReady();
             _meshSince = building ? _meshSince ?? now : null;
             _meshBuilding = MeshWaitAllowed(_meshSince, now);
         }
@@ -1007,7 +1011,7 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
                 {
                     _logger.LogInformation("Event quest finished, continuing with {QuestId}", next.Id);
                     SetNextQuest(next);
-                    AutomationType = EAutomationType.SingleQuestA;
+                    AutomationType = ContinueAcceptedNext() ? EAutomationType.SingleQuestB : EAutomationType.SingleQuestA;
                 }
                 else
                 {
@@ -1241,6 +1245,9 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
             StopArmed($"Stop after accept [{questId}]");
     }
 
+    // Crystalline Mean quests open after several deliveries, each one a talk without a quest (3228).
+    internal void ClearAcceptStalls() => _acceptStalls = default;
+
     public override void Stop(string label) => Stop(label, clearQuest: true);
 
     public void StopFromUi(string label) => Stop(label, clearQuest: true, policyReason: QuestStopPolicy.UiStopReason);
@@ -1279,6 +1286,7 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
             StopAfterAttune = false;
         }
         AttuneStopDue = false;
+        ClearAcceptStalls();
         _recovery.Reset();
         _highlightObject.SetHighlight([]);
         using IDisposable? scope = _logger.BeginScope($"Stop/{label}");
@@ -1405,6 +1413,16 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
     {
         _tracker.SetNextQuest(quest, redo);
         _acceptance.Select(NextQuest, isAccepted);
+    }
+
+    internal bool ContinueAcceptedNext()
+    {
+        if (NextQuest?.Quest is not { } quest || !QuestSelectionController.CanContinue(SelectionState, quest.Id))
+            return false;
+
+        SelectStartedQuest(quest, SelectionState.GetSequence(quest.Id));
+        NextQuest = null;
+        return true;
     }
 
     internal bool ResolveNextQuest(bool isAccepted, bool isComplete, Action<ElementId> onAccepted)
@@ -1565,6 +1583,10 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
             _logger.LogWarning("OnRetryStep: no current quest, cannot retry");
             return;
         }
+
+        if (CurrentQuest.FindSequence() is { } sequence &&
+            Jump.ChainStart(sequence, CurrentQuest.Step) is var start && start != CurrentQuest.Step)
+            CurrentQuest.SetStep(start);
 
         _logger.LogInformation("Retrying current step [{QuestId}, {Sequence}, {Step}]",
                     CurrentQuest.Quest.Id, CurrentQuest.Sequence, CurrentQuest.Step);
@@ -1766,6 +1788,8 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
         public bool BetweenAreas => controller._condition[ConditionFlag.BetweenAreas] || controller._condition[ConditionFlag.BetweenAreas51];
         public bool IsAccepted(ElementId questId) => controller._questFunctions.IsQuestAccepted(questId);
         public bool IsHidden(ElementId questId) => controller._questFunctions.IsQuestHidden(questId);
+        public bool StillCollecting(ElementId questId) =>
+            questId is QuestId id && controller._questFunctions.StillCollecting(id.Value, GetSequence(questId));
         // The permanent bit stays set from earlier days.
         public bool IsComplete(ElementId questId) => controller._questFunctions.IsPriorityQuestDone(questId);
         public bool IsReadyToAccept(ElementId questId, bool ignoreLevel = false) =>
@@ -1783,12 +1807,6 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
             return false;
         if (!_priorityManager.HasPendingAcceptOnly)
             return false;
-
-        foreach (Quest quest in _priorityManager.AcceptOnlyQuests.Where(x => !_questFunctions.CanQueueSociety(x.Id)).ToList())
-        {
-            _logger.LogInformation("Accept-all: {QuestId} has a disabled path or a step that needs the player, dropping it", quest.Id);
-            _priorityManager.Remove(quest);
-        }
 
         Quest? next = QuestSelectionController.PickAcceptOnly(_priorityManager.AcceptOnlyQuests, SelectionState,
             _clientState.TerritoryType);

@@ -1,5 +1,5 @@
-- "A Labyrinthine Descent" now waits for Alisaie at the last spot instead of walking back to her. -Kage
-- "Mogmug's Trial" no longer gets stuck right after you accept it. -Kage
-- "Bringing out the Dead" no longer goes back inside the Vesper Bay gate when you start it again outside. -Kage
-- "Harder than Rock" no longer stands still after the first stone, and skips stones you've already done. -Kage
-- Questionable no longer walks in a straight line to places MappingTheRealm can't route to yet, or opens the door of the back room in the Waking Sands itself. MappingTheRealm now handles the whole way, so some quests may stop at such a spot until it supports them. Jumps still work as before. -Kage
+- Bug fix: "The Lawless Ones" comes down from the mushroom before going to Wolekdorf, and skips the climb when you already have the aether current. -Kage
+- Bug fix: "Spore Sweeper", "Into the Dark" and "The Merchant of Komra" climb or drop down to spots Questionable got stuck below or above. -Kage
+- Bug fix: "A Taste of Honey" walks up to the dance spot instead of jumping past it. -Kage
+- Bug fix: "Styled a Hero" steps down from the raised platforms with your outfit on, and fetches the outfit again when it's gone (needs the next Questionable update). -Kage
+- Bug fix: "The Queen's Tour" waits for Sphene to catch up at each stop, and it and "Shared Paths" no longer get stuck on the way to the far side of Solution Nine. -Kage

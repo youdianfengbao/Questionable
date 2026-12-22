@@ -38,7 +38,7 @@ internal sealed class JournalTable(
         ImGuiTableFlags flags = ImGuiTableFlags.NoSavedSettings;
         if (pinHeader)
             flags |= ImGuiTableFlags.ScrollY;
-        ImRaii.TableDisposable table = ImRaii.Table(id, repColumn ? 7 : 6, flags);
+        ImRaii.TableDisposable table = ImRaii.Table(id, repColumn ? 7 : 6, flags, new Vector2(Genesis.Widgets.Available, 0));
         if (!table)
             return table;
 
@@ -46,14 +46,14 @@ internal sealed class JournalTable(
             ImGui.TableSetupScrollFreeze(0, 1);
 
         float scale = ImGui.GetIO().FontGlobalScale;
-        ImGui.TableSetupColumn(_L("任务名"), ImGuiTableColumnFlags.NoHide);
-        ImGui.TableSetupColumn(_L("Level"), ImGuiTableColumnFlags.WidthFixed, 45 * scale);
-        ImGui.TableSetupColumn(_L("EXP"), ImGuiTableColumnFlags.WidthFixed, 90 * scale);
-        ImGui.TableSetupColumn(_L("Gil"), ImGuiTableColumnFlags.WidthFixed, 75 * scale);
+        ImGui.TableSetupColumn(_L("Name"), ImGuiTableColumnFlags.NoHide);
+        ImGui.TableSetupColumn(_L("Level"), ImGuiTableColumnFlags.WidthFixed, (repColumn ? 38 : 45) * scale);
+        ImGui.TableSetupColumn(_L("EXP"), ImGuiTableColumnFlags.WidthFixed, (repColumn ? 66 : 90) * scale);
+        ImGui.TableSetupColumn(_L("Gil"), ImGuiTableColumnFlags.WidthFixed, (repColumn ? 48 : 75) * scale);
         if (repColumn)
             ImGui.TableSetupColumn(_L("Reputation"), ImGuiTableColumnFlags.WidthFixed, 70 * scale);
-        ImGui.TableSetupColumn(_L("支持"), ImGuiTableColumnFlags.WidthFixed, 100 * scale);
-        ImGui.TableSetupColumn(owned ? _L("Owned") : _L("已完成"), ImGuiTableColumnFlags.WidthFixed, 125 * scale);
+        ImGui.TableSetupColumn(_L("Supported"), ImGuiTableColumnFlags.WidthFixed, (repColumn ? 70 : 100) * scale);
+        ImGui.TableSetupColumn(owned ? _L("Owned") : _L("Completed"), ImGuiTableColumnFlags.WidthFixed, (repColumn ? 115 : 125) * scale);
         ImGui.TableHeadersRow();
         return table;
     }

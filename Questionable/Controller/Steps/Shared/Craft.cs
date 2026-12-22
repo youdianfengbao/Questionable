@@ -42,6 +42,9 @@ internal static class Craft
             .SelectMany(x => x.Steps)
             .LastOrDefault(x => x is { InteractionType: EInteractionType.Interact, DataId: not null });
 
+    // Handing the quest in yourself takes the crafted items (580).
+    internal static bool MovedOn(byte? startSequence, byte? sequence) => startSequence != null && sequence != startSequence;
+
     internal static LocalText? ShortReason(string item, int freeSlots, IReadOnlyList<CraftingItem> targets,
         Func<CraftingItem, int> countItems) =>
         freeSlots == 0
@@ -299,6 +302,7 @@ internal static class Craft
         private Progress _progress = null!;
         private readonly Stopwatch _elapsed = new();
         private Guid? _operationId;
+        private byte? _startSequence;
 
         protected override unsafe bool Start()
         {
@@ -397,6 +401,7 @@ internal static class Craft
 
         private bool StartTracking()
         {
+            _startSequence = QuestSequence;
             // Artisan has no cancel for just our work.
             _elapsed.Restart();
             _operationId = state.Id ??
@@ -436,7 +441,7 @@ internal static class Craft
             bool finished;
             try
             {
-                finished = _progress.Update(status, IsObjectiveMet(), _elapsed.Elapsed);
+                finished = _progress.Update(status, MovedOn(_startSequence, QuestSequence) || IsObjectiveMet(), _elapsed.Elapsed);
             }
             catch (TaskException) when (_progress.StoppedShort)
             {
@@ -589,7 +594,7 @@ internal static class Craft
                 // Artisan reports Busy for a moment after the previous part (1998).
                 tasks.Add(new WaitTask());
                 tasks.Add(new Task(Task.Quest, Task.Sequence, Task.Step,
-                    Part: part with { ItemCount = CountInInventory(part) + step.Runs * step.Yield }, PartRecipe: step.RecipeId));
+                    Part: part with { ItemCount = step.Runs * step.Yield }, PartRecipe: step.RecipeId));
             }
 
             return tasks;
@@ -597,11 +602,12 @@ internal static class Craft
 
         private bool StartPart(CraftingItem part)
         {
+            // Counted at start: earlier parts may have used some of this item since the plan was made (295).
+            int owned = CountInInventory(part);
+            part = part with { ItemCount = owned + part.ItemCount };
             _itemTargets = [part];
             _requireObjective = true;
-            _previousCounts = [CountInInventory(part)];
-            if (_previousCounts[0] >= part.ItemCount)
-                return false;
+            _previousCounts = [owned];
 
             Recipe recipe = dataManager.GetExcelSheet<Recipe>().GetRowOrDefault(Task.PartRecipe) ??
                             throw new TaskException(_LE("Recipe {0} does not exist", Task.PartRecipe));
@@ -670,6 +676,8 @@ internal static class Craft
 
             return true;
         }
+
+        private byte? QuestSequence => questFunctions.GetQuestProgressInfo(Task.Quest.Id)?.Sequence;
 
         private bool IsObjectiveMet()
         {

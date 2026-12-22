@@ -61,8 +61,16 @@ internal static class Interact
         society == EAlliedSociety.None && current is >= Job.CRP and <= Job.FSH &&
         questJobs.Any(x => x is not (>= Job.CRP and <= Job.FSH or Job.ADV));
 
-    internal static Job LowestCombatJob(IEnumerable<Job> acceptableJobs, Func<Job, short> level) =>
-        acceptableJobs.Where(x => x is not (>= Job.CRP and <= Job.FSH)).OrderBy(level).FirstOrDefault();
+    // Namazu takes crafters and gatherers alike, so the job left from the last society would stay.
+    internal static bool WrongNamazuKind(Job current, IReadOnlyList<Job> questJobs, EAlliedSociety society,
+        bool preferCraft) =>
+        society == EAlliedSociety.Namazu && !IsKind(current, preferCraft) && questJobs.Any(x => IsKind(x, preferCraft));
+
+    internal static bool IsKind(Job job, bool crafter) =>
+        crafter ? job is >= Job.CRP and <= Job.CUL : job is Job.MIN or Job.BTN or Job.FSH;
+
+    internal static Job LowestCombatJob(IEnumerable<Job> acceptableJobs, Func<Job, short> level, Func<Job, bool> canEquip) =>
+        acceptableJobs.Where(x => x is not (>= Job.CRP and <= Job.FSH) && canEquip(x)).OrderBy(level).FirstOrDefault();
 
     internal const int MaxUnmountTries = 3;
 
@@ -187,7 +195,8 @@ internal static class Interact
         ILogger<Executor> logger,
         IQuestGameState gameState,
         TaskToastClassifier toastClassifier,
-        IClientState clientState)
+        IClientState clientState,
+        IDataManager dataManager)
         : TaskExecutor<Task>, IConditionChangeAware, IToastAware, IExtraTaskCreator
     {
         private static readonly TimeSpan RefusalWindow = TimeSpan.FromSeconds(2);
@@ -207,6 +216,7 @@ internal static class Interact
         private bool _reportedStillMounted;
         private string? _loggedAcceptableJobs;
         private bool _reportedWrongJob;
+        private SwitchClassJob.Attempt? _jobSwitch;
         private ushort _unequipItem;
 
         private bool _delayedFinalCheck;
@@ -218,6 +228,9 @@ internal static class Interact
         {
             if (_bagsFull)
                 throw new NeedsPlayerException(_LE("Your inventory is full, so the game cancelled the quest event. Make room, then start Questionable again."));
+
+            if (_tooFar && MappingTheRealmIpc.ReplacesVnavmesh)
+                throw new TaskException(_LE("Too far away to interact with {0}", Task.DataId));
 
             // MappingTheRealm can stop at the edge of the game's range.
             if (_tooFar)
@@ -262,6 +275,9 @@ internal static class Interact
             {
                 if (_landingTries++ >= 20)
                 {
+                    if (MappingTheRealmIpc.ReplacesVnavmesh)
+                        throw new TaskException(_LE("Couldn't land next to {0}", Task.DataId));
+
                     logger.LogWarning("Still flying near {DataId} after trying to land, travelling to it again", Task.DataId);
                     return ETaskResult.RetryStep;
                 }
@@ -311,12 +327,17 @@ internal static class Interact
         {
             if (_unequipItem != 0)
             {
-                logger.LogDebug("unequipping item {ItemId}", _unequipItem);
                 unsafe
                 {
                     InventoryManager* inventoryManager = InventoryManager.Instance();
                     var armoryType = InventoryType.ArmorySoulCrystal;
                     ushort srcSlot = 13;
+                    // Until the switch is through, this slot still holds the old job's crystal.
+                    InventoryItem* crystal = inventoryManager->GetInventorySlot(InventoryType.EquippedItems, srcSlot);
+                    if (crystal == null || crystal->ItemId != _unequipItem)
+                        return;
+
+                    logger.LogDebug("unequipping item {ItemId}", _unequipItem);
                     InventoryContainer* armoryContainer = inventoryManager->GetInventoryContainer(armoryType);
                     if (EquipmentSlots.TryFindFirstEmptySlot(armoryContainer, out ushort targetSlot))
                     {
@@ -408,7 +429,8 @@ internal static class Interact
                 Job currentJob = (Job)player.ClassJob.Value.RowId;
                 List<Job> acceptableJobs = [.. Task.Quest.Info.ClassJobs
                     .Where(x => jobGearSets.Count == 0 || x == currentJob || jobGearSets.Any(v => v.ClassJob.Equals(x)))
-                    .OrderByDescending(x => jobGearSets.Where(v => v.ClassJob.Equals(x)).Select(v => (int)v.Level).DefaultIfEmpty().Max())
+                    .OrderByDescending(ClassJobUtils.CanEquip)
+                    .ThenByDescending(x => jobGearSets.Where(v => v.ClassJob.Equals(x)).Select(v => (int)v.Level).DefaultIfEmpty().Max())
                     .ThenByDescending(x => jobGearSets.Where(v => v.ClassJob.Equals(x)).Select(v => (int)v.ItemLevel).DefaultIfEmpty().Max())];
                 string acceptableJobsText = string.Join(',', acceptableJobs);
                 if (acceptableJobsText != _loggedAcceptableJobs)
@@ -428,14 +450,18 @@ internal static class Interact
                 Func<Job> combatJob = () => classJobUtils.LookupConfiguredJob(EExtendedClassJob.ConfiguredCombatJob);
                 Job? societySwitch = SocietyJobSwitch(acceptableJobs, playerJob, Task.Quest.Info.AlliedSociety,
                     SocietyJob(lowest, configuration.General.SocietyCombatJob,
-                        () => LowestCombatJob(acceptableJobs, gameState.GetClassJobLevel), combatJob),
+                        () => LowestCombatJob(acceptableJobs, gameState.GetClassJobLevel, ClassJobUtils.CanEquip), combatJob),
                     lowest, combatJob);
                 bool needsCombat = jobGearSets.Count > 0 &&
                     NeedsCombatJob(playerJob, acceptableJobs, Task.Quest.Info.AlliedSociety);
-                if (!acceptableJobs.Contains(playerJob) || societySwitch != null || needsCombat)
+                bool preferCraft = configuration.Advanced.NamazuPreferCraft;
+                bool namazuSwitch = WrongNamazuKind(playerJob, acceptableJobs, Task.Quest.Info.AlliedSociety, preferCraft);
+                if (!acceptableJobs.Contains(playerJob) || societySwitch != null || needsCombat || namazuSwitch)
                 {
                     if (needsCombat)
                         acceptableJobs = [.. acceptableJobs.Where(x => x is not (>= Job.CRP and <= Job.FSH))];
+                    if (namazuSwitch)
+                        acceptableJobs = [.. acceptableJobs.Where(x => IsKind(x, preferCraft))];
                     Job firstJob = acceptableJobs[0];
                     Job candidate = societySwitch ?? SelectQuestJob(acceptableJobs, configuration,
                         Task.Quest.Info.AlliedSociety, firstJob.IsCrafter(), firstJob.IsGatherer());
@@ -447,7 +473,7 @@ internal static class Interact
                         candidate = job;
                     }
 
-                    if (!classJobUtils.SwitchJob(candidate) && !_reportedWrongJob)
+                    if (!TrySwitchJob(candidate) && !_reportedWrongJob)
                         throw new NeedsPlayerException(_LE("{1} needs a job like {0}, and this character has no gear set for one. Unlock that job and save a gear set for it in the Character window (or equip a missing soul crystal), then restart Questionable.", candidate.ToFriendlyString(), Task.Quest.Info.Name));
                     logger.LogInformation("Switched from {OldJob} to {NewJob}", playerJob, candidate);
 
@@ -457,6 +483,14 @@ internal static class Interact
             }
 
             return null;
+        }
+
+        private bool TrySwitchJob(Job job)
+        {
+            if (_jobSwitch?.Job != job)
+                _jobSwitch = new(job, dataManager);
+            _jobSwitch.ThrowIfRefused();
+            return classJobUtils.SwitchJob(job);
         }
 
         private ETaskResult? SwitchToQuestJob()
@@ -473,7 +507,7 @@ internal static class Interact
                 {
                     logger.LogInformation("Quest {QuestId} should be continued as {RequiredJob}, switching from {CurrentJob}",
                         Task.Quest.Id, requiredJob, (Job)completionPlayer.ClassJob.Value.RowId);
-                    if (!classJobUtils.SwitchJob(requiredJob))
+                    if (!TrySwitchJob(requiredJob))
                     {
                         chatGui.Print(_LF(
                             "Quest {0} should be continued as {1}, but you don't have a gear set for that job.",
@@ -508,12 +542,13 @@ internal static class Interact
         public bool OnErrorToast(SeString message)
         {
             _bagsFull |= toastClassifier.IsBagsFull(message.TextValue);
+            _jobSwitch?.OnErrorToast(message.TextValue);
             if (!IsRefusal(_interactionState == EInteractionState.Triggered, _triggeredAt, DateTime.Now))
                 return false;
 
             if (toastClassifier.IsTooFarAway(message.TextValue))
             {
-                logger.LogInformation("Too far away to interact with {DataId}, travelling to it again", Task.DataId);
+                logger.LogInformation("Too far away to interact with {DataId}", Task.DataId);
                 _tooFar = true;
             }
             // A refused interaction still reports success, so it passed for done (2902).

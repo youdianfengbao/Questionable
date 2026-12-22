@@ -26,6 +26,19 @@ public sealed class SkipConditionTests
         Assert.True(Create(EInteractionType.PurchaseItem)?.SkipWhenOwned);
 
     [Fact]
+    public void HandInStop_SkipsWhenOwned() =>
+        Assert.True(Create(EInteractionType.WaitForManualProgress)?.SkipWhenOwned);
+
+    [Fact]
+    public void PlainStop_NoOwnedSkip()
+    {
+        var (quest, sequence, step) = QuestTestData.FactoryContext(new QuestId(168), 255,
+            new QuestStep { InteractionType = EInteractionType.WaitForManualProgress });
+
+        Assert.Null(new SkipCondition.Factory(null!).CreateTask(quest, sequence, step));
+    }
+
+    [Fact]
     public void IxalCraft_NoOwnedSkip() =>
         Assert.Null(Create(EInteractionType.Craft, EAlliedSociety.Ixal));
 
@@ -35,6 +48,18 @@ public sealed class SkipConditionTests
     public void PlainAttune_ChecksUnlock(EInteractionType type)
     {
         var (quest, sequence, step) = QuestTestData.FactoryContext(new QuestId(832), 2, new QuestStep { InteractionType = type });
+
+        Assert.NotNull(new SkipCondition.Factory(null!).CreateTask(quest, sequence, step));
+    }
+
+    [Fact]
+    public void OldNavigationStep_ChecksSkip()
+    {
+        var (quest, sequence, step) = QuestTestData.FactoryContext(new QuestId(303), 1, new QuestStep
+        {
+            InteractionType = EInteractionType.Jump,
+            SkipConditions = new() { StepIf = new() { NewMappingTheRealm = true } },
+        });
 
         Assert.NotNull(new SkipCondition.Factory(null!).CreateTask(quest, sequence, step));
     }

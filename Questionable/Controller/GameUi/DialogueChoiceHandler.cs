@@ -268,9 +268,10 @@ internal sealed partial class DialogueChoiceHandler : IDisposable
         if (checkAllSteps)
         {
             QuestSequence? sequence = currentQuest.FindSequence();
-            IEnumerable<DialogueChoice>? choices = sequence?.Steps.SelectMany(x => x.DialogueChoices);
-            if (choices != null)
-                dialogueChoices.AddRange(choices.Select(x => new DialogueChoiceInfo(quest, x)));
+            IEnumerable<DialogueChoice> choices = (sequence?.Steps.SelectMany(x => x.DialogueChoices) ?? [])
+                .Concat(YesNoChoiceHandler.OtherSequenceChoices(sequence, quest.Root.QuestSequence)
+                    .Where(x => x.Type == EDialogChoiceType.List));
+            dialogueChoices.AddRange(choices.Select(x => new DialogueChoiceInfo(quest, x)));
 
             isTaxiStandUnlock = sequence?.Steps.Any(x => x.InteractionType == EInteractionType.UnlockTaxiStand) ??
                                 false;
@@ -539,6 +540,8 @@ internal sealed partial class DialogueChoiceHandler : IDisposable
         {
             if (PromptRegex.IsMatch(key))
                 prompt = (key, text);
+            else if (SystemRegex.IsMatch(key) && text.TrimEnd() is [.., '?' or '？'])
+                options.Add(new(key, text, null, "Yes", true));
             else if (AnswerRegex.IsMatch(key) && prompt is { } asked)
             {
                 bool yesNo = YesNoAnswers.Any(x => x.EqualsIgnoreCase(text));
@@ -568,6 +571,9 @@ internal sealed partial class DialogueChoiceHandler : IDisposable
 
     [GeneratedRegex(@"^TEXT_.*?_\d{5}_A\d")]
     private static partial Regex AnswerRegex { get; }
+
+    [GeneratedRegex(@"^TEXT_.*?_\d{5}_SYSTEM_")]
+    private static partial Regex SystemRegex { get; }
 
     internal static readonly string[] YesNoAnswers = new string[] { "yes", "no" };
 

@@ -20,12 +20,12 @@ internal sealed class DebugConfigComponent
 
     private void DrawGameplay()
     {
-        using QstWidgets.CardScope card = QstWidgets.TitledCard(_L("Gameplay"));
+        using Genesis.Widgets.CardScope card = QstWidgets.TitledCard(_L("Gameplay"));
         DrawCheckbox(_L("Never fly: MappingTheRealm stays on the ground and flying steps are skipped as locked"),
             () => Configuration.Advanced.NeverFly,
             value => Configuration.Advanced.NeverFly = value);
 
-        bool highlightNpc = DrawCheckbox(_L("高亮显示当前任务线相关的 NPC"),
+        bool highlightNpc = DrawCheckbox(_L("Highlight NPCs related to the current quest sequence"),
             () => Configuration.Advanced.HighlightSelectedNpc,
             value => Configuration.Advanced.HighlightSelectedNpc = value);
 
@@ -33,8 +33,7 @@ internal sealed class DebugConfigComponent
         {
             using (ImRaii.PushIndent())
             {
-                ImGui.SetNextItemWidth(150f);
-                DrawComboOption(_L("高亮颜色"),
+                DrawComboOption(_L("Highlight color"),
                     Enum.GetValues<ObjectHighlightColor>(),
                     Enum.GetNames<ObjectHighlightColor>(),
                     () => Configuration.Advanced.HighlightColor,
@@ -46,7 +45,7 @@ internal sealed class DebugConfigComponent
     // CN-only: AutoDuty / BossMod compatibility settings (no upstream equivalent in 16.0).
     private void DrawAutoDuty()
     {
-        using QstWidgets.CardScope card = QstWidgets.TitledCard(_L("AutoDuty 设置"));
+        using Genesis.Widgets.CardScope card = QstWidgets.TitledCard(_L("AutoDuty 设置"));
 
         DrawCheckbox(_L("使用 AutoDuty 自身的设置"),
             () => Configuration.Advanced.DisableAutoDutyBareMode,
@@ -61,9 +60,9 @@ internal sealed class DebugConfigComponent
 
     private void DrawPathWriting()
     {
-        using QstWidgets.CardScope card = QstWidgets.TitledCard(_L("Path writing"));
+        using Genesis.Widgets.CardScope card = QstWidgets.TitledCard(_L("Path writing"));
         string displayName = Configuration.General.DisplayName;
-        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X / 2);
+        ImGui.SetNextItemWidth(Genesis.Widgets.Available / 2);
         if (ImGui.InputText(_L("Author name for quest paths") + "###Display name", ref displayName, 20))
             Configuration.General.DisplayName = displayName;
 
@@ -83,10 +82,10 @@ internal sealed class DebugConfigComponent
             }
         }
 
-        DrawCheckbox(_L("开始任务时打开编辑器"),
+        DrawCheckbox(_L("Open editor when starting quest"),
             () => Configuration.Advanced.OpenEditor,
             value => Configuration.Advanced.OpenEditor = value,
-            _L("启用后，Questionable 会在你的默认文本编辑器中打开当前任务对应的路径文件。"));
+            _L("On starting a quest, Questionable will open the path for it in your default text editor."));
 
         bool allowPathGeneration = DrawCheckbox(_L("Allow quest path generation (experimental)"),
             () => Configuration.Advanced.AllowPathGeneration,
@@ -114,7 +113,7 @@ internal sealed class DebugConfigComponent
 
         ImGui.Separator();
         string adminToken = Configuration.Reports.AdminToken;
-        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X / 2);
+        ImGui.SetNextItemWidth(Genesis.Widgets.Available / 2);
         if (ImGui.InputText(_L("Report admin token"), ref adminToken, 128, ImGuiInputTextFlags.Password))
         {
             Configuration.Reports.AdminToken = adminToken.Trim();
@@ -130,9 +129,9 @@ internal sealed class DebugConfigComponent
 
     private void DrawTesting()
     {
-        using QstWidgets.CardScope card = QstWidgets.TitledCard(_L("Testing"));
+        using Genesis.Widgets.CardScope card = QstWidgets.TitledCard(_L("Testing"));
         using (ImRaii.PushColor(ImGuiCol.Text, QstTheme.Danger))
-            ImGui.TextWrapped(_L("启用这里的任何选项都可能导致不可预期的行为，请自行承担风险。"));
+            ImGui.TextWrapped(_L("Enabling any option here may cause unexpected behavior. Use at your own risk."));
 
         if (Configuration.Advanced.Debug)
         {
@@ -141,43 +140,43 @@ internal sealed class DebugConfigComponent
                 value => Configuration.Advanced.StopMSQ = value);
         }
 
-        bool preventQuestCompletion = DrawCheckbox(_L("不要自动交任务"),
+        bool preventQuestCompletion = DrawCheckbox(_L("Prevent quest completion"),
             () => Configuration.Advanced.PreventQuestCompletion,
             value => Configuration.Advanced.PreventQuestCompletion = value,
-            _L("启用后，Questionable 在做任务时不会自动交任务。除了最后一步交任务，这之前的步骤都会自动帮你完成。"));
+            _L("When enabled, Questionable will not attempt to turn-in and complete quests. This will do everything automatically except the final turn-in step."));
 
         using (ImRaii.PushIndent())
         {
             bool abandonBeforeComplete;
             using (ImRaii.Disabled(!preventQuestCompletion))
             {
-                abandonBeforeComplete = DrawCheckbox(_L("交任务前放弃任务"),
+                abandonBeforeComplete = DrawCheckbox(_L("Abandon quest before completion"),
                     () => Configuration.Advanced.AbandonQuestBeforeCompletion,
                     value => Configuration.Advanced.AbandonQuestBeforeCompletion = value);
             }
 
-            ImGuiComponents.HelpMarker(_L("启用后，Questionable 将在到达交任务步骤时尝试向服务器发送放弃任务指令。 " +
-                "此设置会在插件加载时重置为关闭。"));
+            ImGuiComponents.HelpMarker(_L("When enabled, Questionable abandons the quest instead of turning it in. " +
+                "This setting is reset to Off when the plugin is loaded to avoid confusion with quests not being completed."));
 
             using (ImRaii.PushIndent())
             {
                 using (ImRaii.Disabled(!preventQuestCompletion || !abandonBeforeComplete))
                 {
-                    DrawCheckbox(_L("放弃时从优先队列移除"),
+                    DrawCheckbox(_L("Remove from Priority Quests when abandoned"),
                         () => Configuration.Advanced.RemoveFromPriorityWhenAbandoned,
                         value => Configuration.Advanced.RemoveFromPriorityWhenAbandoned = value);
                 }
 
-                ImGuiComponents.HelpMarker(_L("启用后，Questionable 在放弃任务时也会从优先级队列中移除该任务。 " +
-                    "此设置会在插件加载时重置为关闭。"));
+                ImGuiComponents.HelpMarker(_L("When enabled, Questionable also removes an abandoned quest from Priority Quests. " +
+                    "This setting is reset to Off when the plugin is loaded to avoid confusion with quests not being completed."));
             }
         }
     }
 
     private void DrawReadouts()
     {
-        using QstWidgets.CardScope card = QstWidgets.TitledCard(_L("Debug readouts"));
-        bool debugOverlay = DrawCheckbox(_L("启用调试叠加层"),
+        using Genesis.Widgets.CardScope card = QstWidgets.TitledCard(_L("Debug readouts"));
+        bool debugOverlay = DrawCheckbox(_L("Enable debug overlay"),
             () => Configuration.Advanced.DebugOverlay,
             value => Configuration.Advanced.DebugOverlay = value);
 
@@ -191,13 +190,13 @@ internal sealed class DebugConfigComponent
                 DrawCheckbox(_L("Show flag position"),
                     () => Configuration.Advanced.ShowFlagPos,
                     value => Configuration.Advanced.ShowFlagPos = value);
-                DrawCheckbox(_L("启用战斗数据叠加层"),
+                DrawCheckbox(_L("Enable combat data overlay"),
                     () => Configuration.Advanced.CombatDataOverlay,
                     value => Configuration.Advanced.CombatDataOverlay = value);
             }
         }
 
-        bool showStatusInfo = DrawCheckbox(_L("绘制额外状态信息"),
+        bool showStatusInfo = DrawCheckbox(_L("Draw additional status information"),
             () => Configuration.Advanced.AdditionalStatusInformation,
             value => Configuration.Advanced.AdditionalStatusInformation = value);
 
@@ -205,19 +204,19 @@ internal sealed class DebugConfigComponent
         {
             using (ImRaii.PushIndent())
             {
-                DrawCheckbox(_L("显示已追踪任务"),
+                DrawCheckbox(_L("Show Tracked Quests"),
                     () => Configuration.Advanced.ShowTracked,
                     value => Configuration.Advanced.ShowTracked = value);
-                DrawCheckbox(_L("显示已接受/已完成的日常任务"),
+                DrawCheckbox(_L("Show Accepted/Complete Daily Quests"),
                     () => Configuration.Advanced.ShowDailies,
                     value => Configuration.Advanced.ShowDailies = value);
-                DrawCheckbox(_L("显示 Director 信息"),
+                DrawCheckbox(_L("Show Director info"),
                     () => Configuration.Advanced.ShowDirector,
                     value => Configuration.Advanced.ShowDirector = value);
-                DrawCheckbox(_L("显示 Action Manager"),
+                DrawCheckbox(_L("Show Action Manager"),
                     () => Configuration.Advanced.ShowActionManager,
                     value => Configuration.Advanced.ShowActionManager = value);
-                DrawCheckbox(_L("显示 NG+ 章节"),
+                DrawCheckbox(_L("Show NG+ Chapter"),
                     () => Configuration.Advanced.ShowNewGamePlus,
                     value => Configuration.Advanced.ShowNewGamePlus = value);
                 DrawCheckbox(_L("Show Hovered Item"),

@@ -20,6 +20,34 @@
       "TerritoryId": 212,
       "Steps": [
         {
+          "DataId": 2001715,
+          "Position": [23.23944, 2.090454, -0.015319824],
+          "InteractionType": "Interact",
+          "TargetTerritoryId": 212,
+          "Comment": "vnav workaround: door; Out of the Solar; MappingTheRealm walks into this door",
+          "SkipConditions": {
+            "StepIf": {
+              "NewMappingTheRealm": true,
+              "ExtraCondition": "WakingSandsMainArea",
+              "NotInTerritory": [212]
+            }
+          }
+        },
+        {
+          "DataId": 2001717,
+          "Position": [25.497803, 2.090454, -0.015319824],
+          "InteractionType": "Interact",
+          "TargetTerritoryId": 212,
+          "Comment": "vnav workaround: door; Out of the Solar; MappingTheRealm walks into this door",
+          "SkipConditions": {
+            "StepIf": {
+              "NewMappingTheRealm": true,
+              "ExtraCondition": "WakingSandsMainArea",
+              "NotInTerritory": [212]
+            }
+          }
+        },
+        {
           "DataId": 1007417,
           "Position": [1.2359009, -3.0000014, -57.66388],
           "InteractionType": "Interact"
@@ -30,17 +58,6 @@
       "Sequence": 2,
       "TerritoryId": 154,
       "Steps": [
-        {
-          "TerritoryId": 132,
-          "TargetTerritoryId": 154,
-          "InteractionType": "None",
-          "SkipConditions": {
-            "StepIf": {
-              "AetheryteUnlocked": "North Shroud - Fallgourd Float",
-              "InTerritory": [154]
-            }
-          }
-        },
         {
           "DataId": 1002985,
           "Position": [320.57666, -6.266033, -72.80078],

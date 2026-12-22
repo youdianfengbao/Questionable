@@ -7,6 +7,8 @@ using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using Lumina.Excel.Sheets;
+using Questionable.AutoGen;
+using Questionable.AutoGen.Analysis;
 using Achievement = FFXIVClientStructs.FFXIV.Client.Game.UI.Achievement;
 
 namespace Questionable.Functions;
@@ -20,7 +22,8 @@ internal sealed unsafe class GameQuestState(
     IObjectTable objectTable,
     IDataManager dataManager,
     GameGuiAdapter gameGui,
-    GameFunctions gameFunctions) : IQuestGameState
+    GameFunctions gameFunctions,
+    QuestGameData questGameData) : IQuestGameState
 {
     private const int TurnInIcon = 71025;
 
@@ -108,12 +111,32 @@ internal sealed unsafe class GameQuestState(
         // The game rebuilds this list after every quest change; an icon is 0 until that's done.
         foreach (ref readonly QuestTodoList.TrackedQuest quest in UIState.Instance()->QuestTodoList.Todo.TrackedQuests.AsSpan())
         {
-            if (quest.IconId != 0)
-                _questIcons[quest.QuestId] = quest.IconId;
+            _questIcons[quest.QuestId] = LastIcon(_questIcons.GetValueOrDefault(quest.QuestId), quest.IconId);
         }
 
         return _questIcons.GetValueOrDefault(questId) == TurnInIcon;
     }
+
+    // On a job that can't do the quest the icon is 7103x, finished or not (1494, 1495).
+    internal static uint LastIcon(uint known, uint current) => current is 0 or >= 71030 and < 71040 ? known : current;
+
+    private readonly Dictionary<ushort, IReadOnlyList<(uint ItemId, uint Count)>> _collectGoals = [];
+
+    public IReadOnlyList<(uint ItemId, uint Count)> CollectGoals(ushort questId)
+    {
+        if (_collectGoals.TryGetValue(questId, out var goals))
+            return goals;
+
+        goals = questGameData.FindByQuestId(questId) is { } quest && questGameData.LoadScript(quest, out _) is { } script
+            ? [.. CollectGoal.Read(script)
+                .Select(x => (ItemId: QuestSymbols.From(quest).Value(x.Item) ?? 0, x.Count))
+                .Where(x => x.ItemId != 0)]
+            : [];
+        _collectGoals[questId] = goals;
+        return goals;
+    }
+
+    public int ItemCount(uint itemId) => Inventory.Count(itemId);
 
     public bool HasCraftMaterials(uint itemId)
     {

@@ -254,6 +254,10 @@
                 "NotTargetable": {
                   "type": "boolean"
                 },
+                "NewMappingTheRealm": {
+                  "type": "boolean",
+                  "description": "Skips the step when MappingTheRealm runs without vnavmesh and does this part of the trip itself (jumps, straight walks, doors, lifts)."
+                },
                 "InTerritory": {
                   "type": "array",
                   "items": {
@@ -381,7 +385,8 @@
                     "SkipFreeFantasia",
                     "CostaDelSol",
                     "NewGamePlus",
-                    "NotNewGamePlus"
+                    "NotNewGamePlus",
+                    "Guise"
                   ]
                 }
               },
@@ -1312,7 +1317,8 @@
                   "Trick",
                   "Avalanche Axe",
                   "Mistral Axe",
-                  "Gale Axe"
+                  "Gale Axe",
+                  "Starlight Bell"
                 ]
               }
             },

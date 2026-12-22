@@ -88,6 +88,22 @@
       "TerritoryId": 156,
       "Steps": [
         {
+          "Position": [24.307495, 29.021706, -726.8635],
+          "InteractionType": "WaitForManualProgress",
+          "ItemId": 9512,
+          "ItemCount": 1,
+          "ItemQuality": "HQ",
+          "Comment": "Bring a high-quality perfect mortar, then hand it in."
+        },
+        {
+          "Position": [24.307495, 29.021706, -726.8635],
+          "InteractionType": "WaitForManualProgress",
+          "ItemId": 9513,
+          "ItemCount": 1,
+          "ItemQuality": "HQ",
+          "Comment": "Bring a high-quality perfect pestle, then hand it in."
+        },
+        {
           "DataId": 1006971,
           "Position": [24.307495, 29.021706, -726.8635],
           "InteractionType": "Interact"

@@ -12,13 +12,12 @@ internal sealed class QuestBattleConfigComponent : ConfigComponent, IDisposable
 
     private static readonly List<(Job ClassJob, string Name)> RoleQuestCategories =
     [
-        (Job.PLD, _L("防护职能任务")),
-        (Job.WHM, _L("治疗职能任务")),
-        (Job.LNC, _L("近战物理职能任务")),
-        (Job.BRD, _L("远程物理职能任务")),
-        (Job.BLM, _L("远程魔法职能任务"))
+        (Job.PLD, _L("Tank Role Quests")),
+        (Job.WHM, _L("Healer Role Quests")),
+        (Job.LNC, _L("Melee Role Quests")),
+        (Job.BRD, _L("Physical Ranged Role Quests")),
+        (Job.BLM, _L("Magical Ranged Role Quests"))
     ];
-    private Vector2 _contentSize;
 
     private readonly TerritoryData _territoryData;
     private readonly QuestRegistry _questRegistry;
@@ -115,9 +114,9 @@ internal sealed class QuestBattleConfigComponent : ConfigComponent, IDisposable
                 name += _LF(" ({0})", cfcData.Name);
 
             if (questsWithMultipleBattles.Contains(questId))
-                name += _LF(" (第 {0} 部分)", options.Index + 1);
+                name += _LF(" (Part {0})", options.Index + 1);
             else if (cfcData.Id is 674 or 691)
-                name += _L(" (近战/远敏)");
+                name += _L(" (Melee/Phys. Ranged)");
 
             BattleInfo battle = new(name, questInfo, cfcData, options, enabled);
 
@@ -227,57 +226,25 @@ internal sealed class QuestBattleConfigComponent : ConfigComponent, IDisposable
 
     public void DrawSection()
     {
-        _contentSize = ImGui.GetWindowContentRegionMax();
-        using var wrap = ImRaii.TextWrapPos(_contentSize.X + 10);
+        bool useBossMod;
+        using (QstWidgets.TitledCard("Boss Mod"))
+            useBossMod = DrawBossMod();
 
-        bool useBossMod = Configuration.SinglePlayerDuties.RunSoloInstancesWithBossMod;
-        if (ImGui.Checkbox(_L("使用 BossMod 自动完成单人任务"), ref useBossMod))
-        {
-            Configuration.SinglePlayerDuties.RunSoloInstancesWithBossMod = useBossMod;
-            Save();
-        }
-
-        ImGuiComponents.HelpMarker(
-            _L("Boss Mod fights every quest battle, whichever combat plugin you picked on the Basics page. Boss Mod forks (such as Reborn) don't work with Questionable."));
-
-        using (ImRaii.Disabled(!useBossMod))
-        {
-            bool retryOnFailure = Configuration.SinglePlayerDuties.RetryOnFailure;
-            if (ImGui.Checkbox(_L("Retry a failed quest battle"), ref retryOnFailure))
-            {
-                Configuration.SinglePlayerDuties.RetryOnFailure = retryOnFailure;
-                Save();
-            }
-
-            ImGuiComponents.HelpMarker(_L("Retries use the game's 'Very Easy' difficulty."));
-
-            using (ImRaii.Disabled(!retryOnFailure))
-            using (ImRaii.PushIndent())
-            {
-                int maxAttempts = Math.Clamp(Configuration.SinglePlayerDuties.MaxAttempts, 2, 10);
-                ImGui.SetNextItemWidth(150f);
-                if (ImGui.SliderInt(_L("Attempts before stopping"), ref maxAttempts, 2, 10))
-                {
-                    Configuration.SinglePlayerDuties.MaxAttempts = maxAttempts;
-                    Save();
-                }
-            }
-        }
-
-        ImGui.Separator();
-
+        using (QstWidgets.TitledCard(_L("Quest battles")))
         using (ImRaii.Disabled(!useBossMod))
         {
             ImGui.TextUnformatted(
                 _L("Questionable comes with a list of quest battles that work with Boss Mod, and updates can change it. Set a quest battle to Enabled or Disabled to override the list."));
 
-            using ImRaii.TabBarDisposable tabBar = ImRaii.TabBar("QuestionableConfigTabs");
-            if (tabBar)
+            using (ImRaii.TabBarDisposable tabBar = ImRaii.TabBar("QuestionableConfigTabs"))
             {
-                DrawMainScenarioTab();
-                DrawJobQuestTab();
-                DrawRoleQuestTab();
-                DrawOtherQuestTab();
+                if (tabBar)
+                {
+                    DrawMainScenarioTab();
+                    DrawJobQuestTab();
+                    DrawRoleQuestTab();
+                    DrawOtherQuestTab();
+                }
             }
 
             if (Configuration.Advanced.Debug)
@@ -291,14 +258,40 @@ internal sealed class QuestBattleConfigComponent : ConfigComponent, IDisposable
         }
     }
 
+    private bool DrawBossMod()
+    {
+        bool useBossMod = DrawSwitch(_L("Run quest battles with Boss Mod"),
+            () => Configuration.SinglePlayerDuties.RunSoloInstancesWithBossMod,
+            value => Configuration.SinglePlayerDuties.RunSoloInstancesWithBossMod = value,
+            _L("Boss Mod fights every quest battle, whichever combat plugin you picked on the Basics page. Boss Mod forks (such as Reborn) don't work with Questionable."));
+
+        using (ImRaii.Disabled(!useBossMod))
+        {
+            bool retryOnFailure = DrawSwitch(_L("Retry a failed quest battle"),
+                () => Configuration.SinglePlayerDuties.RetryOnFailure,
+                value => Configuration.SinglePlayerDuties.RetryOnFailure = value,
+                _L("Retries use the game's 'Very Easy' difficulty."));
+
+            using (ImRaii.Disabled(!retryOnFailure))
+            using (ImRaii.PushIndent())
+            {
+                DrawNumber(_L("Attempts before stopping"),
+                    () => Configuration.SinglePlayerDuties.MaxAttempts,
+                    value => Configuration.SinglePlayerDuties.MaxAttempts = value, 2, 10);
+            }
+        }
+
+        return useBossMod;
+    }
+
     private void DrawMainScenarioTab()
     {
         (int totalEnabled, int totalCount) = GetMainScenarioCounts();
-        using ImRaii.TabItemDisposable tab = ImRaii.TabItem(_LF("主线任务 ({0}/{1})", totalEnabled, totalCount) + "###MSQ");
+        using ImRaii.TabItemDisposable tab = ImRaii.TabItem(_LF("Main Scenario Quests ({0}/{1})", totalEnabled, totalCount) + "###MSQ");
         if (!tab)
             return;
 
-        using ImRaii.ChildDisposable child = BeginChildArea(_contentSize.X);
+        using ImRaii.ChildDisposable child = BeginChildArea();
         if (!child)
             return;
 
@@ -408,11 +401,11 @@ internal sealed class QuestBattleConfigComponent : ConfigComponent, IDisposable
     private void DrawJobQuestTab()
     {
         (int totalEnabled, int totalCount) = GetJobQuestCounts();
-        using ImRaii.TabItemDisposable tab = ImRaii.TabItem(_LF("职业/特职任务 ({0}/{1})", totalEnabled, totalCount) + "###JobQuests");
+        using ImRaii.TabItemDisposable tab = ImRaii.TabItem(_LF("Class/Job Quests ({0}/{1})", totalEnabled, totalCount) + "###JobQuests");
         if (!tab)
             return;
 
-        using ImRaii.ChildDisposable child = BeginChildArea(_contentSize.X);
+        using ImRaii.ChildDisposable child = BeginChildArea();
         if (!child)
             return;
 
@@ -466,11 +459,11 @@ internal sealed class QuestBattleConfigComponent : ConfigComponent, IDisposable
     private void DrawRoleQuestTab()
     {
         (int totalEnabled, int totalCount) = GetRoleQuestCounts();
-        using ImRaii.TabItemDisposable tab = ImRaii.TabItem(_LF("职能任务 ({0}/{1})", totalEnabled, totalCount) + "###RoleQuests");
+        using ImRaii.TabItemDisposable tab = ImRaii.TabItem(_LF("Role Quests ({0}/{1})", totalEnabled, totalCount) + "###RoleQuests");
         if (!tab)
             return;
 
-        using ImRaii.ChildDisposable child = BeginChildArea(_contentSize.X);
+        using ImRaii.ChildDisposable child = BeginChildArea();
         if (!child)
             return;
 
@@ -505,7 +498,7 @@ internal sealed class QuestBattleConfigComponent : ConfigComponent, IDisposable
         }
 
         (int otherEnabled, int otherTotal) = GetQuestBattleCounts(_otherRoleQuestBattles);
-        string otherRoleHeaderText = _LF("通用职能任务 ({0}/{1})", otherEnabled, otherTotal);
+        string otherRoleHeaderText = _LF("General Role Quests ({0}/{1})", otherEnabled, otherTotal);
         string otherRoleKey = "Role_General";
         bool isOtherRoleHeaderOpen = Configuration.SinglePlayerDuties.HeaderStates.GetValueOrDefault(otherRoleKey, defaultValue: false);
         ImGui.SetNextItemOpen(isOtherRoleHeaderOpen, ImGuiCond.Always);
@@ -532,11 +525,11 @@ internal sealed class QuestBattleConfigComponent : ConfigComponent, IDisposable
     private void DrawOtherQuestTab()
     {
         (int totalEnabled, int totalCount) = GetOtherQuestCounts();
-        using ImRaii.TabItemDisposable tab = ImRaii.TabItem(_LF("其他任务 ({0}/{1})", totalEnabled, totalCount) + "###MiscQuests");
+        using ImRaii.TabItemDisposable tab = ImRaii.TabItem(_LF("Other Quests ({0}/{1})", totalEnabled, totalCount) + "###MiscQuests");
         if (!tab)
             return;
 
-        using ImRaii.ChildDisposable child = BeginChildArea(_contentSize.X);
+        using ImRaii.ChildDisposable child = BeginChildArea();
         if (!child)
             return;
 
@@ -573,8 +566,8 @@ internal sealed class QuestBattleConfigComponent : ConfigComponent, IDisposable
         using ImRaii.TableDisposable table = ImRaii.Table(label, 2, ImGuiTableFlags.SizingFixedFit);
         if (table)
         {
-            ImGui.TableSetupColumn(_L("任务"), ImGuiTableColumnFlags.WidthStretch);
-            ImGui.TableSetupColumn(_L("选项"), ImGuiTableColumnFlags.WidthFixed, 200f);
+            ImGui.TableSetupColumn(_L("Quest"), ImGuiTableColumnFlags.WidthStretch);
+            ImGui.TableSetupColumn(_L("Options"), ImGuiTableColumnFlags.WidthFixed, 200f);
 
             foreach (BattleInfo battle in battles)
             {
@@ -605,7 +598,7 @@ internal sealed class QuestBattleConfigComponent : ConfigComponent, IDisposable
 
                     if (!battle.Enabled)
                     {
-                        ImGuiComponents.HelpMarker(_L("Questionable 尚未支持此任务。"),
+                        ImGuiComponents.HelpMarker(_L("This quest isn't supported yet."),
                             FontAwesomeIcon.Times, QstTheme.Danger);
                     }
                     else if (battle.Notes.Count > 0)
@@ -636,11 +629,11 @@ internal sealed class QuestBattleConfigComponent : ConfigComponent, IDisposable
         }
     }
 
-    private static ImRaii.ChildDisposable BeginChildArea(float width) => ImRaii.Child("DutyConfiguration", new(width - 5, 300), border: true);
+    private static ImRaii.ChildDisposable BeginChildArea() => ImRaii.Child("DutyConfiguration", new(Genesis.Widgets.Available, 300), border: true);
 
     private void DrawEnableAllButton()
     {
-        if (ImGuiComponentsLocal.IconButtonWithText(FontAwesomeIcon.CheckCircle, _L("全部启用")))
+        if (ImGuiComponentsLocal.IconButtonWithText(FontAwesomeIcon.CheckCircle, _L("Enable all")))
         {
             Configuration.SinglePlayerDuties.BlacklistedSinglePlayerDutyCfcIds.Clear();
             Configuration.SinglePlayerDuties.WhitelistedSinglePlayerDutyCfcIds.Clear();
@@ -653,7 +646,7 @@ internal sealed class QuestBattleConfigComponent : ConfigComponent, IDisposable
         }
 
         if (ImGui.IsItemHovered())
-            QstWidgets.Tooltip(_L("启用全部单人任务，请自行承担风险。"));
+            QstWidgets.Tooltip(_L("Enable all of the quest battles, use at your own risk."));
     }
 
     private IEnumerable<BattleInfo> GetEnabledBattles()

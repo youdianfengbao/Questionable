@@ -75,6 +75,24 @@ public sealed class QuestSelectionControllerTests
         Assert.Equal((EQuestSource)source, choice.Source);
     }
 
+    [Theory]
+    [InlineData((int)EAutomationType.SingleQuestB, true, false, 357)]
+    [InlineData((int)EAutomationType.SingleQuestB, true, true, 1121)]
+    [InlineData((int)EAutomationType.SingleQuestB, false, false, 1121)]
+    [InlineData((int)EAutomationType.Automatic, true, false, 1121)]
+    public void SingleQuest_StaysUntilTurnedIn(int automation, bool accepted, bool collecting, ushort expected)
+    {
+        if (collecting)
+            _state.Collecting.Add(new QuestId(357));
+        _state.Current = new QuestReference(new QuestId(1121), 7, MainScenarioQuestState.Available);
+        if (accepted)
+            _state.Accepted.Add(new QuestId(357));
+
+        QuestChoice choice = Choose(Slots(started: Progress(357)), (EAutomationType)automation);
+
+        Assert.Equal(new QuestId(expected), choice.QuestId);
+    }
+
     [Fact]
     public void Simulated_BeatsEveryOtherSource()
     {
@@ -282,18 +300,15 @@ public sealed class QuestSelectionControllerTests
     }
 
     [Fact]
-    public void AcceptOnly_SkipsDisabledSociety()
+    public void AcceptOnly_TakesDisabledSociety()
     {
         Quest disabled = NewQuest(1336);
         disabled.Info.AlliedSociety.Returns(EAlliedSociety.Kobolds);
         disabled.Root.Disabled = true;
-        Quest supported = NewQuest(1325);
-        supported.Info.AlliedSociety.Returns(EAlliedSociety.Kobolds);
-        _state.ReadyIgnoringLevel.UnionWith([disabled.Id, supported.Id]);
-        _state.ClassJob.UnionWith([disabled.Id, supported.Id]);
+        _state.ReadyIgnoringLevel.Add(disabled.Id);
+        _state.ClassJob.Add(disabled.Id);
 
-        Assert.Same(supported, QuestSelectionController.PickAcceptOnly([disabled, supported], _state));
-        Assert.Null(QuestSelectionController.PickAcceptOnly([disabled], _state));
+        Assert.Same(disabled, QuestSelectionController.PickAcceptOnly([disabled], _state));
     }
 
     [Fact]
@@ -580,6 +595,7 @@ public sealed class QuestSelectionControllerTests
         public bool BetweenAreas { get; set; }
         public HashSet<ElementId> Accepted { get; } = [];
         public HashSet<ElementId> Hidden { get; } = [];
+        public HashSet<ElementId> Collecting { get; } = [];
         public HashSet<ElementId> Complete { get; } = [];
         public HashSet<ElementId> Ready { get; } = [];
         public HashSet<ElementId> ReadyIgnoringLevel { get; } = [];
@@ -593,6 +609,7 @@ public sealed class QuestSelectionControllerTests
 
         public bool IsAccepted(ElementId questId) => Accepted.Contains(questId);
         public bool IsHidden(ElementId questId) => Hidden.Contains(questId);
+        public bool StillCollecting(ElementId questId) => Collecting.Contains(questId);
         public bool IsComplete(ElementId questId) => Complete.Contains(questId);
 
         public bool IsReadyToAccept(ElementId questId, bool ignoreLevel = false) =>
