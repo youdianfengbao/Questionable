@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Questionable.Controller;
 using Questionable.External;
+using Questionable.Model.Common;
 using Xunit;
 
 namespace Questionable.Tests.Steps;
@@ -63,6 +64,28 @@ public sealed class PluginSwitchTests
         commands.DidNotReceive().ProcessCommand("/xldisableplugintemp \"BossModReborn\"");
         Assert.False(fixture.BossMod.IsSwitching);
         Assert.Equal(0, configuration.BossModOnIn);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PlayerFights_LeavesRebornOn(bool bossModDoesBattles)
+    {
+        using ExternalOperationFixture fixture = new();
+        IExposedPlugin[] plugins = [Plugin("BossModReborn", true), Plugin("BossMod", false)];
+        IDalamudPluginInterface pluginInterface = Substitute.For<IDalamudPluginInterface>();
+        pluginInterface.InstalledPlugins.Returns(plugins);
+        ICommandManager commands = Substitute.For<ICommandManager>();
+        Configuration configuration = new();
+        configuration.General.CombatModule = ECombatModule.None;
+        configuration.SinglePlayerDuties.RunSoloInstancesWithBossMod = bossModDoesBattles;
+        using PluginSwitch pluginSwitch = new(null!, configuration, pluginInterface, commands, fixture.Framework,
+            Substitute.For<IChatGui>(), NullLogger<PluginSwitch>.Instance, fixture.BossMod);
+
+        Assert.True(pluginSwitch.PrepareBossMod());
+
+        commands.DidNotReceive().ProcessCommand("/xldisableplugintemp \"BossModReborn\"");
+        Assert.False(fixture.BossMod.IsSwitching);
     }
 
     private static IExposedPlugin Plugin(string name, bool loaded)

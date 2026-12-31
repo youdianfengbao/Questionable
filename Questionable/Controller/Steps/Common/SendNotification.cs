@@ -8,6 +8,7 @@ internal static class SendNotification
         AutoSnipe autoSnipe,
         AutoDutyProvider autoDuty,
         BossModIpc bossModIpc,
+        Configuration configuration,
         TerritoryData territoryData) : SimpleTaskFactory
     {
         public override ITask? CreateTask(Quest quest, QuestSequence sequence, QuestStep step)
@@ -21,6 +22,9 @@ internal static class SendNotification
                         ? territoryData.GetCfc(cfcId)?.Name
                         : step.Comment),
                 EInteractionType.SinglePlayerDuty when !bossModIpc.CanRunQuestBattle(quest.Id, step.SinglePlayerDutyOptions) =>
+                    new Task(step.InteractionType, quest.Info.Name),
+                EInteractionType.Combat when configuration.General.CombatModule == ECombatModule.None &&
+                                             step.EnemySpawnType != EEnemySpawnType.FinishCombatIfAny =>
                     new Task(step.InteractionType, quest.Info.Name),
                 var _ => null,
             };
@@ -47,9 +51,7 @@ internal static class SendNotification
             {
                 EInteractionType.Duty => "副本",
                 EInteractionType.SinglePlayerDuty => "单人任务",
-                EInteractionType.Instruction or EInteractionType.WaitForManualProgress or EInteractionType.Snipe
-                    or EInteractionType.Fish =>
-                    "需要手动操作",
+                EInteractionType.Snipe => "需要手动操作",
                 var _ => $"{Task.InteractionType}",
             };
 

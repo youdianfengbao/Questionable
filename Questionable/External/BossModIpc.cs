@@ -9,7 +9,7 @@ internal sealed class BossModIpc : Ipc, IDisposable
     public override string InternalName => PluginName;
     public override bool IsReady() => IpcInvoke.SafeFunc(() =>
         {
-            var _ = _getActivePreset();
+            var _ = ActivePresets();
             return ProviderLoaded();
         }, fallback: false);
     public enum EPreset
@@ -68,7 +68,6 @@ internal sealed class BossModIpc : Ipc, IDisposable
     public bool IsSwitching { get; set; }
     public string? CleanupReason => _session?.Reason?.Shown;
 
-    // Boss Mod also returns null for multiple presets.
     public bool CanConfirmStopped
     {
         get
@@ -77,7 +76,7 @@ internal sealed class BossModIpc : Ipc, IDisposable
             {
                 return _session is { } session &&
                     (session.ProviderLost || (session.ControlLost && session.Settings.TrueForAll(x => !x.Pending))) &&
-                    ProviderAvailable() && ActivePresetCount() == 0;
+                    ProviderAvailable() && ActivePresets().Count == 0;
             }
             catch (Exception)
             {
@@ -101,24 +100,12 @@ internal sealed class BossModIpc : Ipc, IDisposable
     {
         try
         {
-            _getActivePreset();
+            _getPreset(""); // Reborn's unload removes this name, not GetActiveList, and then every fight fails.
             return true;
         }
         catch (Exception e)
         {
             return !IpcInvoke.IsMissing(e);
-        }
-    }
-
-    private int? ActivePresetCount()
-    {
-        try
-        {
-            return ActivePresets().Count;
-        }
-        catch (Exception e) when (IpcInvoke.IsMissing(e))
-        {
-            return null;
         }
     }
 
@@ -339,9 +326,7 @@ internal sealed class BossModIpc : Ipc, IDisposable
                 throw new TaskException(_LE("Questionable has no paused BossMod preset to resume."));
             session.ExpectedPreset = desired;
             bool accepted = desired == null ? ClearPreset() : _setPreset(desired);
-            if (!accepted ||
-                (ActivePresetCount() > 1) ||
-                !string.Equals(_getActivePreset(), desired, StringComparison.Ordinal))
+            if (!accepted || CheckPreset(ActivePresets(), desired, switchedBack: false) != EPresetCheck.Ok)
                 throw new TaskException(_LE("BossMod rejected the combat item rotation change."));
             if (!paused)
                 session.PausedPreset = null;
@@ -403,8 +388,7 @@ internal sealed class BossModIpc : Ipc, IDisposable
 
     // False also means no preset was active.
     private bool ClearPreset() =>
-        _clearPreset() ||
-        (_getActivePreset() == null && ActivePresetCount() is null or 0);
+        _clearPreset() || ActivePresets().Count == 0;
 
     public void ClearObstacleMaps()
     {
@@ -625,8 +609,6 @@ internal sealed class BossModModule
     }
 
     public void VerifyActive() => bossModIpc.VerifyPreset();
-
-    public bool CanAttack(IBattleNpc target) => true;
 
     public void Dispose() => IpcInvoke.TryOnFrameworkThread(framework, () =>
     {

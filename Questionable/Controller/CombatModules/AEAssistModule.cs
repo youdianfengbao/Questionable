@@ -238,8 +238,6 @@ internal sealed class AeAssistModule(
         }
     }
 
-    public bool CanAttack(IBattleNpc target) => true;
-
     public void Dispose()
     {
         if (_activeVersion != EAeAssistVersion.None)
