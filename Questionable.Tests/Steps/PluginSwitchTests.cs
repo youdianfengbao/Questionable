@@ -40,12 +40,12 @@ public sealed class PluginSwitchTests
     }
 
     [Theory]
-    [InlineData(true, false, true, true)]
-    [InlineData(true, true, true, false)]
-    [InlineData(true, null, false, false)]
-    [InlineData(false, false, true, false)]
-    [InlineData(false, null, true, false)]
-    public void Start_SwapsRebornForBossMod(bool rebornOn, bool? bossModOn, bool starts, bool turnsBossModOn)
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(true, null)]
+    [InlineData(false, false)]
+    [InlineData(false, null)]
+    public void Start_AllowsRebornWithoutSwitching(bool rebornOn, bool? bossModOn)
     {
         using ExternalOperationFixture fixture = new();
         IExposedPlugin[] plugins = bossModOn is { } on
@@ -58,12 +58,11 @@ public sealed class PluginSwitchTests
         using PluginSwitch pluginSwitch = new(null!, configuration, pluginInterface, commands, fixture.Framework,
             Substitute.For<IChatGui>(), NullLogger<PluginSwitch>.Instance, fixture.BossMod);
 
-        Assert.Equal(starts, pluginSwitch.PrepareBossMod());
+        Assert.True(pluginSwitch.PrepareBossMod());
 
-        bool swaps = rebornOn && starts;
-        commands.Received(swaps ? 1 : 0).ProcessCommand("/xldisableplugintemp \"BossModReborn\"");
-        Assert.Equal(swaps, fixture.BossMod.IsSwitching);
-        Assert.Equal(turnsBossModOn ? Environment.ProcessId : 0, configuration.BossModOnIn);
+        commands.DidNotReceive().ProcessCommand("/xldisableplugintemp \"BossModReborn\"");
+        Assert.False(fixture.BossMod.IsSwitching);
+        Assert.Equal(0, configuration.BossModOnIn);
     }
 
     private static IExposedPlugin Plugin(string name, bool loaded)

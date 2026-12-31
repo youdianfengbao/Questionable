@@ -138,6 +138,16 @@ public sealed class BossModIpcTests : IDisposable
     public void PausedPreset_CannotSwitchBack() =>
         Assert.Equal(BossModIpc.EPresetCheck.Lost, BossModIpc.CheckPreset(["AutoDuty"], null, false));
 
+    [Fact]
+    public void ActivePresets_FallsBackToSinglePreset_ForRebornAlone()
+    {
+        static List<string> MissingList() => throw new IpcNotReadyError("BossMod.Presets.GetActiveList");
+
+        Assert.Equal(["Questionable"], BossModIpc.ActivePresets(MissingList, () => "Questionable", () => true));
+        Assert.Empty(BossModIpc.ActivePresets(MissingList, () => null, () => true));
+        Assert.Throws<IpcNotReadyError>(() => BossModIpc.ActivePresets(MissingList, () => "Questionable", () => false));
+    }
+
     private void Add(BossModIpc.EPreset preset) =>
         typeof(BossModIpc).GetMethod("AddPreset", Flags)!.Invoke(_ipc, [preset]);
 

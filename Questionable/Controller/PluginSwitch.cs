@@ -46,39 +46,13 @@ internal sealed class PluginSwitch : IDisposable
 
     private bool TurnedOn => _configuration.BossModOnIn == Environment.ProcessId;
 
+#pragma warning disable CA1822
     public bool PrepareBossMod()
     {
-        bool rebornLoaded = IsLoaded(Reborn);
-        bool bossModOff = !IsLoaded(BossMod) || _bossModOffAt != DateTime.MinValue;
-        if (DateTime.Now - _rebornOffAt < SwitchWait || (!rebornLoaded && !(bossModOff && SwitchedOff(Reborn))))
-            return true;
-
-        if (!IsInstalled(BossMod))
-        {
-            _logger.LogWarning("Quest start blocked: Boss Mod Reborn is loaded and Boss Mod isn't installed");
-            _chatGui.PrintError(_L("Boss Mod Reborn doesn't work with Questionable. Install Boss Mod, then start Questionable again."),
-                CommandHandler.MessageTag, CommandHandler.TagColor);
-            return false;
-        }
-
-        if (rebornLoaded)
-            SwitchOff(Reborn, bossModOff
-                ? _L("Boss Mod Reborn is switched off and Boss Mod on while Questionable runs; both change back when Questionable stops.")
-                : _L("Boss Mod Reborn is switched off while Questionable runs; it comes back on when Questionable stops."));
-        if (bossModOff)
-        {
-            _configuration.BossModOnIn = Environment.ProcessId;
-            _pluginInterface.SavePluginConfig(_configuration);
-        }
-
-        _turnsOn = bossModOff;
-        _bossModOffAt = DateTime.MinValue;
-        _rebornOffAt = DateTime.Now;
-        // Reborn's unload always takes Boss Mod's IPC with it.
-        _repairedAt = DateTime.MinValue;
-        _bossMod.IsSwitching = true;
+        // CN: 国服允许直接使用 Boss Mod Reborn，不在启动任务时拦截或强制切换为 Boss Mod。
         return true;
     }
+#pragma warning restore CA1822
 
     private void Update(IFramework framework)
     {

@@ -10,7 +10,7 @@ internal sealed class BossModIpc : Ipc, IDisposable
     public override bool IsReady() => IpcInvoke.SafeFunc(() =>
         {
             var _ = _getActivePreset();
-            return IsLoaded();
+            return ProviderLoaded();
         }, fallback: false);
     public enum EPreset
     {
@@ -114,7 +114,7 @@ internal sealed class BossModIpc : Ipc, IDisposable
     {
         try
         {
-            return _getActivePresets().Count;
+            return ActivePresets().Count;
         }
         catch (Exception e) when (IpcInvoke.IsMissing(e))
         {
@@ -124,6 +124,25 @@ internal sealed class BossModIpc : Ipc, IDisposable
 
     // Reborn answers Boss Mod's IPC names too.
     public static bool IsRebornLoaded => IsPluginLoaded("BossModReborn");
+    public bool RebornWithoutBossMod() => IsRebornLoaded && !IsLoaded();
+    private bool ProviderLoaded() => IsLoaded() || IsRebornLoaded;
+    // CN: BossModReborn 没有 AIConfig.Enabled，读取会返回错误文本。
+    private bool HasOldAi() => !RebornWithoutBossMod();
+
+    // CN: BossModReborn 没有 Presets.GetActiveList，仅支持单预设 GetActive。
+    private List<string> ActivePresets() => ActivePresets(_getActivePresets, _getActivePreset, RebornWithoutBossMod);
+
+    internal static List<string> ActivePresets(Func<List<string>> list, Func<string?> single, Func<bool> rebornAlone)
+    {
+        try
+        {
+            return list();
+        }
+        catch (Exception e) when (IpcInvoke.IsMissing(e) && rebornAlone())
+        {
+            return single() is { } active ? [active] : [];
+        }
+    }
 
     internal static LocalText RebornLoaded =>
         _LE("Boss Mod Reborn doesn't work with Questionable. Turn off Boss Mod Reborn and use Boss Mod, then start Questionable again.");
@@ -158,7 +177,7 @@ internal sealed class BossModIpc : Ipc, IDisposable
         {
             if (_written.Count > 0)
             {
-                List<string> active = _getActivePresets();
+                List<string> active = ActivePresets();
                 foreach (string name in _written.Where(x => !active.Contains(x)))
                     _deletePreset(name);
                 _written.Clear();
@@ -187,7 +206,7 @@ internal sealed class BossModIpc : Ipc, IDisposable
             }
             PresetDefinition definition = AddPreset(preset);
             // Boss Mod's old AI fights the presets.
-            if (ReadSetting("AIConfig", "Enabled"))
+            if (HasOldAi() && ReadSetting("AIConfig", "Enabled"))
                 WriteSetting("AIConfig", "Enabled", false);
 
             string? previousExpected = session.ExpectedPreset;
@@ -221,7 +240,8 @@ internal sealed class BossModIpc : Ipc, IDisposable
             return _session;
         }
 
-        if (IsRebornLoaded)
+        // CN: 允许单独使用 BossModReborn；仅在 BossMod 与 BossModReborn 同时加载导致 IPC 冲突时拦截。
+        if (IsRebornLoaded && IsLoaded())
             throw new NeedsPlayerException(RebornLoaded);
         if (!ProviderAvailable())
             throw new NeedsPlayerException(_LE("Boss Mod isn't answering. Turn Boss Mod off and on again in /xlplugins, then restart Questionable."));
@@ -240,7 +260,7 @@ internal sealed class BossModIpc : Ipc, IDisposable
         try
         {
             EnsureProvider(session);
-            List<string> active = session.PresetPending ? _getActivePresets() : [];
+            List<string> active = session.PresetPending ? ActivePresets() : [];
             EPresetCheck check = session.PresetPending
                 ? CheckPreset(active, session.ExpectedPreset, session.SwitchedBack)
                 : EPresetCheck.Ok;
@@ -250,7 +270,7 @@ internal sealed class BossModIpc : Ipc, IDisposable
                 _logger.LogWarning("Another plugin switched BossMod away from {Preset} (active: {Active}); switching it back once",
                     session.ExpectedPreset, PresetNames(active));
                 // Boss Mod re-adds its AI preset on every rebuild while its AI is on.
-                if (active.Contains(AiPreset) && ReadSetting("AIConfig", "Enabled"))
+                if (active.Contains(AiPreset) && HasOldAi() && ReadSetting("AIConfig", "Enabled"))
                 {
                     WriteSetting("AIConfig", "Enabled", false);
                     _chatGui.Print(_L("Boss Mod's AI was switched on during the fight; Questionable switched it off again, since it fights Questionable's preset."),
@@ -258,7 +278,7 @@ internal sealed class BossModIpc : Ipc, IDisposable
                 }
                 if (_setPreset(session.ExpectedPreset!))
                 {
-                    active = _getActivePresets();
+                    active = ActivePresets();
                     check = CheckPreset(active, session.ExpectedPreset, session.SwitchedBack);
                 }
             }
@@ -386,14 +406,18 @@ internal sealed class BossModIpc : Ipc, IDisposable
         _clearPreset() ||
         (_getActivePreset() == null && ActivePresetCount() is null or 0);
 
-    public void ClearObstacleMaps() => _commandManager.ProcessCommand("/vbm clear-maps");
+    public void ClearObstacleMaps()
+    {
+        if (_commandManager.Commands?.ContainsKey("/vbm") == true)
+            _commandManager.ProcessCommand("/vbm clear-maps");
+    }
 
     private bool ProviderAvailable()
     {
         bool available;
         try
         {
-            available = IsLoaded() && IsSupported();
+            available = ProviderLoaded() && IsSupported();
         }
         catch (Exception)
         {
@@ -465,10 +489,10 @@ internal sealed class BossModIpc : Ipc, IDisposable
     private bool ReadSetting(string type, string field)
     {
         // This endpoint takes the command without "cfg".
-        IReadOnlyList<string> result = _configurationCommand([type, field], false);
+        IReadOnlyList<string> result = _configurationCommand(new List<string> { type, field }, false);
         if (result.Count != 1 || !bool.TryParse(result[0], out bool value))
         {
-            if (Svc.PluginInterface.InstalledPlugins.Any(x => string.Equals(x.InternalName, "BossModReborn", StringComparison.Ordinal)))
+            if (!IsRebornLoaded && Svc.PluginInterface.InstalledPlugins.Any(x => string.Equals(x.InternalName, "BossModReborn", StringComparison.Ordinal)))
                 throw new NeedsPlayerException(_LE("Boss Mod Reborn didn't unload cleanly and still answers Boss Mod's calls. Restart the game, then restart Questionable."));
             throw new TaskException(_LE("Unable to read BossMod setting {0}.{1}.", type, field));
         }
@@ -477,7 +501,7 @@ internal sealed class BossModIpc : Ipc, IDisposable
 
     private void WriteSetting(string type, string field, bool value)
     {
-        IReadOnlyList<string> result = _configurationCommand([type, field, value ? "true" : "false"], false);
+        IReadOnlyList<string> result = _configurationCommand(new List<string> { type, field, value ? "true" : "false" }, false);
         if (result.Count != 0 || ReadSetting(type, field) != value)
             throw new TaskException(_LE("BossMod rejected setting {0}.{1} to {2}.", type, field, value));
     }
