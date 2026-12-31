@@ -64,10 +64,13 @@ internal sealed class PluginConfigComponent
             {
                 ECombatModule.AEAssist,
                 new("AEAssist",
-                    "AEAssistV3",
-                    "如果你希望使用 AEAssist，请自行寻找安装方式",
-                    new("https://github.com/FFXIV-CombatReborn/AEAssist"),
-                    null)
+                    "AEAssist4",
+                    "支持 AEAssist 3.0 / 4.0（请自行安装；使用 4.0 时建议开启「主动攻击」）",
+                    new("https://github.com/AEAssistDev/AEAssist"),
+                    new("https://github.com/AEAssistDev/AEAssist/releases/latest/download/pluginmaster.json"),
+                    "/ae",
+                    AlternateInternalNames: ["AEAssist4.Loader", "AEAssistV3", "AEAssist", "AEAssistLoader"],
+                    InternalNamePrefix: "AEAssist")
             },
         }.AsReadOnly();
 
@@ -199,7 +202,7 @@ internal sealed class PluginConfigComponent
 
     internal void DrawCombatPicker()
     {
-        ECombatModule[] modules = [ECombatModule.None, ECombatModule.BossMod, ECombatModule.WrathCombo];
+        ECombatModule[] modules = [ECombatModule.None, ECombatModule.BossMod, ECombatModule.WrathCombo, ECombatModule.AEAssist];
         string[] labels =
             [.. modules.Select(x => x == ECombatModule.None ? _L("None (fight yourself)") : CombatPlugins[x].DisplayName)];
         using (ImRaii.Disabled(_combatController.IsRunning))
@@ -274,6 +277,15 @@ internal sealed class PluginConfigComponent
             plugin = plugin with { ConfigCommand = "/bmr" };
         string displayName = viaReborn ? "Boss Mod (Reborn)" : plugin.DisplayName;
 
+        // CN: AEAssist 3.0/4.0 通配显示与配置命令切换
+        if (installedPlugin != null && string.Equals(plugin.InternalNamePrefix, "AEAssist", StringComparison.OrdinalIgnoreCase))
+        {
+            bool isV4 = AeAssistModule.IsAeAssistV4InternalName(installedPlugin.InternalName)
+                        || _commandManager.Commands?.ContainsKey("/ae") == true;
+            plugin = plugin with { ConfigCommand = isV4 ? "/ae" : "/aea" };
+            displayName = isV4 ? "AEAssist (v4)" : "AEAssist (v3)";
+        }
+
         ImGui.TableNextRow();
         ImGui.TableNextColumn();
         DrawStatus(isLoaded);
@@ -337,15 +349,15 @@ internal sealed class PluginConfigComponent
         else if (installedPlugin != null)
         {
             if (ImGuiComponentsLocal.IconButtonWithText(FontAwesomeIcon.Plug, _L("Enable")))
-                Enable(plugin);
+                Enable(installedPlugin.InternalName);
         }
         else
             DrawInstallButtons(plugin);
     }
 
-    private void Enable(PluginInfo plugin)
+    private void Enable(string internalName)
         => _ = Svc.Framework.RunOnFrameworkThread(() =>
-            _commandManager.ProcessCommand($"/xlenableplugin \"{plugin.InternalName}\""));
+            _commandManager.ProcessCommand($"/xlenableplugin \"{internalName}\""));
 
     public void InstallMissingPlugins()
         => _ = InstallMissingAsync();
@@ -362,9 +374,15 @@ internal sealed class PluginConfigComponent
         if (installed is { IsLoaded: true })
             return;
 
-        if (installed != null || IsPluginPresent(plugin.InternalName))
+        if (installed != null)
         {
-            Enable(plugin);
+            Enable(installed.InternalName);
+            return;
+        }
+
+        if (IsPluginPresent(plugin.InternalName))
+        {
+            Enable(plugin.InternalName);
             return;
         }
 
@@ -455,12 +473,22 @@ internal sealed class PluginConfigComponent
     private async Task StartInstallAsync(PluginInfo plugin)
     {
 
+        IExposedPlugin? existing = FindInstalledPlugin(plugin, requireLoaded: false);
+        if (existing != null)
+        {
+            _chatGui.Print(_LF("{0} is already installed.", plugin.DisplayName), CommandHandler.MessageTag,
+                CommandHandler.TagColor);
+            if (!existing.IsLoaded)
+                Enable(existing.InternalName);
+            return;
+        }
+
         if (IsPluginPresent(plugin.InternalName))
         {
             _chatGui.Print(_LF("{0} is already installed.", plugin.DisplayName), CommandHandler.MessageTag,
                 CommandHandler.TagColor);
             if (FindInstalledPlugin(plugin, requireLoaded: true) == null)
-                Enable(plugin);
+                Enable(plugin.InternalName);
             return;
         }
 
@@ -618,39 +646,59 @@ internal sealed class PluginConfigComponent
         return arguments;
     }
 
-    private IExposedPlugin? FindInstalledPlugin(PluginInfo pluginInfo, bool requireLoaded = true)
+    private IExposedPlugin? FindInstalledPlugin(PluginInfo pluginInfo, bool requireLoaded = true) =>
+        FindInstalledPlugin(_pluginInterface.InstalledPlugins, pluginInfo.InternalName,
+            pluginInfo.AlternateInternalNames, pluginInfo.InternalNamePrefix, requireLoaded);
+
+    internal static IExposedPlugin? FindInstalledPlugin(IEnumerable<IExposedPlugin> installedPlugins, string internalName,
+        bool requireLoaded = true) =>
+        FindInstalledPlugin(installedPlugins, internalName, alternateInternalNames: null, internalNamePrefix: null,
+            requireLoaded);
+
+    internal static IExposedPlugin? FindInstalledPlugin(IEnumerable<IExposedPlugin> installedPlugins, string internalName,
+        string[]? alternateInternalNames, string? internalNamePrefix, bool requireLoaded = true)
     {
-        IExposedPlugin? installedPlugin =
-            FindInstalledPlugin(_pluginInterface.InstalledPlugins, pluginInfo.InternalName, requireLoaded);
-        if (installedPlugin == null && pluginInfo.AlternateInternalNames is { Length: > 0 } alternates)
+        IExposedPlugin? best = null;
+        int bestScore = -1;
+        foreach (IExposedPlugin plugin in installedPlugins)
         {
-            foreach (string alternate in alternates)
+            int matchRank = GetPluginMatchRank(plugin.InternalName, internalName, alternateInternalNames,
+                internalNamePrefix);
+            if (matchRank == 0)
+                continue;
+
+            if (requireLoaded && !plugin.IsLoaded)
+                continue;
+
+            int score = (plugin.IsLoaded ? 100 : 0) +
+                        (matchRank == 3 ? 10 : 0) +
+                        (plugin.InternalName.EndsWith("Loader", StringComparison.OrdinalIgnoreCase) ? 0 : 4) +
+                        matchRank;
+            if (score > bestScore)
             {
-                installedPlugin = FindInstalledPlugin(_pluginInterface.InstalledPlugins, alternate, requireLoaded);
-                if (installedPlugin != null)
-                    break;
+                best = plugin;
+                bestScore = score;
             }
         }
 
-        return installedPlugin;
+        return best;
     }
 
-    internal static IExposedPlugin? FindInstalledPlugin(IEnumerable<IExposedPlugin> installedPlugins, string internalName,
-        bool requireLoaded = true)
+    private static int GetPluginMatchRank(string candidateName, string internalName,
+        string[]? alternateInternalNames, string? internalNamePrefix)
     {
-        IExposedPlugin? installedPlugin = null;
-        foreach (IExposedPlugin plugin in installedPlugins)
-        {
-            if (!string.Equals(plugin.InternalName, internalName, StringComparison.OrdinalIgnoreCase))
-                continue;
+        if (string.Equals(candidateName, internalName, StringComparison.OrdinalIgnoreCase))
+            return 3;
 
-            if (plugin.IsLoaded)
-                return plugin;
+        if (alternateInternalNames is { Length: > 0 } &&
+            alternateInternalNames.Any(x => string.Equals(candidateName, x, StringComparison.OrdinalIgnoreCase)))
+            return 2;
 
-            installedPlugin ??= plugin;
-        }
+        if (!string.IsNullOrEmpty(internalNamePrefix) &&
+            candidateName.StartsWith(internalNamePrefix, StringComparison.OrdinalIgnoreCase))
+            return 1;
 
-        return requireLoaded ? null : installedPlugin;
+        return 0;
     }
 
     private bool IsPluginPresent(string internalName)
@@ -755,7 +803,9 @@ internal sealed class PluginConfigComponent
         string? ConfigCommand = null,
         string[]? MirrorUrls = null,
         // CN: 满足必需项的替代插件（如 BossMod Reborn 可替代 Boss Mod）
-        string[]? AlternateInternalNames = null)
+        string[]? AlternateInternalNames = null,
+        // CN: 满足通配前缀匹配的插件（如 AEAssist* 同时匹配 3.0 与 4.0）
+        string? InternalNamePrefix = null)
     {
         public IReadOnlyList<string> RepositoryUrls
         {

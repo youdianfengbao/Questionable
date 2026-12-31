@@ -16,6 +16,7 @@ public sealed class RemovedCombatPluginTests
     [InlineData(RotationSolver, ECombatModule.BossMod, true)]
     [InlineData((int)ECombatModule.None, ECombatModule.None, false)]
     [InlineData((int)ECombatModule.WrathCombo, ECombatModule.WrathCombo, false)]
+    [InlineData((int)ECombatModule.AEAssist, ECombatModule.AEAssist, false)]
     public void SavedPlugin_MovesOnlyWhenRemoved(int saved, ECombatModule expected, bool moved)
     {
         Configuration configuration = Load(saved);

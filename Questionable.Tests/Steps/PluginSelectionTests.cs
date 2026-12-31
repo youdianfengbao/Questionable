@@ -81,6 +81,59 @@ public sealed class PluginSelectionTests
             PluginConfigComponent.FindInstalledPlugin([unrelatedPlugin, disabledPlugin], "BossMod", requireLoaded));
     }
 
+    [Theory]
+    [InlineData("AEAssistV3")]
+    [InlineData("AEAssist")]
+    [InlineData("AEAssistLoader")]
+    [InlineData("AEAssist4")]
+    [InlineData("AEAssist4.Loader")]
+    [InlineData("AEAssist4.Custom")]
+    public void AeAssistWildcard_MatchesAllVariants(string internalName)
+    {
+        var plugin = CreatePlugin(internalName, isLoaded: true);
+
+        Assert.Same(plugin, FindAeAssist([plugin], requireLoaded: true));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AeAssistWildcard_LoadedV4BeatsDisabledV3(bool requireLoaded)
+    {
+        var disabledV3 = CreatePlugin("AEAssistV3", isLoaded: false);
+        var loadedV4 = CreatePlugin("AEAssist4", isLoaded: true);
+
+        Assert.Same(loadedV4, FindAeAssist([disabledV3, loadedV4], requireLoaded));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AeAssistWildcard_LoadedV3BeatsDisabledV4(bool requireLoaded)
+    {
+        var disabledV4 = CreatePlugin("AEAssist4", isLoaded: false);
+        var loadedV3 = CreatePlugin("AEAssistV3", isLoaded: true);
+
+        Assert.Same(loadedV3, FindAeAssist([disabledV4, loadedV3], requireLoaded));
+    }
+
+    [Fact]
+    public void AeAssistWildcard_NonLoaderBeatsLoader_WhenBothLoaded()
+    {
+        var loader = CreatePlugin("AEAssist4.Loader", isLoaded: true);
+        var main = CreatePlugin("AEAssist4", isLoaded: true);
+
+        Assert.Same(main, FindAeAssist([loader, main], requireLoaded: true));
+    }
+
+    private static IExposedPlugin? FindAeAssist(IEnumerable<IExposedPlugin> plugins, bool requireLoaded) =>
+        PluginConfigComponent.FindInstalledPlugin(
+            plugins,
+            "AEAssist4",
+            ["AEAssist4.Loader", "AEAssistV3", "AEAssist", "AEAssistLoader"],
+            "AEAssist",
+            requireLoaded);
+
     private static IExposedPlugin CreatePlugin(string internalName, bool isLoaded)
     {
         var plugin = Substitute.For<IExposedPlugin>();

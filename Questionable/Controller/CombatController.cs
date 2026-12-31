@@ -88,6 +88,7 @@ internal sealed class CombatController : IDisposable
     {
         [ECombatModule.BossMod] = ("Boss Mod", "BossMod"),
         [ECombatModule.WrathCombo] = ("Wrath Combo", "WrathCombo"),
+        [ECombatModule.AEAssist] = ("AEAssist", "AEAssist"),
     };
 
     internal static LocalText CantFightMessage =>
@@ -105,7 +106,9 @@ internal sealed class CombatController : IDisposable
         if (!CombatPlugins.TryGetValue(picked, out var plugin))
             return;
 
-        IExposedPlugin? installed = _pluginInterface.InstalledPlugins.FirstOrDefault(x => string.Equals(x.InternalName, plugin.InternalName, StringComparison.Ordinal));
+        IExposedPlugin? installed = picked == ECombatModule.AEAssist
+            ? AeAssistModule.FindPlugin(_pluginInterface.InstalledPlugins, requireLoaded: false)
+            : _pluginInterface.InstalledPlugins.FirstOrDefault(x => string.Equals(x.InternalName, plugin.InternalName, StringComparison.Ordinal));
         _logger.LogWarning("Combat plugin {Plugin} didn't take the fight: installed {Installed}, loaded {Loaded}, version {Version}",
             plugin.Name, installed != null, installed?.IsLoaded == true, installed?.Version);
     }
