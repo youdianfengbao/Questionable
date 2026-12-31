@@ -23,7 +23,8 @@ internal sealed unsafe class GameQuestState(
     IDataManager dataManager,
     GameGuiAdapter gameGui,
     GameFunctions gameFunctions,
-    QuestGameData questGameData) : IQuestGameState
+    QuestGameData questGameData,
+    ClassJobUtils classJobUtils) : IQuestGameState
 {
     private const int TurnInIcon = 71025;
 
@@ -161,10 +162,11 @@ internal sealed unsafe class GameQuestState(
     internal static bool HasAllIngredients(IEnumerable<(uint Item, int Amount)> ingredients, Func<uint, int> owned)
     {
         List<(uint Item, int Amount)> needed = [.. ingredients.Where(x => x.Item != 0 && x.Amount > 0)];
-        return needed.Count > 0 && needed.All(x => owned(x.Item) >= x.Amount);
+        return needed.Count > 0 && needed.TrueForAll(x => owned(x.Item) >= x.Amount);
     }
 
     public short CurrentLevel => PlayerState.Instance()->CurrentLevel;
+    public short StoryLevel => classJobUtils.StoryJobToSwitchTo()?.Level() ?? CurrentLevel;
     public short MaxLevel => PlayerState.Instance()->MaxLevel;
     public byte CurrentClassJobId => PlayerState.Instance()->CurrentClassJobId;
     public IReadOnlyList<short> ClassJobLevels =>
@@ -172,7 +174,6 @@ internal sealed unsafe class GameQuestState(
 
     public short GetClassJobLevel(Job classJob) => classJob.Level();
 
-    public byte StartTown => PlayerState.Instance()->StartTown;
     public byte MaxExpansion => PlayerState.Instance()->MaxExpansion;
     public byte FirstClass => PlayerState.Instance()->FirstClass;
     public byte GrandCompany => PlayerState.Instance()->GrandCompany;
@@ -289,6 +290,8 @@ internal sealed unsafe class GameQuestState(
         }
     }
 
+    public uint GetCurrencyCount(uint itemId) => CurrencyManager.Instance()->GetItemCount(itemId);
+
     public byte GetDeliveryRank(byte npcRowId)
     {
         Span<byte> ranks = SatisfactionSupplyManager.Instance()->SatisfactionRanks;
@@ -308,4 +311,5 @@ internal sealed unsafe class GameQuestState(
     public bool IsAetherCurrentUnlocked(uint aetherCurrentId) => PlayerState.Instance()->IsAetherCurrentUnlocked(aetherCurrentId);
     public string AchievementName(int achievementId) => _T<Lumina.Excel.Sheets.Achievement>((uint)achievementId);
     public string MountName(ushort mountId) => _T<Mount>(mountId);
+    public string QuestName(ushort questId) => _T<Lumina.Excel.Sheets.Quest>(questId + 65536u);
 }

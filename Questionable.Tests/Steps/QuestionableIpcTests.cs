@@ -1,8 +1,6 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using Dalamud.Plugin.Services;
 using Microsoft.Extensions.Logging.Abstractions;
-using NSubstitute;
 using Questionable.Controller;
 using Questionable.Data;
 using Questionable.Domain;
@@ -30,7 +28,7 @@ public sealed class QuestionableIpcTests
             previous: locked ? [new(new QuestId(434))] : []));
         if (complete)
             state.Complete.Add(435);
-        var functions = new QuestFunctions(catalog, state, new AlliedSocietyData(), new Configuration(), Substitute.For<IChatGui>());
+        var functions = new QuestFunctions(catalog, state, new AlliedSocietyData(), new Configuration());
         var registry = (QuestRegistry)RuntimeHelpers.GetUninitializedObject(typeof(QuestRegistry));
         SetField(registry, "_quests", new Dictionary<ElementId, Quest> { [quest.Id] = quest });
 
@@ -60,7 +58,7 @@ public sealed class QuestionableIpcTests
         SetField(ipc, "_logger", NullLogger<QuestionableIpc>.Instance);
         SetField(ipc, "_questRegistry", registry);
 
-        object?[] args = method == "InsertQuestPriority" ? [0, questId] : [questId];
+        object?[] args = string.Equals(method, "InsertQuestPriority", StringComparison.Ordinal) ? [0, questId] : [questId];
         object? result = typeof(QuestionableIpc).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!
             .Invoke(ipc, args);
 

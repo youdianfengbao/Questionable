@@ -15,13 +15,18 @@ internal static class QuestCleanUp
     internal static bool MissedIssuer(Quest quest, QuestSequence sequence, IEnumerable<uint> issuers) =>
         quest.Info.AlliedSociety != EAlliedSociety.None && Issuer(quest, sequence, issuers) == null;
 
+    // A quest mount blocks teleports, so a giver in another zone can't be reached on it (2979).
+    internal static bool KeepsForPickup(QuestSequence sequence, QuestStep step, uint zone) =>
+        sequence.Sequence == 0 && step.TerritoryId == zone;
+
     internal static QuestStep? Issuer(Quest quest, QuestSequence sequence, IEnumerable<uint> issuers) =>
         quest.AllSequences()
             .Where(x => x.Sequence > 0 && x.Sequence < sequence.Sequence)
             .SelectMany(x => x.Steps)
             .LastOrDefault(x => x.DataId is { } id && issuers.Contains(id));
 
-    internal sealed class CheckAlliedSocietyMount(AetheryteData aetheryteData, AlliedSocietyData alliedSocietyData, ILogger<CheckAlliedSocietyMount> logger) : ITaskFactory
+    internal sealed class CheckAlliedSocietyMount(AlliedSocietyData alliedSocietyData, IClientState clientState,
+        ILogger<CheckAlliedSocietyMount> logger) : ITaskFactory
     {
         public IEnumerable<ITask> CreateAllTasks(Quest quest, QuestSequence sequence, QuestStep step)
         {
@@ -41,9 +46,9 @@ internal static class QuestCleanUp
             ];
         }
 
-        private ITask? OnMount(Quest quest, QuestSequence sequence, QuestStep step)
+        private MountStep.UnmountTask? OnMount(Quest quest, QuestSequence sequence, QuestStep step)
         {
-            if (sequence.Sequence == 0)
+            if (KeepsForPickup(sequence, step, clientState.TerritoryType))
                 return null;
 
             if (GameFunctions.GetMountId() is { } mountId &&
@@ -55,28 +60,12 @@ internal static class QuestCleanUp
                     return null;
                 }
 
-                EAetheryteLocation targetAetheryte = mountConfiguration.ClosestAetheryte;
-                ITask leaveMount = MappingTheRealmIpc.ReplacesVnavmesh
-                    ? new MountStep.UnmountTask()
-                    : new AetheryteShortcut.Task(quest.Id, targetAetheryte, aetheryteData.TerritoryIds[targetAetheryte]);
-
                 // The turn-in can't be done on a society mount.
-                if (sequence.Sequence == 255)
+                if (sequence.Sequence is 0 or 255 || !UsesSocietyMount(quest) ||
+                    MissedIssuer(quest, sequence, mountConfiguration.IssuerDataIds))
                 {
-                    logger.LogInformation("Mount can't be used to finish quest; {Task}", leaveMount);
-                    return leaveMount;
-                }
-
-                if (!UsesSocietyMount(quest))
-                {
-                    logger.LogInformation("Quest doesn't use any mount actions, unmounting");
+                    logger.LogInformation("The society mount is no use for this step, unmounting");
                     return new MountStep.UnmountTask();
-                }
-
-                if (MissedIssuer(quest, sequence, mountConfiguration.IssuerDataIds))
-                {
-                    logger.LogInformation("Haven't talked to mount NPC for this allied society quest; {Task}", leaveMount);
-                    return leaveMount;
                 }
             }
 

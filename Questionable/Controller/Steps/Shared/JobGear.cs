@@ -57,7 +57,7 @@ internal static class JobGear
     {
         public IEnumerable<ITask> CreateAllTasks(Quest quest, QuestSequence sequence, QuestStep step)
         {
-            if (!configuration.General.CollectJobGear ||
+            if (!configuration.General.CollectJobGear || priorityManager.IsSingleRun ||
                 !BetweenQuests.CanDetour(quest, step, questFunctions, condition, gameFunctions, priorityManager) ||
                 ProfileController.CurrentContentId is not { } contentId)
                 return [];
@@ -195,9 +195,10 @@ internal static class JobGear
                 return ETaskResult.StillRunning;
             _nextTry = DateTime.Now.AddSeconds(1);
 
-            if (GenericHelpers.TryGetAddonMaster<AddonMaster.SelectYesno>(out var yesno) && yesno.IsAddonReady)
+            AtkUnitBase* question = YesNoWindow.FromNpc();
+            if (question != null)
             {
-                yesno.Yes();
+                new AddonMaster.SelectYesno((nint)question).Yes();
                 return ETaskResult.StillRunning;
             }
 

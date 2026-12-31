@@ -48,6 +48,9 @@ internal static class TroubleshootingReport
         public uint? Territory { get; init; }
         public string? Task { get; init; }
         public string? Error { get; init; }
+        public string? MtrVersion { get; init; }
+        public string? FailureCode { get; init; }
+        public uint? TargetTerritory { get; init; }
     }
 
     internal static string Build(Input input)
@@ -84,7 +87,7 @@ internal static class TroubleshootingReport
         {
             text.Append("\nRecent log (oldest first):\n");
             foreach (RecentLog.Entry entry in input.Log.OrderBy(x => x.Time))
-                text.Append(CultureInfo.InvariantCulture, $"-{Age(input.NowUtc - entry.Time)} {LevelTag(entry.Level)} {Clean(entry.Message)}\n");
+                text.Append(CultureInfo.InvariantCulture, $"-{Age(input.NowUtc - entry.Time)} {LevelTag(entry.Level)} {Clean(entry.Message)}{(entry.Count > 1 ? $" (x{entry.Count})" : "")}\n");
         }
 
         return text.ToString().TrimEnd() + "\n";
@@ -100,29 +103,30 @@ internal static class TroubleshootingReport
     private static readonly string[] TravelRows =
     [
         "UseMount", "UseFlight", "MountId", "UseSprint", "MinRunDistance", "MinMountDistance", "MaxWalkDistance",
-        "MinimumGilReserve", "UseAetherytes", "UseAethernet", "UseWarps", "UseChocoboPorter", "UseConnectionCheck",
-        "UseMountRoulette",
+        "MinimumGilReserve", "MinimumPaidTravelSavingsSeconds", "UseAetherytes",
+        "MinimumTeleportDistance", "UseAethernet", "UseWarps", "UseChocoboPorter", "UseMountRoulette",
     ];
 
-    // The rest of the file has other characters' ids.
-    internal static string TravelSettings(string json, string? contentId)
+    internal static string TravelSettings(string json)
     {
-        JObject config = JObject.Parse(json);
         StringBuilder text = new("MappingTheRealm travel settings\n");
-        AddTravelRows(text, "General", config);
-        if (contentId != null && config["CharacterSettings"]?[contentId] is JObject character)
-            AddTravelRows(text, "This character", character);
-        return text.ToString();
-    }
-
-    private static void AddTravelRows(StringBuilder text, string title, JObject settings)
-    {
-        text.Append('\n').Append(title).Append(":\n");
+        JObject settings = JObject.Parse(json);
         foreach (string row in TravelRows)
         {
             if (settings[row] is { } value)
                 text.Append("  ").Append(row).Append(": ").Append(value.ToString(Newtonsoft.Json.Formatting.None)).Append('\n');
         }
+
+        return text.ToString();
+    }
+
+    private const int FailedRoutesKept = 10;
+
+    internal static string? FailedRoutes(IEnumerable<string> newestFirst, IReadOnlyList<string> privateTexts)
+    {
+        string text = LogText(newestFirst.Where(x => x.Contains("\nCaller: Questionable", StringComparison.Ordinal))
+            .Take(FailedRoutesKept), privateTexts);
+        return text.Length == 0 ? null : text;
     }
 
     internal static string LogText(IEnumerable<string> logEntries, IReadOnlyList<string> privateTexts) =>

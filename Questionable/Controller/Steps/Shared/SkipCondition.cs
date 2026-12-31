@@ -59,6 +59,7 @@ internal static class SkipCondition
         IReadOnlyList<GatheredItem>? FishAhead = null,
         bool SkipWhenOwned = false) : ITask
     {
+        public bool ShouldRedoOnInterrupt() => true;
         public override string ToString() => "CheckSkip";
     }
 
@@ -87,12 +88,6 @@ internal static class SkipCondition
             ElementId elementId = Task.ElementId;
 
             logger.LogDebug("Checking skip conditions; {ConfiguredConditions}", string.Join(",", skipConditions));
-
-            if (skipConditions.NewMappingTheRealm && MappingTheRealmIpc.ReplacesVnavmesh)
-            {
-                logger.LogInformation("Skipping step, MappingTheRealm does this part of the trip itself");
-                return true;
-            }
 
             if (CheckFishInBags(step))
                 return true;
@@ -125,6 +120,9 @@ internal static class SkipCondition
                 return true;
 
             if (CheckItem(step, skipConditions))
+                return true;
+
+            if (CheckWornGear(elementId, step))
                 return true;
 
             if (CheckAetheryte(step, skipConditions))
@@ -372,6 +370,16 @@ internal static class SkipCondition
             return false;
         }
 
+        private bool CheckWornGear(ElementId elementId, QuestStep step)
+        {
+            if (step is not { InteractionType: EInteractionType.PurchaseItem, ItemId: { } itemId } ||
+                !gameFunctions.WearsEnough(elementId, itemId))
+                return false;
+
+            logger.LogInformation("Skipping step, the gear worn instead of {ItemId} is good enough", itemId);
+            return true;
+        }
+
         private bool CheckAetheryte(QuestStep step, SkipStepConditions skipConditions)
         {
             if (step is { InteractionType: EInteractionType.Interact, DataId: { } crystal } &&
@@ -397,7 +405,7 @@ internal static class SkipCondition
 
             if (step is
                 {
-                    Aetheryte: { } favoredAetheryte, InteractionType: EInteractionType.RegisterFreeOrFavoredAetheryte
+                    Aetheryte: { } favoredAetheryte, InteractionType: EInteractionType.RegisterFreeOrFavoredAetheryte,
                 } &&
                 aetheryteFunctions.CanRegisterFreeOrFavored(favoredAetheryte) is AetheryteRegistrationResult.NotPossible)
             {

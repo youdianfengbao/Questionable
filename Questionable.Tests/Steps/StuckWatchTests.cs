@@ -11,15 +11,6 @@ namespace Questionable.Tests.Steps;
 
 public sealed class StuckWatchTests
 {
-    [Theory]
-    [InlineData(false, true, false, true)]
-    [InlineData(false, false, true, false)]
-    [InlineData(true, false, true, true)]
-    [InlineData(true, false, false, false)]
-    public void Redo_RunsWithoutStepRetry(bool stepRetry, bool redo, bool canRetry, bool expected) =>
-        Assert.Equal(expected, StuckWatch.Acts(stepRetry, redo, canRetry));
-
-    private static readonly TimeSpan Delay = TimeSpan.FromSeconds(30);
     private static readonly (ElementId, byte, int) StepA = (new QuestId(1), 1, 0);
     private static readonly (ElementId, byte, int) StepB = (new QuestId(1), 1, 1);
 
@@ -27,10 +18,10 @@ public sealed class StuckWatchTests
     private readonly ITask _task = new WaitAtEnd.StepOrSequence();
 
     private StuckWatch.EResult Tick(StuckWatch watch, (ElementId, byte, int) step, Vector3 position = default,
-        bool paused = false, ITask? task = null, int maxTries = 3)
+        bool paused = false, ITask? task = null, int maxTries = StuckWatch.MaxTries)
     {
         _clock.Advance(TimeSpan.FromSeconds(1));
-        return watch.Update(step, task ?? _task, position, paused, Delay, maxTries);
+        return watch.Update(step, task ?? _task, position, paused, maxTries);
     }
 
     private StuckWatch.EResult Wait(StuckWatch watch, (ElementId, byte, int) step, int seconds)
@@ -111,6 +102,54 @@ public sealed class StuckWatchTests
     }
 
     [Fact]
+    public void RedoneSequence_StopsAfterLimit()
+    {
+        var watch = new StuckWatch(_clock);
+        (ElementId, byte, int) finished = (new QuestId(1), 1, QuestStepPlanner.CompletedStep);
+
+        for (int i = 1; i <= 3; i++)
+        {
+            Tick(watch, finished);
+            Assert.Equal(StuckWatch.EResult.Retry, Wait(watch, finished, 30));
+            Assert.Equal(i, watch.Tries);
+            Tick(watch, StepA);
+            watch.Reset();
+            Tick(watch, StepB);
+        }
+
+        Tick(watch, finished);
+        Assert.Equal(StuckWatch.EResult.Stop, Wait(watch, finished, 30));
+        Tick(watch, StepA);
+        Tick(watch, finished);
+        Assert.Equal(0, watch.Tries);
+    }
+
+    [Fact]
+    public void RedoAfterFight_EndsAtLimit()
+    {
+        var watch = new StuckWatch(new TestClock());
+        var quest = new QuestId(939);
+
+        Assert.True(watch.TryRedo(quest, 1, 2));
+        Assert.True(watch.TryRedo(quest, 1, 2));
+        Assert.False(watch.TryRedo(quest, 1, 2));
+        Assert.True(watch.TryRedo(quest, 2, 2));
+    }
+
+    [Fact]
+    public void NextSequence_ForgetsRedos()
+    {
+        var watch = new StuckWatch(_clock);
+        (ElementId, byte, int) finished = (new QuestId(1), 1, QuestStepPlanner.CompletedStep);
+        Tick(watch, finished);
+        Wait(watch, finished, 30);
+        Tick(watch, (new QuestId(1), 2, 0));
+        Tick(watch, finished);
+
+        Assert.Equal(0, watch.Tries);
+    }
+
+    [Fact]
     public void NewStep_ResetsTries()
     {
         var watch = new StuckWatch(_clock);
@@ -124,13 +163,13 @@ public sealed class StuckWatchTests
     }
 
     [Theory]
-    [InlineData(EInteractionType.UseItem)]
-    [InlineData(EInteractionType.Combat)]
+    [InlineData(EInteractionType.Interact)]
+    [InlineData(EInteractionType.WalkTo)]
     [InlineData(null)]
-    public void Movement_RetriesOnAnyStep(EInteractionType? stepType)
+    public void Movement_NeverRetries(EInteractionType? stepType)
     {
-        Assert.True(StuckWatch.CanRetry(stepType, new MoveTo.Task(1, System.Numerics.Vector3.Zero)));
-        Assert.True(StuckWatch.CanRetry(stepType, new Travel.Task(1, System.Numerics.Vector3.Zero, null)));
+        Assert.False(StuckWatch.CanRetry(stepType, new MoveTo.Task(1, System.Numerics.Vector3.Zero)));
+        Assert.False(StuckWatch.CanRetry(stepType, new Travel.Task(1, System.Numerics.Vector3.Zero, null)));
     }
 
     [Theory]
@@ -145,6 +184,7 @@ public sealed class StuckWatchTests
 
     [Theory]
     [InlineData(EInteractionType.Interact, EInteractionType.WalkTo, true)]
+    [InlineData(EInteractionType.Interact, EInteractionType.EquipRecommended, true)]
     [InlineData(EInteractionType.Interact, EInteractionType.UseItem, false)]
     [InlineData(EInteractionType.Interact, EInteractionType.Combat, false)]
     public void FinishedSequence_RedoOnlyIfAllSafe(EInteractionType first, EInteractionType second, bool expected)
@@ -156,6 +196,16 @@ public sealed class StuckWatchTests
 
         Assert.Equal(expected, StuckWatch.CanRedoSequence(sequence));
     }
+
+    [Theory]
+    [InlineData(EEnemySpawnType.AutoOnEnterArea, true)]
+    [InlineData(EEnemySpawnType.OverworldEnemies, false)]
+    [InlineData(EEnemySpawnType.AfterItemUse, false)]
+    public void FinishedFight_RedoOnlyIfWalkedInto(EEnemySpawnType spawnType, bool expected) =>
+        Assert.Equal(expected, StuckWatch.CanRedoSequence(new QuestSequence
+        {
+            Steps = [new QuestStep { InteractionType = EInteractionType.Combat, EnemySpawnType = spawnType }, new QuestStep { InteractionType = EInteractionType.Interact }],
+        }));
 
     [Fact]
     public void Say_RetriesOnlyOnSayStep()

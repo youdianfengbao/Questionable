@@ -1,8 +1,6 @@
 using Dalamud.Utility;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using Lumina.Excel.Sheets;
-using Questionable.Model.Common.Converter;
-using Questionable.Model.Questing.Converter;
 namespace Questionable.Windows.JournalComponents;
 
 [RegisterSingleton]
@@ -35,23 +33,23 @@ internal sealed class QuestRewardComponent
 
     public void Draw()
     {
-        ImGui.Checkbox(_L("显示季节活动任务奖励"), ref _showEventRewards);
-        ImGui.Checkbox(_L("隐藏无法获取的任务"), ref _hideUnobtainable);
-        ImGui.Checkbox(_L("隐藏已解锁物品"), ref _hideCompleted);
+        Genesis.Widgets.Check(_L("Show rewards from seasonal event quests"), ref _showEventRewards);
+        Genesis.Widgets.Check(_L("Hide unobtainable quests"), ref _hideUnobtainable);
+        Genesis.Widgets.Check(_L("Hide unlocked items"), ref _hideCompleted);
         ImGui.Spacing();
 
         ImGui.BulletText(
-            _L("仅列出不可交易物品（例如飞艇模型可在市场交易，因此不会列出）。"));
+            _L("Tradeable items (like the Wind-up Airship) aren't listed."));
 
         DrawAetheryteGroup();
         DrawChocoboPorterGroup();
-        DrawGroup(_L("副本"), EItemRewardType.Duty);
-        DrawGroup(_L("时尚配饰"), EItemRewardType.FashionAccessory);
+        DrawGroup(_L("Duties"), EItemRewardType.Duty);
+        DrawGroup(_L("Fashion Accessories"), EItemRewardType.FashionAccessory);
         DrawMentorRoulette();
-        DrawGroup(_L("宠物"), EItemRewardType.Minion);
-        DrawGroup(_L("坐骑"), EItemRewardType.Mount);
-        DrawGroup(_L("管弦乐琴乐谱"), EItemRewardType.OrchestrionRoll);
-        DrawGroup(_L("幻卡"), EItemRewardType.TripleTriadCard);
+        DrawGroup(_L("Minions"), EItemRewardType.Minion);
+        DrawGroup(_L("Mounts"), EItemRewardType.Mount);
+        DrawGroup(_L("Orchestrion Rolls"), EItemRewardType.OrchestrionRoll);
+        DrawGroup(_L("Triple Triad Cards"), EItemRewardType.TripleTriadCard);
     }
 
     private readonly List<ChocoboTaxiStand> _taxiStands = dataManager.GetExcelSheet<ChocoboTaxiStand>().ToList();
@@ -63,7 +61,7 @@ internal sealed class QuestRewardComponent
         };
     private unsafe void DrawChocoboPorterGroup()
     {
-        if (!ImGui.CollapsingHeader($"{_T<Addon>(2730)}###RewardChocoboPorter"))
+        if (!Genesis.Widgets.FoldSection($"{_T<Addon>(2730)}###RewardChocoboPorter"))
             return;
         var total = 0;
         var uiState = UIState.Instance();
@@ -118,7 +116,7 @@ internal sealed class QuestRewardComponent
 
     private void DrawAetheryteGroup()
     {
-        if (!ImGui.CollapsingHeader($"{_T<HowTo>(15)}###RewardAetheryte"))
+        if (!Genesis.Widgets.FoldSection($"{_T<HowTo>(15)}###RewardAetheryte"))
             return;
         switch (_aetheryteLoadState)
         {
@@ -147,7 +145,7 @@ internal sealed class QuestRewardComponent
             if (_hideCompleted && aetheryteFunctions.IsAetheryteUnlocked(aetheryteLocation))
                 continue;
             JournalTable.BeginRow();
-            ImGui.Text(AetheryteName(aetheryteLocation));
+            ImGui.Text(AetheryteData.NameOf(aetheryteLocation));
             if (ImGui.IsItemHovered() && aetheryteData.TerritoryIds.TryGetValue(aetheryteLocation, out var territoryId))
             {
                 QstWidgets.Tooltip(TerritoryData.GetNameAndId(territoryId));
@@ -171,7 +169,7 @@ internal sealed class QuestRewardComponent
 
     private void DrawGroup(string label, EItemRewardType type)
     {
-        if (!ImGui.CollapsingHeader($"{label}###Reward{type}"))
+        if (!Genesis.Widgets.FoldSection($"{label}###Reward{type}"))
             return;
 
         using ImRaii.TableDisposable table = journalTable.Begin($"Reward{type}", owned: true);
@@ -217,7 +215,7 @@ internal sealed class QuestRewardComponent
 
     private void DrawMentorRoulette()
     {
-        if (!ImGui.CollapsingHeader(_L("Duty Roulette: Mentor") + "###RewardMentorRoulette"))
+        if (!Genesis.Widgets.FoldSection(_L("Duty Roulette: Mentor") + "###RewardMentorRoulette"))
             return;
 
         using ImRaii.TableDisposable table = journalTable.Begin("RewardMentorRoulette");
@@ -228,7 +226,7 @@ internal sealed class QuestRewardComponent
         [
             .. questData.GetAll().OfType<QuestInfo>()
                 .Where(x => x.QuestId is QuestId && x.CfcUnlock is { MentorRoulette: true })
-                .OrderBy(x => x.QuestId.Value)
+                .OrderBy(x => x.QuestId.Value),
         ];
         if (DrawDutyRows(_mentorQuests.Where(x => !questFunctions.IsQuestUnobtainable(x.QuestId))) == 0)
             DrawNoResults();
@@ -251,12 +249,6 @@ internal sealed class QuestRewardComponent
 
         return total;
     }
-
-    internal static string AetheryteName(EAetheryteLocation location) =>
-        AetheryteConverter.Values.TryGetValue(location, out string? name) ||
-        AethernetShardConverter.Values.TryGetValue(location, out name)
-            ? name
-            : location.ToString();
 
     private static void DrawNoResults()
     {

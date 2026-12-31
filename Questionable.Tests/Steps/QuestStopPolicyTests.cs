@@ -198,6 +198,20 @@ public sealed class QuestStopPolicyTests
     }
 
     [Fact]
+    public void HomeWorld_AsksLifestream()
+    {
+        var configuration = Config();
+        configuration.Stop.Destination = Configuration.EDestination.HomeWorld;
+        List<string> effects = [];
+        var policy = new QuestStopPolicy(configuration, _ => effects.Add("notify"), _ => { }, effects.Add,
+            Substitute.For<IChatGui>(), NullLogger<QuestStopPolicy>.Instance, goHome: () => effects.Add("home"));
+
+        policy.Apply("Skip", true, finished: true);
+
+        Assert.Equal(["notify", "home"], effects);
+    }
+
+    [Fact]
     public void NoLifestream_SkipsTravel()
     {
         var configuration = Config();
@@ -258,7 +272,6 @@ public sealed class QuestStopPolicyTests
 
     [Theory]
     [InlineData(0, null)]
-    [InlineData(1, "/li")]
     [InlineData(2, "/li auto")]
     [InlineData(3, "/li inn")]
     [InlineData(6, "/li apt")]
@@ -355,6 +368,20 @@ public sealed class QuestStopPolicyTests
         Assert.Empty(reports.Notified);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void StuckLimit_PointsAtOwnPath(bool ownPath)
+    {
+        var reports = new Reports(notifySetting: false);
+        Quest quest = TestQuest();
+        Quest.ESource source = ownPath ? Quest.ESource.UserDirectory : Quest.ESource.DownloadedBundle;
+
+        reports.Policy.ReportStuckLimit(new Quest { Id = quest.Id, Root = quest.Root, Info = quest.Info, Source = source }, 3);
+
+        Assert.Equal(ownPath, Assert.Single(reports.Errors).Contains("your own Quests folder", StringComparison.Ordinal));
+    }
+
     private static Quest TestQuest()
     {
         Quest quest = QuestTestData.CreateQuest(new QuestId(500), QuestTestData.Seq(0, new QuestStep()));
@@ -383,7 +410,7 @@ public sealed class QuestStopPolicyTests
         public List<string> Errors => Calls(nameof(IChatGui.PrintError));
 
         private List<string> Calls(string method) => _chat.ReceivedCalls()
-            .Where(call => call.GetMethodInfo().Name == method)
+            .Where(call => string.Equals(call.GetMethodInfo().Name, method, StringComparison.Ordinal))
             .Select(call => (string)call.GetArguments()[0]!)
             .ToList();
     }

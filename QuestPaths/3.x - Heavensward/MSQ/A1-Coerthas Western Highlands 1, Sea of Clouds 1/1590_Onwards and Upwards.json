@@ -8,71 +8,22 @@
   "QuestSequence": [
     {
       "Sequence": 0,
-      "TerritoryId": 419,
-      "Steps": [
-        {
-          "DataId": 1012329,
-          "Position": [-7.309082, 0.0035869647, -0.5036011],
-          "TerritoryId": 433,
-          "InteractionType": "AcceptQuest"
-        }
-      ]
+      "Steps": []
     },
     {
       "Sequence": 1,
-      "TerritoryId": 419,
-      "Steps": [
-        {
-          "Position": [150.12646, -12.623478, -11.738641],
-          "InteractionType": "WalkTo"
-        },
-        {
-          "DataId": 1012353,
-          "InteractionType": "Interact",
-          "DialogueChoices": [
-            {
-              "Type": "YesNo",
-              "Prompt": "TEXT_HEAVNA111_01590_SCENE00007_EVENTAREA_WARP_YESNO_TITLE",
-              "Yes": true
-            }
-          ]
-        }
-      ]
+      "Steps": []
     },
     {
       "Sequence": 2
     },
     {
       "Sequence": 3,
-      "TerritoryId": 401,
-      "Steps": [
-        {
-          "DataId": 1012351,
-          "Position": [-731.1971, -105.26523, 470.54248],
-          "InteractionType": "Interact"
-        }
-      ]
+      "Steps": []
     },
     {
       "Sequence": 255,
-      "TerritoryId": 401,
-      "Steps": [
-        {
-          "InteractionType": "AttuneAetheryte",
-          "Aetheryte": "The Sea of Clouds - Camp Cloudtop"
-        },
-        {
-          "DataId": 1012303,
-          "Position": [-630.5791, -119.631645, 484.33655],
-          "InteractionType": "UnlockTaxiStand",
-          "TaxiStandId": 1179694
-        },
-        {
-          "DataId": 1011952,
-          "Position": [-277.63788, -184.59735, 741.60376],
-          "InteractionType": "CompleteQuest"
-        }
-      ]
+      "Steps": []
     }
   ]
 }

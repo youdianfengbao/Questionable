@@ -12,6 +12,9 @@
       "TerritoryId": 148,
       "Steps": [
         {
+          "InteractionType": "EquipRecommended"
+        },
+        {
           "InteractionType": "PurchaseItem",
           "ItemId": 2653,
           "ItemCount": 1,
@@ -32,7 +35,6 @@
         },
         {
           "DataId": 1000421,
-          "Position": [98.25281, -8, -78.446655],
           "InteractionType": "CompleteQuest",
           "Comment": "All starting gear (except the hat) is ilvl 5 already"
         }

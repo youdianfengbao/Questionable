@@ -5,56 +5,16 @@
   "QuestSequence": [
     {
       "Sequence": 0,
-      "TerritoryId": 138,
-      "Steps": [
-        {
-          "DataId": 1003359,
-          "Position": [263.691, -4.19629, 202.167],
-          "InteractionType": "AcceptQuest",
-          "$": "auto: issuer 1003359 (S'nairoh)"
-        }
-      ]
+      "Steps": []
     },
     {
       "Sequence": 1,
-      "TerritoryId": 138,
-      "Steps": [
-        {
-          "Position": [263.62125, -5.2462654, 207.80981],
-          "InteractionType": "Jump",
-          "JumpDestination": {
-            "Position": [265.9542, -22.750002, 221.74113]
-          },
-          "Comment": "From the 1.x path (jump); MappingTheRealm can't jump",
-          "SkipConditions": {
-            "StepIf": {
-              "NewMappingTheRealm": true
-            }
-          }
-        },
-        {
-          "DataId": 206,
-          "Position": [244.58679, -13.952617, 117.50964],
-          "InteractionType": "Combat",
-          "EnemySpawnType": "OverworldEnemies",
-          "KillEnemyDataIds": [
-            206
-          ],
-          "$": "auto: lua overworld enemies -> 206"
-        }
-      ]
+      "Position": [244.58679, -13.952617, 117.50964],
+      "Steps": []
     },
     {
       "Sequence": 255,
-      "TerritoryId": 138,
-      "Steps": [
-        {
-          "DataId": 1003359,
-          "Position": [263.691, -4.19629, 202.167],
-          "InteractionType": "CompleteQuest",
-          "$": "auto: todo turn-in -> 1003359 (S'nairoh)"
-        }
-      ]
+      "Steps": []
     }
   ]
 }

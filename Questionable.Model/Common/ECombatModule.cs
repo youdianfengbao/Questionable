@@ -9,8 +9,8 @@ public enum ECombatModule
     None,
     BossMod,
     WrathCombo,
-    RotationSolverReborn,
-    AEAssist
+    // 3 was Rotation Solver Reborn and is still in old settings; don't reuse it.
+    AEAssist = 4,
 }
 
 public sealed class CombatModuleConverter() : EnumConverter<ECombatModule>();

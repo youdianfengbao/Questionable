@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using ECommons.ExcelServices;
 using static Questionable.Domain.QuestInfo;
 using static Questionable.Utils.CacheUtils;
@@ -13,10 +14,8 @@ internal sealed class QuestFunctions
     IQuestGameState state,
     AlliedSocietyData alliedSocietyData,
     Configuration configuration,
-    IChatGui chatGui,
     AutoSnipe? autoSnipe = null)
 {
-    internal static readonly int[] WhiteWolfGateQuests = [439, 1080, 3870, 33];
     internal Dictionary<ushort, HashSet<IQuestInfo>> prereqCache = [];
 
     internal void PopulatePrereqCache(ushort topLevelId, IQuestInfo questInfo, int depth = 0)
@@ -53,7 +52,6 @@ internal sealed class QuestFunctions
     internal static bool IsOpeningZone(uint territoryId) => OpeningQuests.ContainsKey(territoryId);
 
     private ushort? _randomCompanyQuest;
-    [SuppressMessage("Security", "CA5394")]
     public QuestReference GetCurrentQuest(bool allowNewMsq = true, bool skipPriority = false)
     {
         QuestReference internalQuest = GetCurrentQuestInternal(allowNewMsq, skipPriority);
@@ -75,11 +73,7 @@ internal sealed class QuestFunctions
 
             if (configuration.General.GrandCompany.Equals(GrandCompany.None))
             {
-                if (_randomCompanyQuest == null)
-                {
-                    Random rand = new();
-                    _randomCompanyQuest = (ushort)(rand.Next() % 2 + 680);
-                }
+                _randomCompanyQuest ??= (ushort)RandomNumberGenerator.GetInt32(680, 682);
                 return new(new QuestId(_randomCompanyQuest.Value), 0, questState);
             }
             return configuration.General.GrandCompany switch
@@ -87,7 +81,7 @@ internal sealed class QuestFunctions
                 GrandCompany.TwinAdder => new(new QuestId(680), 0, questState),
                 GrandCompany.Maelstrom => new(new QuestId(681), 0, questState),
                 GrandCompany.ImmortalFlames => new(new QuestId(682), 0, questState),
-                var _ => QuestReference.NoQuest(MainScenarioQuestState.Unavailable)
+                var _ => QuestReference.NoQuest(MainScenarioQuestState.Unavailable),
             };
         }
 
@@ -96,21 +90,6 @@ internal sealed class QuestFunctions
             ushort chocoboQuest = ChocoboQuest();
             if (chocoboQuest != 0 && !state.IsQuestComplete(chocoboQuest))
                 return new(new QuestId(chocoboQuest), state.GetQuestSequence(chocoboQuest), questState);
-        }
-        else if (WhiteWolfGateQuests.Contains(currentQuest.Value) &&
-                 !state.IsAetheryteUnlocked(EAetheryteLocation.GridaniaWhiteWolfGate))
-        {
-            if (!state.IsAetheryteUnlocked(EAetheryteLocation.GridaniaBlueBadgerGate))
-            {
-                chatGui.Print(_L("This quest uses the White Wolf Gate, which requires that you unlock all aethernet shards in Gridania.\n") +
-                                   _L("This should have happened as part of the quest \"Close to Home\" if starting in Gridania, or \"The Ul'dahn/Lominsan Envoy\" for the other cities.\n") +
-                                   _L("Please unlock the aethernet shards, or complete the current quest sequence manually before continuing."),
-                               CommandHandler.MessageTag, CommandHandler.TagColor);
-                throw new TeleportLockedException("Required aethernet shard not unlocked");
-            }
-
-            QuestId broadeningHorizons = new(802);
-            return new(broadeningHorizons, state.GetQuestSequence(broadeningHorizons.Value), questState);
         }
 
         return internalQuest;
@@ -124,7 +103,7 @@ internal sealed class QuestFunctions
         GrandCompany.TwinAdder => 700,
         GrandCompany.Maelstrom => 701,
         GrandCompany.ImmortalFlames => 702,
-        var _ => 0
+        var _ => 0,
     };
 
     // The Chocobo Issuance costs 200 seals.
@@ -170,12 +149,6 @@ internal sealed class QuestFunctions
                 trackedQuests.Add((currentQuest, sequence));
         }
 
-        if (configuration.General.SkipLowPriorityDuties && trackedQuests.Count > 0)
-        {
-            IReadOnlyList<(uint CfcId, ElementId QuestId, int Sequence)> lowPriorityQuests = catalog.LowPriorityCfcQuests;
-            trackedQuests.RemoveAll(x => lowPriorityQuests.Any(y => x.Quest == y.QuestId && x.Sequence == y.Sequence));
-        }
-
         if (trackedQuests.Count > 0)
         {
             (ElementId firstTrackedQuest, byte firstTrackedSequence) = trackedQuests[0];
@@ -213,7 +186,7 @@ internal sealed class QuestFunctions
                     {
                         sameSocietyQuests.Insert(0, (firstTrackedQuest, firstTrackedSequence));
 
-                        alliedSocietyData.GetCommonNpcs(firstTrackedAlliedSociety,
+                        AlliedSocietyData.GetCommonNpcs(firstTrackedAlliedSociety,
                             out uint[]? normalNpcs,
                             out uint[] _);
 
@@ -274,8 +247,19 @@ internal sealed class QuestFunctions
         if (guide.State == EScenarioGuideState.Loading)
             return (QuestReference.NoQuest(MainScenarioQuestState.LoadingScreen), _L("Loading the Main Scenario Guide"));
 
-        QuestId currentQuest = new(guide.QuestId);
+        QuestId currentQuest = OwnStartQuest(new(guide.QuestId));
         return (new(currentQuest, state.GetQuestSequence(currentQuest.Value), MainScenarioQuestState.Available), $"sq: {currentQuest}");
+    }
+
+    // The game's guide can name another starting class's quest first, which this character never gets (108 for an arcanist).
+    private QuestId OwnStartQuest(QuestId questId)
+    {
+        Job firstClass = (Job)state.FirstClass;
+        return firstClass != Job.ADV && catalog.TryGetQuestInfo(questId, out IQuestInfo? info) &&
+               info is QuestInfo { ClassUnlock: not Job.ADV } &&
+               catalog.MainScenarioQuests.FirstOrDefault(x => x.ClassUnlock == firstClass)?.QuestId is QuestId own
+            ? own
+            : questId;
     }
 
     public (IQuestInfo Quest, short PlayerLevel)? LevelLockedMainScenario()
@@ -286,7 +270,7 @@ internal sealed class QuestFunctions
             !catalog.TryGetQuest(questId, out Quest? quest) || IsQuestAcceptedOrComplete(questId))
             return null;
 
-        short playerLevel = state.CurrentLevel;
+        short playerLevel = state.StoryLevel;
         if (playerLevel == 0 || quest.Info.Level <= playerLevel || !IsReadyToAcceptQuest(questId, ignoreLevel: true))
             return null;
 
@@ -315,19 +299,19 @@ internal sealed class QuestFunctions
             if (potentialQuests.Count > 1)
             {
                 // The agent data can briefly not know the next quest.
-                if (potentialQuests.All(x => x.QuestId.Value is 680 or 681 or 682))
+                if (potentialQuests.TrueForAll(x => x.QuestId.Value is 680 or 681 or 682))
                 {
                     currentQuest = new(681); // The Company You Keep; GetCurrentQuest picks the right one
                 }
-                else if (potentialQuests.Any(x => x.QuestId.Value == 1583))
+                else if (potentialQuests.Exists(x => x.QuestId.Value == 1583))
                     currentQuest = new(1583); // HW: Over the Wall vs. Onwards and Upwards
-                else if (potentialQuests.Any(x => x.QuestId.Value == 2451))
+                else if (potentialQuests.Exists(x => x.QuestId.Value == 2451))
                     currentQuest = new(2451); // SB: A Friend of a Friend in Need vs. A Familiar Face Forgotten
-                else if (potentialQuests.Any(x => x.QuestId.Value == 3282))
+                else if (potentialQuests.Exists(x => x.QuestId.Value == 3282))
                     currentQuest = new(3282); // ShB: In Search of Alphinaud vs. In Search of Alisaie
-                else if (potentialQuests.Any(x => x.QuestId.Value == 4359))
+                else if (potentialQuests.Exists(x => x.QuestId.Value == 4359))
                     currentQuest = new(4359); // EW: Hitting the Books vs. For Thavnair Bound
-                else if (potentialQuests.Any(x => x.QuestId.Value == 4865))
+                else if (potentialQuests.Exists(x => x.QuestId.Value == 4865))
                     currentQuest = new(4865); // DT: To Kozama'uk vs. To Urqopacha
 
                 if (currentQuest.Value == 0)
@@ -350,7 +334,7 @@ internal sealed class QuestFunctions
         if (!IsReadyToAcceptQuest(currentQuest, ignoreLevel: true))
             return (QuestReference.NoQuest(MainScenarioQuestState.Unavailable), _LF("Not ready to accept quest {0}", currentQuest.Value));
 
-        short currentLevel = state.CurrentLevel;
+        short currentLevel = state.StoryLevel;
         if (currentLevel != 0 && catalog.TryGetQuest(currentQuest, out Quest? levelQuest) &&
             levelQuest.Info.Level > currentLevel)
             return (QuestReference.NoQuest(MainScenarioQuestState.Unavailable), _L("Low level"));
@@ -460,7 +444,15 @@ internal sealed class QuestFunctions
         sequence == 255 && catalog.TryGetQuest(new QuestId(questId), out Quest? quest) &&
         quest.FindSequence(255)?.Steps is { Count: > 0 } steps &&
         steps.All(x => x.InteractionType == EInteractionType.CompleteQuest) &&
-        state.CollectGoals(questId).Any(x => x.Count >= 2 && state.ItemCount(x.ItemId) < x.Count);
+        state.CollectGoals(questId).Any(x => x.Count >= 2 && state.ItemCount(x.ItemId) < x.Count &&
+            // Items the path gets itself can be handed in before the last stage (1114).
+            !quest.AllSteps().Any(y => y.Step.ItemId == x.ItemId || y.Step.ItemsToGather.Any(z => z.ItemId == x.ItemId)));
+
+    // Coming back starts the stage over, which only gathering and fishing survive.
+    public bool CanHandInLater(Quest quest, byte sequence, int step) =>
+        sequence == 255 && quest.FindSequence(255)?.Steps is { } steps && step == steps.Count - 1 &&
+        steps.Take(step).All(x => x.InteractionType is EInteractionType.Gather or EInteractionType.Fish) &&
+        IsReadyToCompleteQuest(quest);
 
     public bool OnlyTurnInLeft(Quest quest, byte sequence) =>
         quest.Root.Disabled && sequence == 255 && IsQuestAccepted(quest.Id) && IsReadyToCompleteQuest(quest);
@@ -470,7 +462,7 @@ internal sealed class QuestFunctions
     public List<ElementId> OpenQuests => _openQuests.Get(GetOpenQuests);
 
     private EAlliedSociety CommonTurnIn(ElementId id) =>
-        alliedSocietyData.GetCommonTurnIn(catalog.TryGetQuestInfo(id, out IQuestInfo? info) ? info : null);
+        AlliedSocietyData.GetCommonTurnIn(catalog.TryGetQuestInfo(id, out IQuestInfo? info) ? info : null);
 
     private List<ElementId> GetOpenQuests()
     {
@@ -494,7 +486,7 @@ internal sealed class QuestFunctions
         [
             .. openQuests
                 .OrderByDescending(x => x.Sequence == 255)
-                .Select(x => x.QuestId)
+                .Select(x => x.QuestId),
         ];
     }
 
@@ -517,6 +509,11 @@ internal sealed class QuestFunctions
 
     private CachedValue<List<PriorityQuestInfo>> _nextPriorityQuests = new(ttlSeconds: 2);
     public List<PriorityQuestInfo> NextPriorityQuests => _nextPriorityQuests.Get(GetNextPriorityQuests);
+
+    private CachedValue<List<ElementId>> _startedPriorityQuests = new(ttlSeconds: 2);
+    public List<ElementId> StartedPriorityQuests => _startedPriorityQuests.Get(() =>
+        [.. GetPriorityQuests().Where(x => IsQuestAccepted(x) && !IsSetAside(x))]);
+
     private List<PriorityQuestInfo> GetNextPriorityQuests()
     {
         int gil = state.Gil;
@@ -549,7 +546,7 @@ internal sealed class QuestFunctions
 
                 EAetheryteLocation? firstLockedAetheryte = GetFirstLockedAetheryte(quest, strict: true);
                 if (firstLockedAetheryte != null)
-                    return new(x, _LF("Aetheryte locked: {0}", firstLockedAetheryte));
+                    return new(x, _LF("Aetheryte locked: {0}", AetheryteData.NameOf(firstLockedAetheryte.Value)));
 
                 return new PriorityQuestInfo(x);
             })
@@ -561,14 +558,17 @@ internal sealed class QuestFunctions
     private ElementId? GetClassQuestFirst(ElementId msq)
     {
         if (_classQuestFirst is { } kept && kept.Msq == msq &&
-            (CanContinue(kept.Quest) || NextPriorityQuests.Any(x => x.QuestId == kept.Quest && x.IsAvailable)))
+            (CanContinue(kept.Quest) || NextPriorityQuests.Exists(x => x.QuestId == kept.Quest && x.IsAvailable && !IsSetAside(x.QuestId))))
             return kept.Quest;
         _classQuestFirst = null;
 
-        List<ElementId> classQuests = GetPriorityQuests(onlyClassAndRoleQuests: true);
         QuestStep? msqStart = catalog.TryGetQuest(msq, out Quest? msqData) ? msqData.FindSequence(0)?.FindStep(0) : null;
+        if (!CanReturnTo(msqStart?.TerritoryId))
+            return null;
+
+        List<ElementId> classQuests = GetPriorityQuests(onlyClassAndRoleQuests: true);
         ElementId? pick = classQuests.FirstOrDefault(CanContinue) ?? NextPriorityQuests
-            .Where(x => x.IsAvailable && classQuests.Contains(x.QuestId) && IsFreeClassQuestDetour(x.QuestId, msqStart))
+            .Where(x => x.IsAvailable && classQuests.Contains(x.QuestId) && !IsSetAside(x.QuestId))
             .Select(x => x.QuestId)
             .FirstOrDefault();
         if (pick != null)
@@ -582,14 +582,18 @@ internal sealed class QuestFunctions
 
     // A role quest in a locked zone would hold up the story (3245).
     internal bool CanContinue(ElementId questId) =>
-        IsQuestAccepted(questId) && !IsQuestHidden(questId) &&
+        IsQuestAccepted(questId) && !IsQuestHidden(questId) && !IsSetAside(questId) &&
         !(catalog.TryGetQuest(questId, out Quest? quest) && GetFirstLockedAetheryte(quest, strict: true) != null);
 
     public byte GetQuestSequence(ElementId questId) => state.GetQuestSequence(questId.Value);
 
-    public bool IsFreeClassQuestDetour(ElementId questId, QuestStep? teleportStep) =>
-        catalog.TryGetQuest(questId, out Quest? quest) && quest.FindSequence(0)?.FindStep(0) is { } start &&
-        QuestSelectionController.IsFreeClassQuestDetour(start, state.TerritoryType, teleportStep);
+    // Later zones only open through the story, so leaving one without a teleport back can strand the run.
+    internal bool CanReturnTo(uint? territory) => HasTeleport(state.TerritoryType) || HasTeleport(territory);
+
+    private bool HasTeleport(uint? territory) =>
+        territory is { } zone && QuestSelectionController.CityZones(zone).SelectMany(state.AetherytesIn).Any(state.IsAetheryteUnlocked);
+
+    private bool IsSetAside(ElementId questId) => SetAsideQuests.Contains(questId, GetQuestSequence(questId));
 
     private IEnumerable<(uint From, uint To)> ZoneChanges(Quest quest)
     {
@@ -622,7 +626,7 @@ internal sealed class QuestFunctions
             .. quest.AllSteps()
                 .Select(x => x.Step)
                 .Where(x => x is { InteractionType: EInteractionType.AttuneAetheryte, Aetheryte: not null })
-                .Select(x => x.Aetheryte!.Value)
+                .Select(x => x.Aetheryte!.Value),
         ];
 
         foreach ((uint From, uint To) change in ZoneChanges(quest).Where(x => strict ? !IsOpenWalk(x) : !IsWalk(x)))
@@ -649,7 +653,7 @@ internal sealed class QuestFunctions
                     .Select(a => (a, teleportCosts[(uint)a]))
                     .OrderBy(a => a.Item2)
                     .FirstOrDefault())
-                .Where(x => x.Item2 > 0)
+                .Where(x => x.Item2 > 0),
         ];
         if (teleports.Count == 0)
             return 0;
@@ -672,9 +676,14 @@ internal sealed class QuestFunctions
 
             if (!configuration.Advanced.SkipFeistyLittleChocobo)
                 priorityQuests.Add(new QuestId(1162));
+
+            if (configuration.Advanced.BasicUnlocks)
+                priorityQuests.AddRange(QuestData.BasicUnlocks);
         }
 
-        if (!configuration.Advanced.SkipClassJobQuests)
+        bool classQuests = !configuration.Advanced.SkipClassJobQuests;
+        bool roleQuests = !(configuration.Advanced.SkipRoleQuests ?? configuration.Advanced.SkipClassJobQuests);
+        if (classQuests || roleQuests)
         {
             Job classJob = (Job)state.CurrentClassJobId;
             uint[] shadowbringersChapters = QuestData.AllRoleQuestChapters.Select(x => x[0]).ToArray();
@@ -690,12 +699,12 @@ internal sealed class QuestFunctions
                         }
 
                         if (shadowbringersChapters.Contains(questInfo.NewGamePlusChapter))
-                            return !QuestData.FinalShadowbringersRoleQuests.Any(IsQuestComplete);
+                            return roleQuests && !QuestData.FinalShadowbringersRoleQuests.Any(IsQuestComplete);
 
                         if (QuestData.AllRoleQuestChapters.Any(y => y.Contains(questInfo.NewGamePlusChapter)))
                             return false;
 
-                        return true;
+                        return classQuests;
                     })
                     .Select(x => x.QuestId));
             }
@@ -744,7 +753,7 @@ internal sealed class QuestFunctions
 
         if (!ignoreLevel)
         {
-            short currentLevel = state.CurrentLevel;
+            short currentLevel = info is { IsMainScenarioQuest: true } ? state.StoryLevel : state.CurrentLevel;
             if (currentLevel != 0 && quest != null && quest.Info.Level > currentLevel)
                 return false;
         }
@@ -905,7 +914,7 @@ internal sealed class QuestFunctions
         // The story moves the player into new zones itself (4860).
         if (!questInfo.IsMainScenarioQuest && catalog.TryGetQuest(questId, out Quest? quest) &&
             GetFirstLockedAetheryte(quest) is EAetheryteLocation firstLockedAetheryte)
-            lockedReason.Add(_LF("Aetheryte locked: {0}", firstLockedAetheryte));
+            lockedReason.Add(_LF("Aetheryte locked: {0}", AetheryteData.NameOf(firstLockedAetheryte)));
 
         if (QuestData.SpecialPrerequisites.TryGetValue(questId.Value, out QuestPrerequisite? prerequisite) &&
             prerequisite.GetUnmetReason(state) is { } unmetReason)
@@ -985,7 +994,7 @@ internal sealed class QuestFunctions
             (EExpansionVersion)state.MaxExpansion == EExpansionVersion.Shadowbringers &&
             (new ushort[]
             {
-                1432, 1433, 1434
+                1432, 1433, 1434,
             }).Contains(questId.Value))
             return true;
 
@@ -1096,19 +1105,4 @@ internal sealed class QuestFunctions
     public EGrandCompanyRank GetGrandCompanyRank() => (EGrandCompanyRank)state.GrandCompanyRank;
 
     public bool IsMainScenarioComplete() => IsQuestComplete(catalog.LastMainScenarioQuestId);
-}
-
-public class TeleportLockedException : Exception
-{
-    public TeleportLockedException()
-    {
-    }
-
-    public TeleportLockedException(string message, Exception innerException) : base(message, innerException)
-    {
-    }
-
-    public TeleportLockedException(string message) : base(message)
-    {
-    }
 }

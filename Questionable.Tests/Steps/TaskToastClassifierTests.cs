@@ -62,6 +62,13 @@ public sealed class TaskToastClassifierTests
         Assert.Equal(expected, classifier.IsTooFarAway(text));
     }
 
+    [Theory]
+    [InlineData("Target not in line of sight.", true)]
+    [InlineData("Too far away.", false)]
+    public void OutOfSight_IsItsOwnRow(string text, bool expected) =>
+        Assert.Equal(expected, new TaskToastClassifier(null, new Regex("^Action canceled\\.$"), null,
+            outOfSightText: "Target not in line of sight.").IsOutOfSight(text));
+
     [Fact]
     public void NoTooFarRows_MatchNothing() =>
         Assert.False(TaskRunnerFixture.CreateToasts().IsTooFarAway("Too far away."));
@@ -95,5 +102,27 @@ public sealed class TaskToastClassifierTests
             busyTexts: ["Cannot execute at this time.", "Target is preoccupied. Unable to interact."]);
 
         Assert.Equal(expected, classifier.IsBusy(text));
+    }
+
+    [Theory]
+    [InlineData("Target is preoccupied. Unable to interact.", true)]
+    [InlineData("Cannot execute at this time.", false)]
+    public void WalkingNpc_OnlyItsOwnText(string text, bool expected)
+    {
+        var classifier = new TaskToastClassifier(null, new Regex("^Action canceled\\.$"), null,
+            walkingText: "Target is preoccupied. Unable to interact.");
+
+        Assert.Equal(expected, classifier.IsWalking(text));
+    }
+
+    [Theory]
+    [InlineData("Unable to use the set of gladiator's plundered arms (Lv. 15). You cannot carry more than one plundered falchion.", true)]
+    [InlineData("Unable to use at this time.", false)]
+    public void ItemRefusal_OnlyItsOwnTexts(string text, bool expected)
+    {
+        var classifier = new TaskToastClassifier(null, new Regex("^Action canceled\\.$"), null,
+            itemRefusedRegexes: [null, new Regex(@"Unable to use (.*)\. You cannot carry more than one (.*)\.")]);
+
+        Assert.Equal(expected, classifier.IsItemRefused(text));
     }
 }

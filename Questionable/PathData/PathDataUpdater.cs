@@ -20,6 +20,7 @@ internal sealed class PathDataUpdater : IDisposable, IAsyncDisposable
     private readonly Func<int> _questCount;
     private readonly Func<Action, Task> _runOnFrameworkThread;
     private readonly Action _reload;
+    private readonly Func<Task> _loading;
     private readonly Func<HttpClient> _createHttpClient;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
     private readonly ILogger<PathDataUpdater> _logger;
@@ -41,7 +42,7 @@ internal sealed class PathDataUpdater : IDisposable, IAsyncDisposable
         IFramework framework,
         ILogger<PathDataUpdater> logger)
         : this(pluginInterface, configuration, () => questRegistry.Count,
-            action => framework.RunOnFrameworkThread(action), questRegistry.Reload, logger)
+            action => framework.RunOnFrameworkThread(action), () => questRegistry.Reload(), logger, loading: () => questRegistry.Loading)
     {
     }
 
@@ -53,13 +54,15 @@ internal sealed class PathDataUpdater : IDisposable, IAsyncDisposable
         Action reload,
         ILogger<PathDataUpdater> logger,
         Func<HttpClient>? createHttpClient = null,
-        Func<TimeSpan, CancellationToken, Task>? delay = null)
+        Func<TimeSpan, CancellationToken, Task>? delay = null,
+        Func<Task>? loading = null)
     {
         _pluginInterface = pluginInterface;
         _configuration = configuration;
         _questCount = questCount;
         _runOnFrameworkThread = runOnFrameworkThread;
         _reload = reload;
+        _loading = loading ?? (() => Task.CompletedTask);
         _createHttpClient = createHttpClient ?? (() => new HttpClient { Timeout = TimeSpan.FromSeconds(30) });
         _delay = delay ?? ((duration, token) => Task.Delay(duration, token));
         _logger = logger;
@@ -91,7 +94,9 @@ internal sealed class PathDataUpdater : IDisposable, IAsyncDisposable
         }
     }
 
-    public void Dispose()
+    public void Dispose() => Stop();
+
+    internal void Stop()
     {
         lock (_lifetimeLock)
         {
@@ -106,7 +111,7 @@ internal sealed class PathDataUpdater : IDisposable, IAsyncDisposable
     {
         lock (_lifetimeLock)
         {
-            Dispose();
+            Stop();
             return new(_disposeTask ??= DrainAsync());
         }
     }
@@ -167,7 +172,7 @@ internal sealed class PathDataUpdater : IDisposable, IAsyncDisposable
 
     private void DiscardStaleBundle()
     {
-        if (_configuration.PathData.BundlePluginVersion == _pluginVersion)
+        if (string.Equals(_configuration.PathData.BundlePluginVersion, _pluginVersion, StringComparison.Ordinal))
             return;
 
         string bundlePath = PathDataBundle.GetFilePath(_pluginInterface);
@@ -178,7 +183,11 @@ internal sealed class PathDataUpdater : IDisposable, IAsyncDisposable
                 File.Delete(bundlePath);
                 _logger.LogInformation("Discarded path bundle from a previous plugin version");
             }
-            catch (Exception e)
+            catch (IOException e)
+            {
+                _logger.LogWarning(e, "Could not delete the stale path bundle");
+            }
+            catch (UnauthorizedAccessException e)
             {
                 _logger.LogWarning(e, "Could not delete the stale path bundle");
             }
@@ -268,6 +277,7 @@ internal sealed class PathDataUpdater : IDisposable, IAsyncDisposable
         // CN: 强制指定通道时不比较已安装版本，确保按下按钮一定重新拉取
         if (channel == null && manifest.DataVersion <= _configuration.PathData.InstalledDataVersion)
         {
+            await _loading().WaitAsync(_shutdownToken).ConfigureAwait(false);
             int questCount = 0;
             await OnGameThread(() => questCount = _questCount()).ConfigureAwait(false);
             if (questCount >= 500)
@@ -282,7 +292,7 @@ internal sealed class PathDataUpdater : IDisposable, IAsyncDisposable
         }
 
         if (!Uri.TryCreate(manifest.BundleUrl, UriKind.Absolute, out var bundleUri) ||
-                bundleUri.Scheme != Uri.UriSchemeHttps ||
+!string.Equals(bundleUri.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal) ||
                 !AllowedHosts.Contains(bundleUri.Host))
         {
             Status = _L("Update check failed: bundle download URL is invalid");
@@ -341,7 +351,8 @@ internal sealed class PathDataUpdater : IDisposable, IAsyncDisposable
         finally
         {
             try { File.Delete(tempPath); }
-            catch (Exception e) { _logger.LogWarning(e, "Could not remove temporary path data bundle"); }
+            catch (IOException e) { _logger.LogWarning(e, "Could not remove temporary path data bundle"); }
+            catch (UnauthorizedAccessException e) { _logger.LogWarning(e, "Could not remove temporary path data bundle"); }
         }
 
         _logger.LogInformation("Installed path data bundle (data version {DataVersion})", manifest.DataVersion);

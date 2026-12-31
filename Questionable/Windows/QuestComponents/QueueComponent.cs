@@ -75,21 +75,18 @@ internal sealed class QueueComponent
         _lastKnownJob = currentJob;
 
         bool empty = _questController.PriorityManager.IsEmpty;
-        using (QstWidgets.Card())
+        using (QstWidgets.Section(_L("Quests to do first:").TrimEnd(':', '：')))
         {
-            ImGui.TextColored(QstTheme.TextMuted, _L("Quests to do first:"));
-            Genesis.Widgets.HelpMarker(_L("Order: this list, then class, primal and raid quests, then quests you track in the Duty List, then the story."));
-            ImGui.Spacing();
-
+            Genesis.Widgets.TextWrapped(_L("Order: this list, then class, primal and raid quests, then quests you track in the Duty List, then the story."), QstTheme.TextMuted);
             bool canInterrupt = _questController.PriorityManager.CanInterrupt;
-            if (Genesis.Widgets.SwitchRow(_L("Interrupt the current quest"), ref canInterrupt,
+            if (Genesis.Widgets.CheckRow(_L("Interrupt the current quest"), ref canInterrupt,
                     _L("When on, quests added here take over once the current quest heads to another zone. Class quests and a few story quests always finish first.\nWhen off, they wait until the current quest is done.\nTurns back on when the plugin restarts.")))
                 _questController.PriorityManager.CanInterrupt = canInterrupt;
             _questSelector.DrawSelection();
             DrawSavedLists();
         }
 
-        using (Genesis.Widgets.Card(empty ? null : _LF("Current list ({0}):", _questController.PriorityManager.Quests.Count)))
+        using (QstWidgets.Section(_LF("Current list ({0}):", _questController.PriorityManager.Quests.Count).TrimEnd(':', '：')))
         {
             if (empty)
                 ImGui.TextColored(QstTheme.TextMuted, _L("No quests yet. Add one above or pick a saved list."));
@@ -98,8 +95,9 @@ internal sealed class QueueComponent
         }
 
         DrawStartButton();
+        QstWidgets.SameLineIfFits(ImGuiComponents.GetIconButtonWithTextWidth(FontAwesomeIcon.Broom, _L("Clean up")));
         _openQuestCleanUp.DrawButton();
-        using (ImRaii.Disabled(_questController.PriorityManager.IsEmpty))
+        if (!_questController.PriorityManager.IsEmpty)
         {
             string removeLabel = _L("Remove finished quests");
             QstWidgets.SameLineIfFits(ImGuiComponents.GetIconButtonWithTextWidth(FontAwesomeIcon.Eraser, removeLabel));
@@ -259,7 +257,7 @@ internal sealed class QueueComponent
                 ImGui.TextDisabled(_L("Yours"));
                 foreach (string name in userLists.Keys)
                 {
-                    if (ImGui.Selectable(name, _selectedPresetName == name))
+                    if (ImGui.Selectable(name, string.Equals(_selectedPresetName, name, StringComparison.Ordinal)))
                         PickPreset(name, empty);
                 }
 
@@ -273,7 +271,7 @@ internal sealed class QueueComponent
                 using var indent = ImRaii.PushIndent();
                 foreach (PriorityPresets.Preset preset in group)
                 {
-                    if (ImGui.Selectable(preset.Short ?? preset.Name, _selectedPresetName == preset.Name))
+                    if (ImGui.Selectable(preset.Short ?? preset.Name, string.Equals(_selectedPresetName, preset.Name, StringComparison.Ordinal)))
                         PickPreset(preset.Name, empty);
                     if (preset.Hint != null && ImGui.IsItemHovered())
                         QstWidgets.Tooltip(preset.Hint);
@@ -363,7 +361,7 @@ internal sealed class QueueComponent
         ImGui.InputTextWithHint("##PresetName", _L("Name..."), ref _presetName, 128);
 
         string name = _presetName.Trim();
-        bool isBuiltIn = _presets.BuiltIn.Any(x => x.Name == name);
+        bool isBuiltIn = _presets.BuiltIn.Any(x => string.Equals(x.Name, name, StringComparison.Ordinal));
         bool exists = userLists.ContainsKey(name);
         using (ImRaii.Disabled(name.Length == 0 || isBuiltIn || (exists && !ImGui.IsKeyDown(ImGuiKey.ModCtrl))))
         {
@@ -393,7 +391,7 @@ internal sealed class QueueComponent
         using (ImRaii.Disabled(_questController.PriorityManager.IsEmpty || _questController.IsRunning ||
                                _questController.HasExternalOperation))
         {
-            if (QstWidgets.BigButton(FontAwesomeIcon.Play, _L("Start"), Genesis.Widgets.Available))
+            if (Genesis.Widgets.PrimaryButton(_L("Start")))
             {
                 if (_characterRun.StartsList)
                     _characterRun.Start();
@@ -415,7 +413,7 @@ internal sealed class QueueComponent
 
         if (_presets.TryGetByName(name, out List<ElementId>? quests))
             _questController.PriorityManager.Import(quests);
-        _jobQuestsReplace = name == _presets.JobQuestsName ? replace : null;
+        _jobQuestsReplace = string.Equals(name, _presets.JobQuestsName, StringComparison.Ordinal) ? replace : null;
         _jobQuestsLoaded = [.. _questController.PriorityManager.Quests.Select(x => x.Id)];
     }
 

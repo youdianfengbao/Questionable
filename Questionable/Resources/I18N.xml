@@ -479,12 +479,11 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Validation/Validators/BasicSequenceValidator.cs -->
-    <Key>Instant quest should not have any sequences after the start</Key>
-    <Value lang="en">Instant quest should not have any sequences after the start</Value>
-    <Value lang="ja-jp">インスタントクエストには開始後のシーケンスが存在しないはずです</Value>
-    <Value lang="zh-cn">即时任务在开始后不应有序列</Value>
-    <Value lang="zh-tw">即時任務在開始後不應有序列</Value>
-    <Value lang="ko">즉시 퀘스트는 시작 후에 시퀀스가 없어야 합니다</Value>
+    <Key>This quest ends as soon as it's accepted, so its path shouldn't have later sequences</Key>
+    <Value lang="en">This quest ends as soon as it's accepted, so its path shouldn't have later sequences</Value>
+    <Value lang="ja-jp">このクエストは受注するとすぐに完了するため、パスにその後のシーケンスは不要です</Value>
+    <Value lang="zh-cn">此任务接受后立即完成，因此路径中不应有后续序列</Value>
+    <Value lang="zh-tw">此任務接受後立即完成，因此路徑中不應有後續序列</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Validation/Validators/BasicSequenceValidator.cs -->
@@ -560,12 +559,11 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Validation/Validators/QuestBattleValidator.cs -->
-    <Key>Single player instance {0} not used</Key>
-    <Value lang="en">Single player instance {0} not used</Value>
-    <Value lang="ja-jp">シングルプレイヤーインスタンス {0} は使用されていません</Value>
-    <Value lang="zh-cn">单人副本 {0} 未使用</Value>
-    <Value lang="zh-tw">單人副本 {0} 未使用</Value>
-    <Value lang="ko">싱글 플레이어 인스턴스 {0}이(가) 사용되지 않았습니다</Value>
+    <Key>No step in the path starts quest battle {0}</Key>
+    <Value lang="en">No step in the path starts quest battle {0}</Value>
+    <Value lang="ja-jp">クエストバトル {0} を開始するステップがパスにありません</Value>
+    <Value lang="zh-cn">路径中没有步骤开始任务战斗 {0}</Value>
+    <Value lang="zh-tw">路徑中沒有步驟開始任務戰鬥 {0}</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Validation/Validators/UniqueQuestBattleValidator.cs -->
@@ -632,7 +630,7 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/JournalProgressWindow.cs -->
-    <!-- Found in: ../Questionable/Windows/QuestComponents/QuickAccessComponent.cs -->
+    <!-- Found in: ../Questionable/Windows/QuestWindow.cs -->
     <Key>Journal Progress</Key>
     <Value lang="en">Journal Progress</Value>
     <Value lang="ja-jp">ジャーナル進捗</Value>
@@ -678,7 +676,6 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/QuestWindow.cs -->
-    <!-- Found in: ../Questionable/Windows/QuestComponents/QuickAccessComponent.cs -->
     <!-- Found in: ../Questionable/Windows/JournalComponents/QuestJournalUtils.cs -->
     <Key>Priority Quests</Key>
     <Value lang="en">Priority Quests</Value>
@@ -715,8 +712,8 @@
     <Value lang="ko">끌어서 순서 변경</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
     <!-- Found in: ../Questionable/Windows/ConfigComponents/StopConditionComponent.cs -->
+    <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
     <!-- Found in: ../Questionable/Windows/QuestComponents/QueueComponent.cs -->
     <Key>Clear all</Key>
     <Value lang="en">Clear all</Value>
@@ -726,9 +723,9 @@
     <Value lang="ko">모두 지우기</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
     <!-- Found in: ../Questionable/Windows/ConfigComponents/ConfigComponent.cs -->
     <!-- Found in: ../Questionable/Windows/ConfigComponents/StopConditionComponent.cs -->
+    <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
     <!-- Found in: ../Questionable/Windows/QuestComponents/QueueComponent.cs -->
     <Key>Hold CTRL to enable this button.</Key>
     <Value lang="en">Hold CTRL to enable this button.</Value>
@@ -831,9 +828,9 @@
   <Entry>
     <!-- Found in: ../Questionable/Windows/QuestSelectionWindow.cs -->
     <!-- Found in: ../Questionable/Windows/ConfigComponents/DutyConfigComponent.cs -->
-    <!-- Found in: ../Questionable/Windows/JournalComponents/ContentProgressComponent.cs -->
-    <!-- Found in: ../Questionable/Windows/JournalComponents/JournalTable.cs -->
     <!-- Found in: ../Questionable/Windows/JournalComponents/CustomDeliveryComponent.cs -->
+    <!-- Found in: ../Questionable/Windows/JournalComponents/JournalTable.cs -->
+    <!-- Found in: ../Questionable/Windows/JournalComponents/ContentProgressComponent.cs -->
     <Key>Name</Key>
     <Value lang="en">Name</Value>
     <Value lang="ja-jp">名前</Value>
@@ -920,9 +917,10 @@
     <Value lang="ko">시퀀스</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestReportsWindow.cs -->
     <!-- Found in: ../Questionable/Windows/PathEditorWindow.cs -->
+    <!-- Found in: ../Questionable/Windows/QuestReportsWindow.cs -->
     <!-- Found in: ../Questionable/Windows/QuestValidationWindow.cs -->
+    <!-- Found in: ../Questionable/Windows/QuestSimWindow.cs -->
     <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
     <Key>Step</Key>
     <Value lang="en">Step</Value>
@@ -1179,12 +1177,35 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
-    <Key>Optional quests</Key>
-    <Value lang="en">Optional quests</Value>
-    <Value lang="ja-jp">任意のクエスト</Value>
-    <Value lang="zh-cn">可选任务</Value>
-    <Value lang="zh-tw">可選任務</Value>
-    <Value lang="ko">선택 퀘스트</Value>
+    <Key>Needed for the main story</Key>
+    <Value lang="en">Needed for the main story</Value>
+    <Value lang="ja-jp">メインストーリーに必要</Value>
+    <Value lang="zh-cn">主线剧情所需</Value>
+    <Value lang="zh-tw">主線劇情所需</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
+    <Key>With one of these off, you have to do those quests yourself before Heavensward.</Key>
+    <Value lang="en">With one of these off, you have to do those quests yourself before Heavensward.</Value>
+    <Value lang="ja-jp">どちらかをオフにすると、蒼天のイシュガルドに進む前にそのクエストを自分で済ませる必要があります。</Value>
+    <Value lang="zh-cn">关闭其中一项后，须在进入苍穹之禁城之前自行完成那些任务。</Value>
+    <Value lang="zh-tw">關閉其中一項後，須在進入蒼天伊修加爾德之前自行完成那些任務。</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
+    <Key>Extras along the way</Key>
+    <Value lang="en">Extras along the way</Value>
+    <Value lang="ja-jp">途中で進める追加クエスト</Value>
+    <Value lang="zh-cn">顺路完成的额外任务</Value>
+    <Value lang="zh-tw">順路完成的額外任務</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
+    <Key>Custom deliveries, delivery moogles, levequests, job unlocks and more are presets in Priority Quests.</Key>
+    <Value lang="en">Custom deliveries, delivery moogles, levequests, job unlocks and more are presets in Priority Quests.</Value>
+    <Value lang="ja-jp">お得意様取引、デリバリーモーグリ、リーヴクエスト、ジョブ解放などは「優先クエスト」のプリセットにあります。</Value>
+    <Value lang="zh-cn">老主顾交易、莫古力邮递、理符任务、职业解锁等可在“优先任务”的预设中找到。</Value>
+    <Value lang="zh-tw">老主顧交易、莫古力郵遞、理符任務、職業解鎖等可在「優先任務」的預設中找到。</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
@@ -1197,12 +1218,43 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
-    <Key>Pick up class/job/role quests</Key>
-    <Value lang="en">Pick up class/job/role quests</Value>
-    <Value lang="ja-jp">クラス/ジョブ/ロールクエストを受注する</Value>
-    <Value lang="zh-cn">接取职业/特职/职能任务</Value>
-    <Value lang="zh-tw">接取職業/特職/職能任務</Value>
-    <Value lang="ko">클래스/직업/역할 퀘스트 진행</Value>
+    <Key>Pick up class and job quests</Key>
+    <Value lang="en">Pick up class and job quests</Value>
+    <Value lang="ja-jp">クラス/ジョブクエストを受注する</Value>
+    <Value lang="zh-cn">接取职业/特职任务</Value>
+    <Value lang="zh-tw">接取職業/特職任務</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
+    <Key>Pick up role quests</Key>
+    <Value lang="en">Pick up role quests</Value>
+    <Value lang="ja-jp">ロールクエストを受注する</Value>
+    <Value lang="zh-cn">接取职能任务</Value>
+    <Value lang="zh-tw">接取職能任務</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
+    <Key>The Shadowbringers role quests for your current job, until you finish one role's story.</Key>
+    <Value lang="en">The Shadowbringers role quests for your current job, until you finish one role's story.</Value>
+    <Value lang="ja-jp">現在のジョブの漆黒のヴィランズのロールクエストです。いずれかのロールの物語を終えるまで受注します。</Value>
+    <Value lang="zh-cn">当前职业的暗影之逆焰职能任务，直到完成其中一个职能的剧情。</Value>
+    <Value lang="zh-tw">目前職業的5.x職能任務，直到完成其中一個職能的劇情。</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
+    <Key>Pick up basic unlocks</Key>
+    <Value lang="en">Pick up basic unlocks</Value>
+    <Value lang="ja-jp">基本機能の開放クエストを受注する</Value>
+    <Value lang="zh-cn">接取基础功能解锁任务</Value>
+    <Value lang="zh-tw">接取基礎功能解鎖任務</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
+    <Key>Four short quests at level 15-19: 'Color Your World' (dyes), 'If I Had a Glamour' (glamour), 'Rising to the Challenge' (challenge log) and 'Marvelously Mutable Materia' (materia).</Key>
+    <Value lang="en">Four short quests at level 15-19: 'Color Your World' (dyes), 'If I Had a Glamour' (glamour), 'Rising to the Challenge' (challenge log) and 'Marvelously Mutable Materia' (materia).</Value>
+    <Value lang="ja-jp">レベル15～19の短いクエスト4つです：染色、武具投影、挑戦手帳、マテリア。</Value>
+    <Value lang="zh-cn">4个15-19级的短任务：染色、武具投影、挑战笔记和魔晶石。</Value>
+    <Value lang="zh-tw">4個15-19級的短任務：染色、武具投影、挑戰筆記和魔晶石。</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
@@ -1242,7 +1294,6 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/DebugConfigComponent.cs -->
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
     <Key>Prevent quest completion</Key>
     <Value lang="en">Prevent quest completion</Value>
     <Value lang="ja-jp">クエスト完了を防ぐ</Value>
@@ -1278,20 +1329,22 @@
     <Value lang="ko">나마즈오: 채집보다 제작 직업 우선</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
-    <Key>Use Dalamud theme</Key>
-    <Value lang="en">Use Dalamud theme</Value>
-    <Value lang="ja-jp">Dalamudのテーマを使う</Value>
-    <Value lang="zh-cn">使用 Dalamud 主题</Value>
-    <Value lang="zh-tw">使用 Dalamud 主題</Value>
+    <!-- Found in: ../Questionable/Windows/Common/Ui/QstWidgets.cs -->
+    <Key>{0} theme</Key>
+    <Value lang="en">{0} theme</Value>
+    <Value lang="ja-jp">{0}テーマ</Value>
+    <Value lang="zh-cn">{0} 主题</Value>
+    <Value lang="zh-tw">{0} 主題</Value>
+    <Value lang="ko">{0} 테마</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
-    <Key>Shows Questionable in the colors of your own Dalamud theme instead of its grey and coral.</Key>
-    <Value lang="en">Shows Questionable in the colors of your own Dalamud theme instead of its grey and coral.</Value>
-    <Value lang="ja-jp">Questionableをグレーとコーラルではなく、お使いのDalamudテーマの色で表示します。</Value>
-    <Value lang="zh-cn">用你自己的 Dalamud 主题颜色显示 Questionable，而不是灰色配珊瑚色。</Value>
-    <Value lang="zh-tw">用你自己的 Dalamud 主題顏色顯示 Questionable，而不是灰色配珊瑚色。</Value>
+    <!-- Found in: ../Questionable/Windows/Common/Ui/QstWidgets.cs -->
+    <Key>Dalamud theme: the colors you set in Dalamud</Key>
+    <Value lang="en">Dalamud theme: the colors you set in Dalamud</Value>
+    <Value lang="ja-jp">Dalamudテーマ：Dalamudで設定した色</Value>
+    <Value lang="zh-cn">Dalamud 主题：使用你在 Dalamud 中设置的颜色</Value>
+    <Value lang="zh-tw">Dalamud 主題：使用你在 Dalamud 中設定的顏色</Value>
+    <Value lang="ko">Dalamud 테마: Dalamud에서 설정한 색상</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
@@ -1422,7 +1475,6 @@
     <Value lang="ko">안전할 때 제한 해제로 임무 진행</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Windows/ConfigComponents/DebugConfigComponent.cs -->
     <!-- Found in: ../Questionable/Windows/ConfigComponents/DutyConfigComponent.cs -->
     <!-- Found in: ../Questionable/Windows/ConfigComponents/QuestBattleConfigComponent.cs -->
     <Key>Options</Key>
@@ -1651,15 +1703,6 @@
     <Value lang="ko">퀘스트 진행</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
-    <Key>This affects the following dungeons and raids:</Key>
-    <Value lang="en">This affects the following dungeons and raids:</Value>
-    <Value lang="ja-jp">この設定は以下のダンジョンとレイドに影響します：</Value>
-    <Value lang="zh-cn">此设置会影响以下迷宫和大型任务：</Value>
-    <Value lang="zh-tw">此設定會影響以下迷宮和大型任務：</Value>
-    <Value lang="ko">이 설정은 다음 던전과 레이드에 영향을 미칩니다:</Value>
-  </Entry>
-  <Entry>
     <!-- Found in: ../Questionable/Controller/GameUi/YesNoChoiceHandler.cs -->
     <Key>Confirmed going over a currency cap; the excess was discarded.</Key>
     <Value lang="en">Confirmed going over a currency cap; the excess was discarded.</Value>
@@ -1770,12 +1813,12 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/PluginConfigComponent.cs -->
-    <Key>Open installer</Key>
-    <Value lang="en">Open installer</Value>
-    <Value lang="ja-jp">インストーラーを開く</Value>
-    <Value lang="zh-cn">打开安装器</Value>
-    <Value lang="zh-tw">開啟安裝程式</Value>
-    <Value lang="ko">설치 관리자 열기</Value>
+    <Key>Enable</Key>
+    <Value lang="en">Enable</Value>
+    <Value lang="ja-jp">有効にする</Value>
+    <Value lang="zh-cn">启用</Value>
+    <Value lang="zh-tw">啟用</Value>
+    <Value lang="ko">켜기</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/PluginConfigComponent.cs -->
@@ -1977,6 +2020,7 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/StopConditionComponent.cs -->
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
     <!-- Found in: ../Questionable/Windows/JournalComponents/QuestJournalUtils.cs -->
     <Key>Stop</Key>
     <Value lang="en">Stop</Value>
@@ -1996,7 +2040,6 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/StopConditionComponent.cs -->
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
     <Key>(Current: {0})</Key>
     <Value lang="en">(Current: {0})</Value>
     <Value lang="ja-jp">（現在: {0}）</Value>
@@ -2006,6 +2049,7 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/JournalProgressWindow.cs -->
+    <!-- Found in: ../Questionable/Windows/JournalComponents/AlliedSocietyComponent.cs -->
     <Key>Allied Societies</Key>
     <Value lang="en">Allied Societies</Value>
     <Value lang="ja-jp">友好部族</Value>
@@ -2092,8 +2136,8 @@
     <Value lang="ko">퀘스트 및 카테고리 검색</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Windows/JournalComponents/ContentProgressComponent.cs -->
     <!-- Found in: ../Questionable/Windows/JournalComponents/JournalTable.cs -->
+    <!-- Found in: ../Questionable/Windows/JournalComponents/ContentProgressComponent.cs -->
     <Key>Completed</Key>
     <Value lang="en">Completed</Value>
     <Value lang="ja-jp">完了済み</Value>
@@ -2184,8 +2228,8 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/QuestSelectionWindow.cs -->
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ARealmRebornComponent.cs -->
     <!-- Found in: ../Questionable/Windows/QuestComponents/EventInfoComponent.cs -->
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ARealmRebornComponent.cs -->
     <!-- Found in: ../Questionable/Windows/JournalComponents/QuestJournalUtils.cs -->
     <Key>Add to Priority Quests</Key>
     <Value lang="en">Add to Priority Quests</Value>
@@ -2342,6 +2386,150 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Questing stops when:</Key>
+    <Value lang="en">Questing stops when:</Value>
+    <Value lang="ja-jp">次の場合にクエスト進行を停止します：</Value>
+    <Value lang="zh-cn">出现以下情况时停止任务：</Value>
+    <Value lang="zh-tw">出現以下情況時停止任務：</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>You reach level {0} (now {1})</Key>
+    <Value lang="en">You reach level {0} (now {1})</Value>
+    <Value lang="ja-jp">レベル {0} に到達（現在 {1}）</Value>
+    <Value lang="zh-cn">达到 {0} 级（当前 {1} 级）</Value>
+    <Value lang="zh-tw">達到 {0} 級（目前 {1} 級）</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>You reach level {0}</Key>
+    <Value lang="en">You reach level {0}</Value>
+    <Value lang="ja-jp">レベル {0} に到達</Value>
+    <Value lang="zh-cn">达到 {0} 级</Value>
+    <Value lang="zh-tw">達到 {0} 級</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>You finish '{0}'</Key>
+    <Value lang="en">You finish '{0}'</Value>
+    <Value lang="ja-jp">「{0}」を完了</Value>
+    <Value lang="zh-cn">完成“{0}”</Value>
+    <Value lang="zh-tw">完成「{0}」</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>You accept '{0}'</Key>
+    <Value lang="en">You accept '{0}'</Value>
+    <Value lang="ja-jp">「{0}」を受注</Value>
+    <Value lang="zh-cn">接受“{0}”</Value>
+    <Value lang="zh-tw">接受「{0}」</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>A quest is ready to hand in, so you can do that yourself</Key>
+    <Value lang="en">A quest is ready to hand in, so you can do that yourself</Value>
+    <Value lang="ja-jp">クエストが報告できる状態になった（報告は自分で行います）</Value>
+    <Value lang="zh-cn">任务可以提交时（由你自己提交）</Value>
+    <Value lang="zh-tw">任務可以提交時（由你自己提交）</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Continues with a quest preset when:</Key>
+    <Value lang="en">Continues with a quest preset when:</Value>
+    <Value lang="ja-jp">次の場合はクエストプリセットに進みます：</Value>
+    <Value lang="zh-cn">出现以下情况时继续执行任务预设：</Value>
+    <Value lang="zh-tw">出現以下情況時繼續執行任務預設：</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>You can change this in Settings &gt; Stopping.</Key>
+    <Value lang="en">You can change this in Settings &gt; Stopping.</Value>
+    <Value lang="ja-jp">「設定 &gt; 停止中」で変更できます。</Value>
+    <Value lang="zh-cn">可在“设置 &gt; 停止中”中更改。</Value>
+    <Value lang="zh-tw">可在「設定 &gt; 停止中」中變更。</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>During the story, Questionable also does your class quests and other useful quests by itself. You don't have to do anything.</Key>
+    <Value lang="en">During the story, Questionable also does your class quests and other useful quests by itself. You don't have to do anything.</Value>
+    <Value lang="ja-jp">メインクエストを進めながら、クラスクエストなどの役立つクエストも自動で進めます。操作は必要ありません。</Value>
+    <Value lang="zh-cn">在推进主线时，Questionable 还会自动完成职业任务和其他有用的任务，你无需操作。</Value>
+    <Value lang="zh-tw">在推進主線時，Questionable 還會自動完成職業任務和其他有用的任務，你無需操作。</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>None are ready right now.</Key>
+    <Value lang="en">None are ready right now.</Value>
+    <Value lang="ja-jp">今すぐ進められるものはありません。</Value>
+    <Value lang="zh-cn">目前没有可进行的任务。</Value>
+    <Value lang="zh-tw">目前沒有可進行的任務。</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Already started:</Key>
+    <Value lang="en">Already started:</Value>
+    <Value lang="ja-jp">受注済み：</Value>
+    <Value lang="zh-cn">已接受：</Value>
+    <Value lang="zh-tw">已接受：</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>This is the current quest</Key>
+    <Value lang="en">This is the current quest</Value>
+    <Value lang="ja-jp">現在進行中のクエストです</Value>
+    <Value lang="zh-cn">这是当前任务</Value>
+    <Value lang="zh-tw">這是目前任務</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Continues before the next story quest</Key>
+    <Value lang="en">Continues before the next story quest</Value>
+    <Value lang="ja-jp">次のメインクエストの前に続きを進めます</Value>
+    <Value lang="zh-cn">将在下一个主线任务之前继续</Value>
+    <Value lang="zh-tw">將在下一個主線任務之前繼續</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Continues when it's at the top of your duty list</Key>
+    <Value lang="en">Continues when it's at the top of your duty list</Value>
+    <Value lang="ja-jp">クエストリストの一番上にあるときに続きを進めます</Value>
+    <Value lang="zh-cn">位于任务列表最上方时继续</Value>
+    <Value lang="zh-tw">位於任務列表最上方時繼續</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Up next:</Key>
+    <Value lang="en">Up next:</Value>
+    <Value lang="ja-jp">次に進めるクエスト：</Value>
+    <Value lang="zh-cn">接下来：</Value>
+    <Value lang="zh-tw">接下來：</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Can't start yet:</Key>
+    <Value lang="en">Can't start yet:</Value>
+    <Value lang="ja-jp">まだ開始できません：</Value>
+    <Value lang="zh-cn">暂时无法开始：</Value>
+    <Value lang="zh-tw">暫時無法開始：</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>The next time the story moves to another zone, or before the next story quest</Key>
+    <Value lang="en">The next time the story moves to another zone, or before the next story quest</Value>
+    <Value lang="ja-jp">次にメインクエストが別のエリアに移るとき、または次のメインクエストの前</Value>
+    <Value lang="zh-cn">主线剧情下次前往其他区域时，或下一个主线任务之前</Value>
+    <Value lang="zh-tw">主線劇情下次前往其他區域時，或下一個主線任務之前</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>The next time the story moves to another zone</Key>
+    <Value lang="en">The next time the story moves to another zone</Value>
+    <Value lang="ja-jp">次にメインクエストが別のエリアに移るとき</Value>
+    <Value lang="zh-cn">主线剧情下次前往其他区域时</Value>
+    <Value lang="zh-tw">主線劇情下次前往其他區域時</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
     <Key>New version available!</Key>
     <Value lang="en">New version available!</Value>
     <Value lang="ja-jp">新しいバージョンが利用可能です！</Value>
@@ -2369,15 +2557,6 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
-    <Key>Manual (no active quest)</Key>
-    <Value lang="en">Manual (no active quest)</Value>
-    <Value lang="ja-jp">手動（アクティブなクエストなし）</Value>
-    <Value lang="zh-cn">手动（无进行中的任务）</Value>
-    <Value lang="zh-tw">手動（無進行中的任務）</Value>
-    <Value lang="ko">수동 (활성 퀘스트 없음)</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
     <Key>Simulated quest: </Key>
     <Value lang="en">Simulated quest: </Value>
     <Value lang="ja-jp">シミュレートクエスト：</Value>
@@ -2395,43 +2574,7 @@
     <Value lang="ko">{0} ({1}) / {2} / {3}</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
-    <Key>Quest: </Key>
-    <Value lang="en">Quest: </Value>
-    <Value lang="ja-jp">クエスト：</Value>
-    <Value lang="zh-cn">任务：</Value>
-    <Value lang="zh-tw">任務：</Value>
-    <Value lang="ko">퀘스트: </Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
-    <Key>Stop conditions:</Key>
-    <Value lang="en">Stop conditions:</Value>
-    <Value lang="ja-jp">停止条件：</Value>
-    <Value lang="zh-cn">停止条件：</Value>
-    <Value lang="zh-tw">停止條件：</Value>
-    <Value lang="ko">중지 조건:</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
-    <Key>Stop at level {0}</Key>
-    <Value lang="en">Stop at level {0}</Value>
-    <Value lang="ja-jp">レベル {0} で停止</Value>
-    <Value lang="zh-cn">达到等级 {0} 时停止</Value>
-    <Value lang="zh-tw">達到等級 {0} 時停止</Value>
-    <Value lang="ko">레벨 {0}에서 중지</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
-    <Key>(Current: {0} - Reached!)</Key>
-    <Value lang="en">(Current: {0} - Reached!)</Value>
-    <Value lang="ja-jp">（現在: {0} - 達成！）</Value>
-    <Value lang="zh-cn">（当前：{0} - 已达到！）</Value>
-    <Value lang="zh-tw">（目前：{0} - 已達到！）</Value>
-    <Value lang="ko">(현재: {0} - 도달!)</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <!-- Found in: ../Questionable/Windows/ConfigComponents/StopConditionComponent.cs -->
     <Key>Stop after completing any of these quests:</Key>
     <Value lang="en">Stop after completing any of these quests:</Value>
     <Value lang="ja-jp">以下のクエストのいずれかを完了後に停止：</Value>
@@ -2440,22 +2583,13 @@
     <Value lang="ko">다음 퀘스트 중 하나를 완료한 후 중지:</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <!-- Found in: ../Questionable/Windows/ConfigComponents/StopConditionComponent.cs -->
     <Key>Stop after accepting any of these quests:</Key>
     <Value lang="en">Stop after accepting any of these quests:</Value>
     <Value lang="ja-jp">以下のクエストのいずれかを受注後に停止：</Value>
     <Value lang="zh-cn">接受以下任一任务后停止：</Value>
     <Value lang="zh-tw">接受以下任一任務後停止：</Value>
     <Value lang="ko">다음 퀘스트 중 하나를 수락한 후 중지:</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
-    <Key>(none)</Key>
-    <Value lang="en">(none)</Value>
-    <Value lang="ja-jp">（なし）</Value>
-    <Value lang="zh-cn">（无）</Value>
-    <Value lang="zh-tw">（無）</Value>
-    <Value lang="ko">(선택 안 함)</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
@@ -2504,51 +2638,6 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
-    <Key>Cancel scheduled stop after current quest.</Key>
-    <Value lang="en">Cancel scheduled stop after current quest.</Value>
-    <Value lang="ja-jp">現在のクエスト完了後の停止予約をキャンセル。</Value>
-    <Value lang="zh-cn">取消当前任务完成后的计划停止。</Value>
-    <Value lang="zh-tw">取消目前任務完成後的計劃停止。</Value>
-    <Value lang="ko">현재 퀘스트 완료 후 예약된 중지를 취소합니다.</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
-    <Key>Stop after the current quest completes.</Key>
-    <Value lang="en">Stop after the current quest completes.</Value>
-    <Value lang="ja-jp">現在のクエスト完了後に停止。</Value>
-    <Value lang="zh-cn">当前任务完成后停止。</Value>
-    <Value lang="zh-tw">目前任務完成後停止。</Value>
-    <Value lang="ko">현재 퀘스트 완료 후 중지합니다.</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
-    <Key>Cancel scheduled stop after accepting the next quest.</Key>
-    <Value lang="en">Cancel scheduled stop after accepting the next quest.</Value>
-    <Value lang="ja-jp">次のクエスト受注後の停止予約をキャンセル。</Value>
-    <Value lang="zh-cn">取消接受下一个任务后的计划停止。</Value>
-    <Value lang="zh-tw">取消接受下一個任務後的計劃停止。</Value>
-    <Value lang="ko">다음 퀘스트 수락 후 예약된 중지를 취소합니다.</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
-    <Key>Stop after accepting the next quest.</Key>
-    <Value lang="en">Stop after accepting the next quest.</Value>
-    <Value lang="ja-jp">次のクエスト受注後に停止。</Value>
-    <Value lang="zh-cn">接受下一个任务后停止。</Value>
-    <Value lang="zh-tw">接受下一個任務後停止。</Value>
-    <Value lang="ko">다음 퀘스트 수락 후 중지합니다.</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
-    <Key>Skip</Key>
-    <Value lang="en">Skip</Value>
-    <Value lang="ja-jp">スキップ</Value>
-    <Value lang="zh-cn">跳过</Value>
-    <Value lang="zh-tw">跳過</Value>
-    <Value lang="ko">건너뛰기</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
     <Key>Skip the current step of the quest path.</Key>
     <Value lang="en">Skip the current step of the quest path.</Value>
     <Value lang="ja-jp">クエストパスの現在のステップをスキップ。</Value>
@@ -2593,7 +2682,9 @@
     <Value lang="ko">단계: {0} / {1}</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestSimWindow.cs -->
     <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <!-- Found in: ../Questionable/Controller/QuestStarter.cs -->
     <Key>Clear sim</Key>
     <Value lang="en">Clear sim</Value>
     <Value lang="ja-jp">シムをクリア</Value>
@@ -2791,6 +2882,7 @@
     <Value lang="ko">이벤트</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Windows/UiUtils.cs -->
     <!-- Found in: ../Questionable/Windows/QuestComponents/QuestTooltipComponent.cs -->
     <Key>Repeatable</Key>
     <Value lang="en">Repeatable</Value>
@@ -2919,6 +3011,7 @@
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/NotificationConfigComponent.cs -->
     <!-- Found in: ../Questionable/Windows/JournalComponents/QuestLinesComponent.cs -->
+    <!-- Found in: ../Questionable/Windows/JournalComponents/RedoComponent.cs -->
     <Key>None</Key>
     <Value lang="en">None</Value>
     <Value lang="ja-jp">なし</Value>
@@ -2955,21 +3048,12 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/QuestComponents/QuickAccessComponent.cs -->
-    <Key>Rebuild navmesh</Key>
-    <Value lang="en">Rebuild navmesh</Value>
-    <Value lang="ja-jp">ナビメッシュを再構築</Value>
-    <Value lang="zh-cn">重建导航网格</Value>
-    <Value lang="zh-tw">重建導航網格</Value>
-    <Value lang="ko">Navmesh 다시빌드</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/QuickAccessComponent.cs -->
-    <Key>vnavmesh is not available. Please install it first.</Key>
-    <Value lang="en">vnavmesh is not available. Please install it first.</Value>
-    <Value lang="ja-jp">vnavmeshが利用できません。先にインストールしてください。</Value>
-    <Value lang="zh-cn">vnavmesh 不可用。请先安装它。</Value>
-    <Value lang="zh-tw">vnavmesh 不可用。請先安裝它。</Value>
-    <Value lang="ko">vnavmesh를 사용할 수 없습니다. 먼저 설치하십시오.</Value>
+    <Key>MappingTheRealm is not available. Please install it first.</Key>
+    <Value lang="en">MappingTheRealm is not available. Please install it first.</Value>
+    <Value lang="ja-jp">MappingTheRealmが利用できません。先にインストールしてください。</Value>
+    <Value lang="zh-cn">MappingTheRealm 不可用。请先安装它。</Value>
+    <Value lang="zh-tw">MappingTheRealm 不可用。請先安裝它。</Value>
+    <Value lang="ko">MappingTheRealm를 사용할 수 없습니다. 먼저 설치하십시오.</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/QuestComponents/QuickAccessComponent.cs -->
@@ -2981,16 +3065,7 @@
     <Value lang="ko">이 버튼을 활성화하려면 CTRL 키를 누른 상태로 유지하십시오. 내비메시를 재구성하는 데는 다소 시간이 걸립니다.</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/QuickAccessComponent.cs -->
-    <Key>Reload data</Key>
-    <Value lang="en">Reload data</Value>
-    <Value lang="ja-jp">データを再読み込み</Value>
-    <Value lang="zh-cn">重新加载数据</Value>
-    <Value lang="zh-tw">重新載入資料</Value>
-    <Value lang="ko">데이터 새로고침</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/QuickAccessComponent.cs -->
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
     <Key>Stuck?</Key>
     <Value lang="en">Stuck?</Value>
     <Value lang="ja-jp">スタックしていますか？</Value>
@@ -3075,7 +3150,7 @@
     <Value lang="ko">한국어</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Windows/ConfigComponents/DebugConfigComponent.cs -->
+    <!-- Found in: ../Questionable/Windows/ConfigWindow.cs -->
     <Key>About</Key>
     <Value lang="en">About</Value>
     <Value lang="ja-jp">概要</Value>
@@ -3232,6 +3307,7 @@
     <Value lang="ko">이 설정은 플러그인을 다시 로드한 후에 적용됩니다.</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Windows/ConfigComponents/StopConditionComponent.cs -->
     <!-- Found in: ../Questionable/Windows/JournalComponents/JournalTable.cs -->
     <Key>Level</Key>
     <Value lang="en">Level</Value>
@@ -3259,9 +3335,9 @@
     <Value lang="ko">배달원 레벨</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Functions/QuestFunctions.cs -->
     <!-- Found in: ../Questionable/Windows/ConfigWindow.cs -->
     <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
+    <!-- Found in: ../Questionable/Functions/QuestFunctions.cs -->
     <Key>Retainers</Key>
     <Value lang="en">Retainers</Value>
     <Value lang="ja-jp">リテイナー</Value>
@@ -3288,6 +3364,7 @@
     <Value lang="ko">보상 아이템 사용</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Windows/WhatsNew.cs -->
     <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
     <Key>Automatically open redeemable items (coffers, minions, emotes, etc.)</Key>
     <Value lang="en">Automatically open redeemable items (coffers, minions, emotes, etc.)</Value>
@@ -3385,15 +3462,6 @@
     <Value lang="zh-cn">此角色尚未解锁昔日重现模式</Value>
     <Value lang="zh-tw">此角色尚未解鎖昔日重現模式</Value>
     <Value lang="ko">이 캐릭터는 아직 NG+를 해금하지 않았습니다</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Functions/QuestFunctions.cs -->
-    <Key>Please unlock the aethernet shards, or complete the current quest sequence manually before continuing.</Key>
-    <Value lang="en">Please unlock the aethernet shards, or complete the current quest sequence manually before continuing.</Value>
-    <Value lang="ja-jp">エーテライトを解放するか、現在のクエストシーケンスを手動で完了してから続けてください。</Value>
-    <Value lang="zh-cn">请先解锁以太之光，或在继续前手动完成当前任务序列。</Value>
-    <Value lang="zh-tw">請先解鎖乙太之光，或在繼續前手動完成目前任務序列。</Value>
-    <Value lang="ko">도시 에테라이트를 해금하거나, 계속하기 전에 현재 퀘스트 시퀀스를 직접 완료하세요.</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
@@ -3602,6 +3670,7 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/PathEditorWindow.cs -->
+    <!-- Found in: ../Questionable/Windows/QuestSimWindow.cs -->
     <Key>Sequence {0}</Key>
     <Value lang="en">Sequence {0}</Value>
     <Value lang="ja-jp">シーケンス {0}</Value>
@@ -3728,8 +3797,8 @@
     <Value lang="ko">캡처</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/CreationUtilsComponent.cs -->
     <!-- Found in: ../Questionable/Windows/PathEditorComponents/StepCaptureComponent.cs -->
+    <!-- Found in: ../Questionable/Windows/QuestComponents/CreationUtilsComponent.cs -->
     <Key>Interaction type detected from the target's nameplate icon.</Key>
     <Value lang="en">Interaction type detected from the target's nameplate icon.</Value>
     <Value lang="ja-jp">ターゲットのネームプレートアイコンからインタラクションタイプを検出しました。</Value>
@@ -3819,6 +3888,7 @@
     <Value lang="ko">정지 거리</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestSimWindow.cs -->
     <!-- Found in: ../Questionable/Windows/PathEditorComponents/StepFormComponent.cs -->
     <Key>Comment</Key>
     <Value lang="en">Comment</Value>
@@ -4010,16 +4080,8 @@
     <Value lang="ko">게임에 이 퀘스트를 포기하도록 요청</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
-    <Key>This quest is accepted, but is hidden in your Journal.</Key>
-    <Value lang="en">This quest is accepted, but is hidden in your Journal.</Value>
-    <Value lang="ja-jp">このクエストは受注済みですが、ジャーナルには表示されていません。</Value>
-    <Value lang="zh-cn">此任务已接受,但在任务日志中被隐藏。</Value>
-    <Value lang="zh-tw">此任務已接受,但在任務日誌中被隱藏。</Value>
-    <Value lang="ko">이 퀘스트는 수락되었지만 저널에 숨겨져 있습니다.</Value>
-  </Entry>
-  <Entry>
     <!-- Found in: ../Questionable/Windows/QuestComponents/QueueComponent.cs -->
+    <!-- Found in: ../Questionable/Windows/JournalComponents/JournalTable.cs -->
     <Key>Accept only: Questionable picks this quest up but doesn't do it. It's accepted before any other quest here is completed.</Key>
     <Value lang="en">Accept only: Questionable picks this quest up but doesn't do it. It's accepted before any other quest here is completed.</Value>
     <Value lang="ja-jp">受注のみ：Questionableはこのクエストを受注しますが、進めません。ここにある他のクエストを完了する前に受注します。</Value>
@@ -4226,8 +4288,9 @@
     <Value lang="ko">정리할 진행 중인 퀘스트가 없습니다.</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Windows/Common/OpenQuestCleanUp.cs -->
+    <!-- Found in: ../Questionable/Windows/QuestComponents/QueueComponent.cs -->
     <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <!-- Found in: ../Questionable/Windows/Common/OpenQuestCleanUp.cs -->
     <Key>Clean up</Key>
     <Value lang="en">Clean up</Value>
     <Value lang="ja-jp">クリーンアップ</Value>
@@ -4254,8 +4317,8 @@
     <Value lang="ko">완료한 퀘스트 숨기기</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Windows/JournalComponents/QuestRewardComponent.cs -->
     <!-- Found in: ../Questionable/Windows/JournalComponents/QuestJournalUtils.cs -->
+    <!-- Found in: ../Questionable/Windows/JournalComponents/QuestRewardComponent.cs -->
     <Key>Hide unobtainable quests</Key>
     <Value lang="en">Hide unobtainable quests</Value>
     <Value lang="ja-jp">取得不可能なクエストを非表示</Value>
@@ -4337,8 +4400,8 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/QuestReportsWindow.cs -->
-    <!-- Found in: ../Questionable/Windows/JournalComponents/QuestRewardComponent.cs -->
     <!-- Found in: ../Questionable/Windows/JournalComponents/RedoComponent.cs -->
+    <!-- Found in: ../Questionable/Windows/JournalComponents/QuestRewardComponent.cs -->
     <Key>Loading...</Key>
     <Value lang="en">Loading...</Value>
     <Value lang="ja-jp">読み込み中…</Value>
@@ -4426,15 +4489,6 @@
     <Value lang="zh-cn">在 {0} 结束</Value>
     <Value lang="zh-tw">{0} 後結束</Value>
     <Value lang="ko">{0} 후 종료</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
-    <Key>Pending</Key>
-    <Value lang="en">Pending</Value>
-    <Value lang="ja-jp">保留中</Value>
-    <Value lang="zh-cn">等待中</Value>
-    <Value lang="zh-tw">待處理</Value>
-    <Value lang="ko">대기 중</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/PathData/PathDataUpdater.cs -->
@@ -4527,6 +4581,7 @@
     <Value lang="ko">캐릭터 목록: {0}@{1} ({2}/{3}), {4}</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Windows/ConfigComponents/ProfilesConfigComponent.cs -->
     <!-- Found in: ../Questionable/Controller/CharacterRun.cs -->
     <Key>Lifestream is needed to switch characters.</Key>
     <Value lang="en">Lifestream is needed to switch characters.</Value>
@@ -4797,8 +4852,8 @@
     <Value lang="ko">현재 퀘스트가 없습니다.</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Controller/DailiesController.cs -->
     <!-- Found in: ../Questionable/Windows/JournalComponents/AlliedSocietyComponent.cs -->
+    <!-- Found in: ../Questionable/Controller/DailiesController.cs -->
     <Key>Do dailies</Key>
     <Value lang="en">Do dailies</Value>
     <Value lang="ja-jp">デイリーを実行</Value>
@@ -4897,6 +4952,7 @@
     <Value lang="ko">{1}에 맞는 레벨 {0} 직업이 없습니다.</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Windows/JournalComponents/AlliedSocietyComponent.cs -->
     <!-- Found in: ../Questionable/Controller/DailiesController.cs -->
     <Key>Not accepted - {0}: {1}</Key>
     <Value lang="en">Not accepted - {0}: {1}</Value>
@@ -4996,6 +5052,7 @@
     <Value lang="ko">{0}에는 자동으로 진행할 수 없는 퀘스트 전투가 있습니다. 직접 진행하세요.</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Windows/JournalComponents/AlliedSocietyComponent.cs -->
     <!-- Found in: ../Questionable/Controller/DailiesController.cs -->
     <Key>{0}: {1}</Key>
     <Value lang="en">{0}: {1}</Value>
@@ -5111,8 +5168,9 @@
     <Value lang="ko">이 퀘스트 경로 수정 돕기: </Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Controller/QuestReporter.cs -->
     <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <!-- Found in: ../Questionable/Windows/JournalComponents/QuestJournalUtils.cs -->
+    <!-- Found in: ../Questionable/Controller/QuestReporter.cs -->
     <Key>Thanks, your report was sent.</Key>
     <Value lang="en">Thanks, your report was sent.</Value>
     <Value lang="ja-jp">ご報告ありがとうございます。送信しました。</Value>
@@ -5128,6 +5186,14 @@
     <Value lang="zh-cn">[发送报告]</Value>
     <Value lang="zh-tw">[傳送報告]</Value>
     <Value lang="ko">[보고 보내기]</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Controller/QuestStarter.cs -->
+    <Key>'Jumps and drops' is off in MappingTheRealm, so some quests can't reach their target. Turn it on in its settings, or type /mtr groundjumps on.</Key>
+    <Value lang="en">'Jumps and drops' is off in MappingTheRealm, so some quests can't reach their target. Turn it on in its settings, or type /mtr groundjumps on.</Value>
+    <Value lang="ja-jp">MappingTheRealmの「ジャンプと飛び降り」がオフのため、一部のクエストで目的地に到達できません。MappingTheRealmの設定でオンにするか、/mtr groundjumps on と入力してください。</Value>
+    <Value lang="zh-cn">MappingTheRealm 的“跳跃和下落”已关闭，因此部分任务无法到达目标。请在其设置中开启，或输入 /mtr groundjumps on。</Value>
+    <Value lang="zh-tw">MappingTheRealm 的「跳躍和下落」已關閉，因此部分任務無法到達目標。請在其設定中開啟，或輸入 /mtr groundjumps on。</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/QuestStarter.cs -->
@@ -5184,8 +5250,8 @@
     <Value lang="ko">저널 진행도의 '단골 납품' 페이지에서 납품할 NPC를 체크하세요.</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Controller/QuestStopPolicy.cs -->
     <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
+    <!-- Found in: ../Questionable/Controller/QuestStopPolicy.cs -->
     <Key>Apartment</Key>
     <Value lang="en">Apartment</Value>
     <Value lang="ja-jp">アパルトメント</Value>
@@ -5276,8 +5342,8 @@
     <Value lang="ko">고향 서버</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Controller/QuestStopPolicy.cs -->
     <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
+    <!-- Found in: ../Questionable/Controller/QuestStopPolicy.cs -->
     <Key>Inn room</Key>
     <Value lang="en">Inn room</Value>
     <Value lang="ja-jp">宿屋</Value>
@@ -5405,6 +5471,14 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/QuestStopPolicy.cs -->
+    <Key>Stopped: still stuck on '{0}' after {1} retries. This quest uses the path in your own Quests folder, which may be out of date. Remove that file, press 'Reload data' and try again.</Key>
+    <Value lang="en">Stopped: still stuck on '{0}' after {1} retries. This quest uses the path in your own Quests folder, which may be out of date. Remove that file, press 'Reload data' and try again.</Value>
+    <Value lang="ja-jp">停止しました: 「{0}」は{1}回再試行しても進みません。このクエストは自分のQuestsフォルダーのパスを使用しており、古い可能性があります。そのファイルを削除し、「クエストデータを再読み込み」を押してもう一度お試しください。</Value>
+    <Value lang="zh-cn">已停止：“{0}”重试{1}次后仍然卡住。此任务使用的是你自己Quests文件夹中的路径，可能已过时。请删除该文件，按“重新加载任务数据”后再试。</Value>
+    <Value lang="zh-tw">已停止：「{0}」重試{1}次後仍然卡住。此任務使用的是你自己Quests資料夾中的路徑，可能已過時。請刪除該檔案，按「重新載入任務資料」後再試。</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Controller/QuestStopPolicy.cs -->
     <Key>Stopped: still stuck on '{0}' after {1} retries. Report it with Stuck? if it keeps happening.</Key>
     <Value lang="en">Stopped: still stuck on '{0}' after {1} retries. Report it with Stuck? if it keeps happening.</Value>
     <Value lang="ja-jp">停止：{1}回再試行後も「{0}」で進行不能です。続く場合は「スタックしていますか？」で報告してください。</Value>
@@ -5414,12 +5488,11 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/QuestStopPolicy.cs -->
-    <Key>Stopped: the {0} quest(s) left wait on a duty AutoDuty won't run. Run it yourself, then press Start.</Key>
-    <Value lang="en">Stopped: the {0} quest(s) left wait on a duty AutoDuty won't run. Run it yourself, then press Start.</Value>
-    <Value lang="ja-jp">停止しました：残りの{0}件のクエストはAutoDutyが実行しないコンテンツ待ちです。自分で攻略してから「開始」を押してください。</Value>
-    <Value lang="zh-cn">已停止：剩余的 {0} 个任务正在等待 AutoDuty 不会运行的副本。请自行完成后点击“开始”。</Value>
-    <Value lang="zh-tw">已停止：剩餘的 {0} 個任務正在等待 AutoDuty 不會執行的副本。請自行完成後點擊「開始」。</Value>
-    <Value lang="ko">중단했습니다: 남은 퀘스트 {0}개가 AutoDuty가 진행하지 않는 임무를 기다리고 있습니다. 직접 진행한 뒤 '시작'을 누르세요.</Value>
+    <Key>Stopped: the {0} quest(s) left wait on something you have to do or get. Hover "set aside" in the main window to see what.</Key>
+    <Value lang="en">Stopped: the {0} quest(s) left wait on something you have to do or get. Hover "set aside" in the main window to see what.</Value>
+    <Value lang="ja-jp">停止しました：残りの{0}件のクエストは、あなたが行うか入手するものを待っています。メイン画面の「保留中」にカーソルを合わせると内容を確認できます。</Value>
+    <Value lang="zh-cn">已停止：剩余的 {0} 个任务需要您先完成或取得某些东西。将鼠标悬停在主窗口的“已暂置”上即可查看。</Value>
+    <Value lang="zh-tw">已停止：剩餘的 {0} 個任務需要您先完成或取得某些東西。將滑鼠停在主視窗的「已暫置」上即可查看。</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/QuestStopPolicy.cs -->
@@ -5510,6 +5583,86 @@
     <Value lang="zh-cn">初学者学堂的课程结束了，但没有获得初学者戒指。将继续进行，本次会话中不会再尝试。</Value>
     <Value lang="zh-tw">初學者學堂的課程結束了，但沒有獲得初學者戒指。將繼續進行，本次工作階段中不會再嘗試。</Value>
     <Value lang="ko">초보자의 집 교육이 새내기 반지 없이 끝났습니다. 계속 진행하며 이번 세션에서는 다시 시도하지 않습니다.</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Controller/Steps/Shared/Meld.cs -->
+    <Key>1 grade I materia of any kind</Key>
+    <Value lang="en">1 grade I materia of any kind</Value>
+    <Value lang="ja-jp">マテリア（グレードI）を種類を問わず1個</Value>
+    <Value lang="zh-cn">任意种类的 1 级魔晶石 1 个</Value>
+    <Value lang="zh-tw">任意種類的 1 級魔晶石 1 個</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Controller/Steps/Shared/Meld.cs -->
+    <Key>Couldn't meld {0}. Meld it yourself, then restart Questionable.</Key>
+    <Value lang="en">Couldn't meld {0}. Meld it yourself, then restart Questionable.</Value>
+    <Value lang="ja-jp">{0}にマテリアを装着できませんでした。自分で装着してから、Questionableを再開してください。</Value>
+    <Value lang="zh-cn">无法为{0}镶嵌魔晶石。请自行镶嵌，然后重新启动 Questionable。</Value>
+    <Value lang="zh-tw">無法為{0}鑲嵌魔晶石。請自行鑲嵌，然後重新啟動 Questionable。</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Controller/Steps/Shared/Meld.cs -->
+    <Key>Melding isn't unlocked yet. '{0}' unlocks it and needs a crafter at level {1}</Key>
+    <Value lang="en">Melding isn't unlocked yet. '{0}' unlocks it and needs a crafter at level {1}</Value>
+    <Value lang="ja-jp">マテリア装着がまだ開放されていません。「{0}」で開放され、レベル{1}のクラフターが必要です</Value>
+    <Value lang="zh-cn">尚未解锁魔晶石镶嵌。任务“{0}”可以解锁，需要 {1} 级的能工巧匠</Value>
+    <Value lang="zh-tw">尚未解鎖魔晶石鑲嵌。任務「{0}」可以解鎖，需要 {1} 級的能工巧匠</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Controller/Steps/Shared/Meld.cs -->
+    <Key>Melding isn't unlocked yet. Unlock it, then restart Questionable.</Key>
+    <Value lang="en">Melding isn't unlocked yet. Unlock it, then restart Questionable.</Value>
+    <Value lang="ja-jp">マテリア装着がまだ開放されていません。開放してから、Questionableを再開してください。</Value>
+    <Value lang="zh-cn">尚未解锁魔晶石镶嵌。请先解锁，然后重新启动 Questionable。</Value>
+    <Value lang="zh-tw">尚未解鎖魔晶石鑲嵌。請先解鎖，然後重新啟動 Questionable。</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Controller/Steps/Shared/Meld.cs -->
+    <Key>Melding {0} could fail, so Questionable leaves it to you. Meld it, then restart Questionable.</Key>
+    <Value lang="en">Melding {0} could fail, so Questionable leaves it to you. Meld it, then restart Questionable.</Value>
+    <Value lang="ja-jp">{0}へのマテリア装着は失敗する可能性があるため、Questionableは行いません。自分で装着してから、Questionableを再開してください。</Value>
+    <Value lang="zh-cn">为{0}镶嵌魔晶石可能会失败，因此 Questionable 交由您处理。请镶嵌后重新启动 Questionable。</Value>
+    <Value lang="zh-tw">為{0}鑲嵌魔晶石可能會失敗，因此 Questionable 交由您處理。請鑲嵌後重新啟動 Questionable。</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Controller/Steps/Shared/Meld.cs -->
+    <Key>Melding {0} needs a crafter at level {1}</Key>
+    <Value lang="en">Melding {0} needs a crafter at level {1}</Value>
+    <Value lang="ja-jp">{0}へのマテリア装着には、レベル{1}のクラフターが必要です</Value>
+    <Value lang="zh-cn">为{0}镶嵌魔晶石需要 {1} 级的能工巧匠</Value>
+    <Value lang="zh-tw">為{0}鑲嵌魔晶石需要 {1} 級的能工巧匠</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Controller/Steps/Shared/Meld.cs -->
+    <Key>Setting '{0}' aside: {1}. Questionable carries on with other quests and comes back once that's sorted.</Key>
+    <Value lang="en">Setting '{0}' aside: {1}. Questionable carries on with other quests and comes back once that's sorted.</Value>
+    <Value lang="ja-jp">「{0}」を保留します：{1}。Questionableは他のクエストを進め、解決したら戻ります。</Value>
+    <Value lang="zh-cn">暂时搁置“{0}”：{1}。Questionable 会继续其他任务，解决后再返回。</Value>
+    <Value lang="zh-tw">暫時擱置「{0}」：{1}。Questionable 會繼續其他任務，解決後再返回。</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Controller/Steps/Shared/Meld.cs -->
+    <Key>The melding window for {0} didn't open. Meld it yourself, then restart Questionable.</Key>
+    <Value lang="en">The melding window for {0} didn't open. Meld it yourself, then restart Questionable.</Value>
+    <Value lang="ja-jp">{0}のマテリア装着画面が開きませんでした。自分で装着してから、Questionableを再開してください。</Value>
+    <Value lang="zh-cn">{0}的魔晶石镶嵌窗口没有打开。请自行镶嵌，然后重新启动 Questionable。</Value>
+    <Value lang="zh-tw">{0}的魔晶石鑲嵌視窗沒有開啟。請自行鑲嵌，然後重新啟動 Questionable。</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Controller/Steps/Shared/Meld.cs -->
+    <Key>Unlocking melding first, then back to '{0}'.</Key>
+    <Value lang="en">Unlocking melding first, then back to '{0}'.</Value>
+    <Value lang="ja-jp">先にマテリア装着を開放してから、「{0}」に戻ります。</Value>
+    <Value lang="zh-cn">先解锁魔晶石镶嵌，然后返回“{0}”。</Value>
+    <Value lang="zh-tw">先解鎖魔晶石鑲嵌，然後返回「{0}」。</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Controller/Steps/Shared/Meld.cs -->
+    <Key>You still need {0}</Key>
+    <Value lang="en">You still need {0}</Value>
+    <Value lang="ja-jp">まだ{0}が必要です</Value>
+    <Value lang="zh-cn">您还需要{0}</Value>
+    <Value lang="zh-tw">您還需要{0}</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/Steps/Interactions/Duty.cs -->
@@ -5720,6 +5873,24 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Data/QuestPrerequisite.cs -->
+    <Key>Needs the repeatable Komra quests ({0}/{1})</Key>
+    <Value lang="en">Needs the repeatable Komra quests ({0}/{1})</Value>
+    <Value lang="ja-jp">コメラの村の繰り返しクエストが必要 ({0}/{1})</Value>
+    <Value lang="zh-cn">需要完成古姆拉村的可重复任务 ({0}/{1})</Value>
+    <Value lang="zh-tw">需要完成古姆拉村的可重複任務 ({0}/{1})</Value>
+    <Value lang="ko">콤라 마을 반복 퀘스트 필요 ({0}/{1})</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Data/QuestPrerequisite.cs -->
+    <Key>Gives no more Komra progress</Key>
+    <Value lang="en">Gives no more Komra progress</Value>
+    <Value lang="ja-jp">コメラの村の進行度はこれ以上増えません</Value>
+    <Value lang="zh-cn">不再增加古姆拉村的进度</Value>
+    <Value lang="zh-tw">不再增加古姆拉村的進度</Value>
+    <Value lang="ko">콤라 마을 진행도가 더 이상 오르지 않음</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Data/QuestPrerequisite.cs -->
     <Key>Needs custom delivery rank {0}</Key>
     <Value lang="en">Needs custom delivery rank {0}</Value>
     <Value lang="ja-jp">納品ランク {0} が必要</Value>
@@ -5800,8 +5971,8 @@
     <Value lang="ko">퀘스트 필요: {0} (+{1})</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Data/QuestPrerequisite.cs -->
     <!-- Found in: ../Questionable/Windows/UiUtils.cs -->
+    <!-- Found in: ../Questionable/Data/QuestPrerequisite.cs -->
     <Key>Previous quest</Key>
     <Value lang="en">Previous quest</Value>
     <Value lang="ja-jp">前提クエスト</Value>
@@ -6026,8 +6197,8 @@
     <Value lang="ko">Gather &amp; Chill이 최소 2초 동안 대기 상태여야 합니다. 확인은 차단만 풀며, 퀘스트 진행은 따로 시작하세요.</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Windows/JournalComponents/AlliedSocietyComponent.cs -->
     <!-- Found in: ../Questionable/External/GatherChillIpc.cs -->
+    <!-- Found in: ../Questionable/Windows/JournalComponents/AlliedSocietyComponent.cs -->
     <Key>Gathering</Key>
     <Value lang="en">Gathering</Value>
     <Value lang="ja-jp">採集</Value>
@@ -6178,22 +6349,6 @@
     <Value lang="zh-cn">部族声望</Value>
     <Value lang="zh-tw">部族聲望</Value>
     <Value lang="ko">부족 평판</Value>
-  </Entry>
-  <Entry>
-    <Key>This quest uses the White Wolf Gate, which requires that you unlock all aethernet shards in Gridania.\n</Key>
-    <Value lang="en">This quest uses the White Wolf Gate, which requires that you unlock all aethernet shards in Gridania.\n</Value>
-    <Value lang="ja-jp">このクエストでは白狼門を使用するため、グリダニアの都市内エーテライトをすべて開放する必要があります。\n</Value>
-    <Value lang="zh-cn">此任务需要使用白狼门，须先解锁格里达尼亚的所有城内以太之晶。\n</Value>
-    <Value lang="zh-tw">此任務需要使用白狼門，須先開放格里達尼亞的所有城內乙太之晶。\n</Value>
-    <Value lang="ko">이 퀘스트는 백랑문을 쓰므로 그리다니아의 도시 에테라이트를 모두 해금해야 합니다.\n</Value>
-  </Entry>
-  <Entry>
-    <Key>This should have happened as part of the quest "Close to Home" if starting in Gridania, or "The Ul'dahn/Lominsan Envoy" for the other cities.\n</Key>
-    <Value lang="en">This should have happened as part of the quest "Close to Home" if starting in Gridania, or "The Ul'dahn/Lominsan Envoy" for the other cities.\n</Value>
-    <Value lang="ja-jp">グリダニア開始なら「冒険者への手引き」、他都市開始なら「砂都／海都の使者」で開放されているはずです。\n</Value>
-    <Value lang="zh-cn">若在格里达尼亚开始冒险，应已通过“冒险者入门”；其他主城则通过“沙都／海都的使者”解锁。\n</Value>
-    <Value lang="zh-tw">若在格里達尼亞開始冒險，應已透過「冒險者入門」；其他主城則透過「沙都／海都的使者」開放。\n</Value>
-    <Value lang="ko">그리다니아에서 시작했다면 퀘스트 "Close to Home"에서, 다른 도시라면 "The Ul'dahn/Lominsan Envoy"에서 이미 했어야 합니다.\n</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/PathData/PathDataUpdater.cs -->
@@ -6482,6 +6637,7 @@
     <Value lang="ko">AutoDuty로 임무 진행</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Windows/WhatsNew.cs -->
     <!-- Found in: ../Questionable/Windows/ConfigComponents/DutyConfigComponent.cs -->
     <Key>Set aside quests that wait on a duty AutoDuty won't run</Key>
     <Value lang="en">Set aside quests that wait on a duty AutoDuty won't run</Value>
@@ -6519,12 +6675,11 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
-    <Key>ARR, Heavensward and Stormblood (level 70) skills come from these quests. Not recommended if you queue with the Duty Finder or Party Finder.</Key>
-    <Value lang="en">ARR, Heavensward and Stormblood (level 70) skills come from these quests. Not recommended if you queue with the Duty Finder or Party Finder.</Value>
-    <Value lang="ja-jp">新生・蒼天・紅蓮（レベル70）のスキルはこれらのクエストで習得します。コンテンツファインダーやパーティ募集を使う場合は推奨しません。</Value>
-    <Value lang="zh-cn">新生、苍天和红莲（70级）的技能通过这些任务习得。使用任务搜索器或招募队员时不推荐。</Value>
-    <Value lang="zh-tw">新生、蒼天和紅蓮（70級）的技能透過這些任務習得。使用任務搜尋器或招募隊員時不建議。</Value>
-    <Value lang="ko">신생, 창천, 홍련(레벨 70) 기술은 이 퀘스트에서 얻습니다. 임무 찾기나 파티 모집으로 신청한다면 권하지 않습니다.</Value>
+    <Key>Turning this off isn't recommended if you queue with the Duty Finder or Party Finder: ARR, Heavensward and Stormblood (level 70) skills come from these quests.</Key>
+    <Value lang="en">Turning this off isn't recommended if you queue with the Duty Finder or Party Finder: ARR, Heavensward and Stormblood (level 70) skills come from these quests.</Value>
+    <Value lang="ja-jp">コンテンツファインダーやパーティ募集を使う場合、オフにすることは推奨しません。新生・蒼天・紅蓮（レベル70）のスキルはこれらのクエストで習得します。</Value>
+    <Value lang="zh-cn">使用任务搜索器或招募队员时不建议关闭：新生、苍天和红莲（70级）的技能通过这些任务习得。</Value>
+    <Value lang="zh-tw">使用任務搜尋器或招募隊員時不建議關閉：新生、蒼天和紅蓮（70級）的技能透過這些任務習得。</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
@@ -6600,12 +6755,12 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
-    <Key>Between quests, Questionable repairs gear below the set condition: with Dark Matter when one of your crafters can, otherwise at your Grand Company's mender (or your starting city's) for gil.</Key>
-    <Value lang="en">Between quests, Questionable repairs gear below the set condition: with Dark Matter when one of your crafters can, otherwise at your Grand Company's mender (or your starting city's) for gil.</Value>
-    <Value lang="ja-jp">クエストの合間に、耐久度が設定値未満の装備を修理します。クラフターで修理可能ならダークマターを使い、それ以外は所属グランドカンパニー（または開始都市）の修理屋でギルを払います。</Value>
-    <Value lang="zh-cn">任务之间修理耐久低于设定值的装备。生产职业可修理时使用暗物质，否则前往所属大国防联军（或初始主城）的修理商支付金币修理。</Value>
-    <Value lang="zh-tw">任務之間修理耐久低於設定值的裝備。生產職業可修理時使用暗物質，否則前往所屬大國防聯軍（或初始主城）的修理商支付金幣修理。</Value>
-    <Value lang="ko">퀘스트 사이에 Questionable이 설정한 내구도 아래의 장비를 수리합니다: 제작자가 할 수 있으면 암흑물질로, 아니면 총사령부(또는 시작 도시)의 수리공에게 길을 내고 수리합니다.</Value>
+    <Key>Between quests, Questionable repairs gear below the set condition: with Dark Matter when one of your crafters can, otherwise at the nearest mender for gil.</Key>
+    <Value lang="en">Between quests, Questionable repairs gear below the set condition: with Dark Matter when one of your crafters can, otherwise at the nearest mender for gil.</Value>
+    <Value lang="ja-jp">クエストの合間に、耐久度が設定値未満の装備を修理します。クラフターで修理可能ならダークマターを使い、それ以外は最寄りの修理屋でギルを払います。</Value>
+    <Value lang="zh-cn">任务之间修理耐久低于设定值的装备。生产职业可修理时使用暗物质，否则前往最近的修理商支付金币修理。</Value>
+    <Value lang="zh-tw">任務之間修理耐久低於設定值的裝備。生產職業可修理時使用暗物質，否則前往最近的修理商支付金幣修理。</Value>
+    <Value lang="ko">퀘스트 사이에 Questionable이 설정한 내구도 아래의 장비를 수리합니다: 제작자가 할 수 있으면 암흑물질로, 아니면 가장 가까운 수리공에게 길을 내고 수리합니다.</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
@@ -6635,6 +6790,7 @@
     <Value lang="ko">필드에서 초코보 동반자가 불려 있지 않거나 5분 미만 남으면 기살 야채로 부릅니다 ('믿을 수 있는 단짝' 필요). 다 떨어지면 Knightshopper가 99개를 더 삽니다. Questionable이 실행되는 동안 Pandora's Box의 자동 소환은 멈춥니다.</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Windows/WhatsNew.cs -->
     <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
     <Key>Claim Mog Station and reward mail</Key>
     <Value lang="en">Claim Mog Station and reward mail</Value>
@@ -6644,6 +6800,7 @@
     <Value lang="ko">모그 스테이션 및 보상 우편 받기</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Windows/WhatsNew.cs -->
     <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
     <Key>Collect free job gear</Key>
     <Value lang="en">Collect free job gear</Value>
@@ -6669,15 +6826,6 @@
     <Value lang="zh-cn">不跳过过场动画或对话</Value>
     <Value lang="zh-tw">不略過過場動畫或對話</Value>
     <Value lang="ko">컷신이나 대화를 넘기지 않기</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
-    <Key>Don't wait on optional dungeons and raids</Key>
-    <Value lang="en">Don't wait on optional dungeons and raids</Value>
-    <Value lang="ja-jp">任意のダンジョンやレイドを待たない</Value>
-    <Value lang="zh-cn">不等待可选迷宫和大型任务</Value>
-    <Value lang="zh-tw">不等待選擇性迷宮和大型任務</Value>
-    <Value lang="ko">선택 던전과 레이드를 기다리지 않기</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
@@ -6785,6 +6933,7 @@
     <Value lang="ko">이 내구도(%) 아래면 수리</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Windows/WhatsNew.cs -->
     <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
     <Key>Repair gear</Key>
     <Value lang="en">Repair gear</Value>
@@ -6794,42 +6943,7 @@
     <Value lang="ko">장비 수리</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
-    <Key>Retries before stopping</Key>
-    <Value lang="en">Retries before stopping</Value>
-    <Value lang="ja-jp">停止までの再試行回数</Value>
-    <Value lang="zh-cn">停止前的重试次数</Value>
-    <Value lang="zh-tw">停止前的重試次數</Value>
-    <Value lang="ko">멈추기 전 재시도 횟수</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
-    <Key>Retries movement and simple interactions (talking, attuning, emotes) when nothing has changed for the set time. Combat, cutscenes, dialogue and duties pause the timer.</Key>
-    <Value lang="en">Retries movement and simple interactions (talking, attuning, emotes) when nothing has changed for the set time. Combat, cutscenes, dialogue and duties pause the timer.</Value>
-    <Value lang="ja-jp">指定時間変化がない場合、移動や簡単な操作（会話、交感、エモート）を再試行します。戦闘、カットシーン、会話、コンテンツ中はタイマーを停止します。</Value>
-    <Value lang="zh-cn">指定时间内无变化时，重试移动和简单交互（交谈、交感、情感动作）。战斗、过场动画、对话和副本期间暂停计时。</Value>
-    <Value lang="zh-tw">指定時間內無變化時，重試移動和簡單互動（交談、交感、情感動作）。戰鬥、過場動畫、對話和副本期間暫停計時。</Value>
-    <Value lang="ko">설정한 시간 동안 아무 변화가 없으면 이동과 간단한 상호작용(대화, 교감, 감정 표현)을 다시 시도합니다. 전투, 컷신, 대화, 임무 중에는 타이머가 멈춥니다.</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
-    <Key>Retry after (seconds)</Key>
-    <Value lang="en">Retry after (seconds)</Value>
-    <Value lang="ja-jp">再試行まで（秒）</Value>
-    <Value lang="zh-cn">重试间隔（秒）</Value>
-    <Value lang="zh-tw">重試間隔（秒）</Value>
-    <Value lang="ko">다시 시도 간격 (초)</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
-    <Key>Retry the current step when stuck</Key>
-    <Value lang="en">Retry the current step when stuck</Value>
-    <Value lang="ja-jp">進行が止まったら現在のステップを再試行</Value>
-    <Value lang="zh-cn">卡住时重试当前步骤</Value>
-    <Value lang="zh-tw">卡住時重試目前步驟</Value>
-    <Value lang="ko">막혔을 때 현재 단계 다시 시도</Value>
-  </Entry>
-  <Entry>
+    <!-- Found in: ../Questionable/Windows/WhatsNew.cs -->
     <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
     <Key>Run the Hall of the Novice for the Neophyte's Ring</Key>
     <Value lang="en">Run the Hall of the Novice for the Neophyte's Ring</Value>
@@ -6857,6 +6971,7 @@
     <Value lang="ko">퀘스트 진행에 맞게 TextAdvance 설정</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Windows/WhatsNew.cs -->
     <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
     <Key>Share quest results to help fix paths</Key>
     <Value lang="en">Share quest results to help fix paths</Value>
@@ -6891,15 +7006,6 @@
     <Value lang="zh-cn">显示最近30天其他玩家的路线成功情况：绿色正常，橙色需更多报告，红色有问题，灰色无数据。不发送您的信息。</Value>
     <Value lang="zh-tw">顯示最近30天其他玩家的路線成功情況：綠色正常，橙色需更多回報，紅色有問題，灰色無資料。不傳送您的資訊。</Value>
     <Value lang="ko">지난 30일 동안 각 퀘스트 경로가 다른 사람에게 얼마나 잘 됐는지 보여줍니다: 초록은 잘 됨, 주황은 보고가 더 필요함, 빨강은 문제 있음, 회색은 데이터 없음. 당신에 대해서는 아무것도 보내지 않습니다.</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
-    <Key>Some optional quests (aether currents, ARR alliance raids) end in a duty. When on, Questionable moves on to other quests instead of waiting for you to run it.</Key>
-    <Value lang="en">Some optional quests (aether currents, ARR alliance raids) end in a duty. When on, Questionable moves on to other quests instead of waiting for you to run it.</Value>
-    <Value lang="ja-jp">一部の任意クエスト（風脈、新生アライアンスレイド）はコンテンツ攻略が必要です。有効にすると攻略を待たず他のクエストへ進みます。</Value>
-    <Value lang="zh-cn">部分可选任务（风脉、新生团队任务）需要完成副本。开启后，Questionable 会继续其他任务，不等待您完成副本。</Value>
-    <Value lang="zh-tw">部分選擇性任務（風脈、新生團隊任務）需要完成副本。開啟後，Questionable 會繼續其他任務，不等待您完成副本。</Value>
-    <Value lang="ko">일부 선택 퀘스트(바람길, 신생 연합 레이드)는 임무로 끝납니다. 체크하면 직접 진행하기를 기다리지 않고 Questionable이 다른 퀘스트로 넘어갑니다.</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
@@ -7066,12 +7172,12 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/PluginConfigComponent.cs -->
-    <Key>Combat rotations (compatibility)</Key>
-    <Value lang="en">Combat rotations (compatibility)</Value>
-    <Value lang="ja-jp">スキル回し（互換性）</Value>
-    <Value lang="zh-cn">战斗循环（兼容性）</Value>
-    <Value lang="zh-tw">戰鬥循環（相容性）</Value>
-    <Value lang="ko">전투 로테이션 (호환)</Value>
+    <Key>Combat rotations, instead of Boss Mod's</Key>
+    <Value lang="en">Combat rotations, instead of Boss Mod's</Value>
+    <Value lang="ja-jp">スキル回し（Boss Modの代わり）</Value>
+    <Value lang="zh-cn">战斗循环（代替 Boss Mod）</Value>
+    <Value lang="zh-tw">戰鬥循環（代替 Boss Mod）</Value>
+    <Value lang="ko">전투 로테이션 (Boss Mod 대신)</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/PluginConfigComponent.cs -->
@@ -7147,15 +7253,6 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/PluginConfigComponent.cs -->
-    <Key>Navigation mesh MappingTheRealm walks on</Key>
-    <Value lang="en">Navigation mesh MappingTheRealm walks on</Value>
-    <Value lang="ja-jp">MappingTheRealmの移動用ナビメッシュ</Value>
-    <Value lang="zh-cn">MappingTheRealm 行走使用的导航网格</Value>
-    <Value lang="zh-tw">MappingTheRealm 行走使用的導航網格</Value>
-    <Value lang="ko">MappingTheRealm이 걷는 내비게이션 메시</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/ConfigComponents/PluginConfigComponent.cs -->
     <Key>None (fight yourself)</Key>
     <Value lang="en">None (fight yourself)</Value>
     <Value lang="ja-jp">なし（自分で戦う）</Value>
@@ -7198,12 +7295,12 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/PluginConfigComponent.cs -->
-    <Key>Questionable is built and tested with Boss Mod. Wrath Combo and Rotation Solver Reborn are there for compatibility and testing.</Key>
-    <Value lang="en">Questionable is built and tested with Boss Mod. Wrath Combo and Rotation Solver Reborn are there for compatibility and testing.</Value>
-    <Value lang="ja-jp">QuestionableはBoss Modで開発・テストしています。Wrath ComboとRotation Solver Rebornは互換性とテスト用です。</Value>
-    <Value lang="zh-cn">Questionable 使用 Boss Mod 开发和测试。Wrath Combo 和 Rotation Solver Reborn 用于兼容和测试。</Value>
-    <Value lang="zh-tw">Questionable 使用 Boss Mod 開發和測試。Wrath Combo 和 Rotation Solver Reborn 用於相容和測試。</Value>
-    <Value lang="ko">Questionable은 Boss Mod로 만들고 테스트합니다. Wrath Combo와 Rotation Solver Reborn은 호환과 테스트를 위해 있습니다.</Value>
+    <Key>Questionable is built and tested with Boss Mod. Wrath Combo is there for compatibility and testing.</Key>
+    <Value lang="en">Questionable is built and tested with Boss Mod. Wrath Combo is there for compatibility and testing.</Value>
+    <Value lang="ja-jp">QuestionableはBoss Modで開発・テストしています。Wrath Comboは互換性とテスト用です。</Value>
+    <Value lang="zh-cn">Questionable 使用 Boss Mod 开发和测试。Wrath Combo 用于兼容和测试。</Value>
+    <Value lang="zh-tw">Questionable 使用 Boss Mod 開發和測試。Wrath Combo 用於相容和測試。</Value>
+    <Value lang="ko">Questionable은 Boss Mod로 만들고 테스트합니다. Wrath Combo는 호환과 테스트를 위해 있습니다.</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/PluginConfigComponent.cs -->
@@ -7289,6 +7386,7 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/ProfilesConfigComponent.cs -->
+    <!-- Found in: ../Questionable/Controller/ProfileController.cs -->
     <Key>Default</Key>
     <Value lang="en">Default</Value>
     <Value lang="ja-jp">標準</Value>
@@ -7340,6 +7438,22 @@
     <Value lang="zh-cn">安装并启用 AutoRetainer 以查看所有角色并依次执行任务。</Value>
     <Value lang="zh-tw">安裝並啟用 AutoRetainer 以檢視所有角色並依序執行任務。</Value>
     <Value lang="ko">AutoRetainer를 설치하고 켜면 모든 캐릭터를 보고 여러 캐릭터로 차례로 퀘스트를 진행할 수 있습니다.</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/ConfigComponents/ProfilesConfigComponent.cs -->
+    <Key>Log in to this character.</Key>
+    <Value lang="en">Log in to this character.</Value>
+    <Value lang="ja-jp">このキャラクターでログインします。</Value>
+    <Value lang="zh-cn">登录此角色。</Value>
+    <Value lang="zh-tw">登入此角色。</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/ConfigComponents/ProfilesConfigComponent.cs -->
+    <Key>Only works at the title screen, or in game while you're not questing, fighting or in a duty.</Key>
+    <Value lang="en">Only works at the title screen, or in game while you're not questing, fighting or in a duty.</Value>
+    <Value lang="ja-jp">タイトル画面、またはゲーム内でクエスト進行中・戦闘中・コンテンツ中でないときだけ使えます。</Value>
+    <Value lang="zh-cn">仅可在标题画面使用，或在游戏中未进行任务、战斗或副本时使用。</Value>
+    <Value lang="zh-tw">僅可在標題畫面使用，或在遊戲中未進行任務、戰鬥或副本時使用。</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/ProfilesConfigComponent.cs -->
@@ -7468,6 +7582,7 @@
     <Value lang="ko">재시도에는 게임의 '매우 쉬움' 난이도를 사용합니다.</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Windows/WhatsNew.cs -->
     <!-- Found in: ../Questionable/Windows/ConfigComponents/QuestBattleConfigComponent.cs -->
     <Key>Retry a failed quest battle</Key>
     <Value lang="en">Retry a failed quest battle</Value>
@@ -7487,8 +7602,8 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/QuestBattleConfigComponent.cs -->
-    <!-- Found in: ../Questionable/Windows/JournalComponents/JournalTable.cs -->
     <!-- Found in: ../Questionable/Windows/JournalComponents/RedoComponent.cs -->
+    <!-- Found in: ../Questionable/Windows/JournalComponents/JournalTable.cs -->
     <Key>This quest isn't supported yet.</Key>
     <Value lang="en">This quest isn't supported yet.</Value>
     <Value lang="ja-jp">このクエストは未対応です。</Value>
@@ -7542,6 +7657,7 @@
     <Value lang="ko">복사</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Windows/WhatsNew.cs -->
     <!-- Found in: ../Questionable/Windows/ConfigComponents/StopConditionComponent.cs -->
     <Key>Do this after a problem stop too (stuck, too many deaths, missing path)</Key>
     <Value lang="en">Do this after a problem stop too (stuck, too many deaths, missing path)</Value>
@@ -7705,6 +7821,7 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigWindow.cs -->
+    <!-- Found in: ../Questionable/Windows/ConfigComponents/DutyConfigComponent.cs -->
     <Key>Dungeons &amp; trials</Key>
     <Value lang="en">Dungeons &amp; trials</Value>
     <Value lang="ja-jp">ダンジョン・討伐討滅戦</Value>
@@ -7759,6 +7876,7 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigWindow.cs -->
+    <!-- Found in: ../Questionable/Windows/ConfigComponents/PluginConfigComponent.cs -->
     <Key>Plugins</Key>
     <Value lang="en">Plugins</Value>
     <Value lang="ja-jp">プラグイン</Value>
@@ -7768,6 +7886,7 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigWindow.cs -->
+    <!-- Found in: ../Questionable/Windows/ConfigComponents/QuestBattleConfigComponent.cs -->
     <Key>Quest battles</Key>
     <Value lang="en">Quest battles</Value>
     <Value lang="ja-jp">クエストバトル</Value>
@@ -8010,8 +8129,8 @@
     <Value lang="ko">절 레이드</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Windows/JournalComponents/ContentProgressComponent.cs -->
     <!-- Found in: ../Questionable/Windows/JournalComponents/JournalTable.cs -->
+    <!-- Found in: ../Questionable/Windows/JournalComponents/ContentProgressComponent.cs -->
     <Key>Unlocked</Key>
     <Value lang="en">Unlocked</Value>
     <Value lang="ja-jp">開放済み</Value>
@@ -8076,12 +8195,12 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/JournalComponents/CustomDeliveryComponent.cs -->
-    <Key>Deliver: what Satisfy does for that NPC (craft, gather or fish). Amber items are this week's bonus.</Key>
-    <Value lang="en">Deliver: what Satisfy does for that NPC (craft, gather or fish). Amber items are this week's bonus.</Value>
-    <Value lang="ja-jp">納品：そのNPCに対してSatisfyが行う作業（製作・採集・釣り）です。琥珀色のアイテムは今週のボーナス対象です。</Value>
-    <Value lang="zh-cn">交纳：Satisfy 为该 NPC 执行的操作（制作、采集或钓鱼）。琥珀色物品享有本周奖励加成。</Value>
-    <Value lang="zh-tw">繳納：Satisfy 為該 NPC 執行的操作（製作、採集或釣魚）。琥珀色物品享有本週獎勵加成。</Value>
-    <Value lang="ko">납품: 그 NPC에게 Satisfy가 하는 일 (제작, 채집, 낚시). 주황색 아이템은 이번 주 보너스입니다.</Value>
+    <Key>Deliver: what Satisfy does for that NPC (craft, gather or fish). Amber items are this week's bonus. Satisfy picks the job from its own settings.</Key>
+    <Value lang="en">Deliver: what Satisfy does for that NPC (craft, gather or fish). Amber items are this week's bonus. Satisfy picks the job from its own settings.</Value>
+    <Value lang="ja-jp">納品：そのNPCに対してSatisfyが行う作業（製作・採集・釣り）です。琥珀色のアイテムは今週のボーナス対象です。ジョブはSatisfyの設定で決まります。</Value>
+    <Value lang="zh-cn">交纳：Satisfy 为该 NPC 执行的操作（制作、采集或钓鱼）。琥珀色物品享有本周奖励加成。职业由 Satisfy 自己的设置决定。</Value>
+    <Value lang="zh-tw">繳納：Satisfy 為該 NPC 執行的操作（製作、採集或釣魚）。琥珀色物品享有本週獎勵加成。職業由 Satisfy 自己的設定決定。</Value>
+    <Value lang="ko">납품: 그 NPC에게 Satisfy가 하는 일 (제작, 채집, 낚시). 주황색 아이템은 이번 주 보너스입니다. 직업은 Satisfy 자체 설정을 따릅니다.</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/JournalComponents/CustomDeliveryComponent.cs -->
@@ -8212,8 +8331,8 @@
     <Value lang="ko">이번 주 {1}회 중 {0}회 사용</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Controller/PriorityPresets.cs -->
     <!-- Found in: ../Questionable/Windows/JournalComponents/JournalTable.cs -->
+    <!-- Found in: ../Questionable/Controller/PriorityPresets.cs -->
     <Key>Gil</Key>
     <Value lang="en">Gil</Value>
     <Value lang="ja-jp">ギル</Value>
@@ -8222,6 +8341,7 @@
     <Value lang="ko">길</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Windows/JournalComponents/AlliedSocietyComponent.cs -->
     <!-- Found in: ../Questionable/Windows/JournalComponents/JournalTable.cs -->
     <Key>Not unlocked yet</Key>
     <Value lang="en">Not unlocked yet</Value>
@@ -8429,6 +8549,7 @@
     <Value lang="ko">에테라이트</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestSimWindow.cs -->
     <!-- Found in: ../Questionable/Windows/JournalComponents/TravelUnlockComponent.cs -->
     <Key>Zone</Key>
     <Value lang="en">Zone</Value>
@@ -8529,31 +8650,13 @@
     <Value lang="ko">지역 지도</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <!-- Found in: ../Questionable/Controller/QuestReporter.cs -->
     <Key>A step is missing</Key>
     <Value lang="en">A step is missing</Value>
     <Value lang="ja-jp">ステップが不足</Value>
     <Value lang="zh-cn">缺少步骤</Value>
     <Value lang="zh-tw">缺少步驟</Value>
     <Value lang="ko">단계가 빠져 있음</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
-    <Key>Available Priority Quests:</Key>
-    <Value lang="en">Available Priority Quests:</Value>
-    <Value lang="ja-jp">実行可能な優先クエスト：</Value>
-    <Value lang="zh-cn">可执行的优先任务：</Value>
-    <Value lang="zh-tw">可執行的優先任務：</Value>
-    <Value lang="ko">진행 가능한 우선 순위 퀘스트:</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
-    <Key>Cancel scheduled stop after attuning.</Key>
-    <Value lang="en">Cancel scheduled stop after attuning.</Value>
-    <Value lang="ja-jp">交感後の停止予約を取り消します。</Value>
-    <Value lang="zh-cn">取消交感后停止的预约。</Value>
-    <Value lang="zh-tw">取消交感後停止的預約。</Value>
-    <Value lang="ko">교감 후 예약한 중지를 취소합니다.</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
@@ -8566,15 +8669,6 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
-    <Key>Cancel the stop before the next zone trip.</Key>
-    <Value lang="en">Cancel the stop before the next zone trip.</Value>
-    <Value lang="ja-jp">次のエリア移動前の停止を取り消します。</Value>
-    <Value lang="zh-cn">取消下次跨区域移动前的停止。</Value>
-    <Value lang="zh-tw">取消下次跨區域移動前的停止。</Value>
-    <Value lang="ko">다음 지역 이동 전 중지를 취소합니다.</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
     <Key>Cancel what is left after the run: travel, commands, logging out or the next character.</Key>
     <Value lang="en">Cancel what is left after the run: travel, commands, logging out or the next character.</Value>
     <Value lang="ja-jp">実行終了後に残っている移動、コマンド、ログアウト、次のキャラクターへの切り替えを取り消します。</Value>
@@ -8583,7 +8677,7 @@
     <Value lang="ko">실행 뒤에 남은 일을 취소합니다: 이동, 명령, 로그아웃 또는 다음 캐릭터.</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <!-- Found in: ../Questionable/Controller/QuestReporter.cs -->
     <Key>Got stuck</Key>
     <Value lang="en">Got stuck</Value>
     <Value lang="ja-jp">動けなくなった</Value>
@@ -8592,16 +8686,7 @@
     <Value lang="ko">막혔음</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
-    <Key>How did this quest's path go?</Key>
-    <Value lang="en">How did this quest's path go?</Value>
-    <Value lang="ja-jp">このクエストのルートはどうでしたか？</Value>
-    <Value lang="zh-cn">此任务路线运行得如何？</Value>
-    <Value lang="zh-tw">此任務路線執行得如何？</Value>
-    <Value lang="ko">이 퀘스트 경로는 어땠나요?</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <!-- Found in: ../Questionable/Controller/QuestReporter.cs -->
     <Key>It worked</Key>
     <Value lang="en">It worked</Value>
     <Value lang="ja-jp">正常に動作した</Value>
@@ -8610,6 +8695,7 @@
     <Value lang="ko">잘 됐음</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
     <Key>Left click: Show information about '{0}' in Quest Map plugin.\nRight click: Show its quest graph.</Key>
     <Value lang="en">Left click: Show information about '{0}' in Quest Map plugin.\nRight click: Show its quest graph.</Value>
     <Value lang="ja-jp">左クリック：Quest Mapプラグインで「{0}」の情報を表示。\n右クリック：クエストの関連図を表示。</Value>
@@ -8618,6 +8704,7 @@
     <Value lang="ko">좌클릭: Quest Map 플러그인에서 '{0}' 정보 보기.\n우클릭: 퀘스트 그래프 보기.</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
     <Key>Loaded from your own Quests folder (pluginConfigs\\Questionable\\Quests), even if Questionable has a newer version.</Key>
     <Value lang="en">Loaded from your own Quests folder (pluginConfigs\Questionable\Quests), even if Questionable has a newer version.</Value>
     <Value lang="ja-jp">自分のQuestsフォルダ（pluginConfigs\Questionable\Quests）から読み込まれています。Questionableに新しいバージョンがあっても、こちらが優先されます。</Value>
@@ -8635,6 +8722,7 @@
     <Value lang="ko">다음 스토리 퀘스트 '{0}'에는 레벨 {1}이(가) 필요합니다</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/QueueComponent.cs -->
     <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
     <Key>On the character list: when this run ends, Questionable switches to the next ticked character.</Key>
     <Value lang="en">On the character list: when this run ends, Questionable switches to the next ticked character.</Value>
@@ -8644,7 +8732,7 @@
     <Value lang="ko">캐릭터 목록 진행 중: 이 실행이 끝나면 Questionable이 다음 체크한 캐릭터로 바꿉니다.</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <!-- Found in: ../Questionable/Controller/QuestReporter.cs -->
     <Key>Quest battle failed</Key>
     <Value lang="en">Quest battle failed</Value>
     <Value lang="ja-jp">クエストバトル失敗</Value>
@@ -8653,49 +8741,13 @@
     <Value lang="ko">퀘스트 전투 실패</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
-    <Key>Report how this quest's path went</Key>
-    <Value lang="en">Report how this quest's path went</Value>
-    <Value lang="ja-jp">このクエストのルートの動作を報告</Value>
-    <Value lang="zh-cn">报告此任务路线的运行情况</Value>
-    <Value lang="zh-tw">回報此任務路線的執行情況</Value>
-    <Value lang="ko">이 퀘스트 경로가 어땠는지 보고</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
-    <Key>Some quests (e.g. class quests) may be done first, usually when the story moves to another zone.</Key>
-    <Value lang="en">Some quests (e.g. class quests) may be done first, usually when the story moves to another zone.</Value>
-    <Value lang="ja-jp">一部のクエスト（クラスクエストなど）は、通常、物語が別のエリアに移る際に先に実行することがあります。</Value>
-    <Value lang="zh-cn">某些任务（如职业任务）可能会优先执行，通常在剧情转移到其他区域时进行。</Value>
-    <Value lang="zh-tw">某些任務（如職業任務）可能會優先執行，通常在劇情轉移至其他區域時進行。</Value>
-    <Value lang="ko">일부 퀘스트(클래스 퀘스트 등)는 먼저 진행될 수 있으며, 보통 스토리가 다른 지역으로 넘어갈 때입니다.</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <!-- Found in: ../Questionable/Controller/QuestReporter.cs -->
     <Key>Something else</Key>
     <Value lang="en">Something else</Value>
     <Value lang="ja-jp">その他</Value>
     <Value lang="zh-cn">其他问题</Value>
     <Value lang="zh-tw">其他問題</Value>
     <Value lang="ko">기타</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
-    <Key>Stop after attuning to the next aetheryte.</Key>
-    <Value lang="en">Stop after attuning to the next aetheryte.</Value>
-    <Value lang="ja-jp">次のエーテライトと交感した後に停止します。</Value>
-    <Value lang="zh-cn">与下一个以太之光交感后停止。</Value>
-    <Value lang="zh-tw">與下一個乙太之光交感後停止。</Value>
-    <Value lang="ko">다음 에테라이트와 교감한 뒤 멈춥니다.</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
-    <Key>Stop before the next trip to another zone.</Key>
-    <Value lang="en">Stop before the next trip to another zone.</Value>
-    <Value lang="ja-jp">次に別のエリアへ移動する前に停止します。</Value>
-    <Value lang="zh-cn">下次前往其他区域前停止。</Value>
-    <Value lang="zh-tw">下次前往其他區域前停止。</Value>
-    <Value lang="ko">다음에 다른 지역으로 이동하기 전에 멈춥니다.</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
@@ -8708,15 +8760,15 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
-    <Key>These wait on a dungeon, trial or raid AutoDuty won't run. Run it yourself, or click to bring them back.</Key>
-    <Value lang="en">These wait on a dungeon, trial or raid AutoDuty won't run. Run it yourself, or click to bring them back.</Value>
-    <Value lang="ja-jp">これらはAutoDutyが実行しないダンジョン、討滅戦、レイド待ちです。自分で攻略するか、クリックして戻してください。</Value>
-    <Value lang="zh-cn">这些任务在等待 AutoDuty 不会运行的迷宫、讨伐战或大型任务。请自行完成，或点击将它们恢复。</Value>
-    <Value lang="zh-tw">這些任務在等待 AutoDuty 不會執行的迷宮、討伐戰或大型任務。請自行完成，或點擊將它們恢復。</Value>
-    <Value lang="ko">이 퀘스트들은 AutoDuty가 진행하지 않는 던전, 토벌전, 레이드를 기다리고 있습니다. 직접 진행하거나 눌러서 되돌리세요.</Value>
+    <Key>These wait on a duty AutoDuty won't run, or on something you have to get first. Click to bring them back.</Key>
+    <Value lang="en">These wait on a duty AutoDuty won't run, or on something you have to get first. Click to bring them back.</Value>
+    <Value lang="ja-jp">これらはAutoDutyが実行しないコンテンツ、または先に入手が必要なものを待っています。クリックすると元に戻します。</Value>
+    <Value lang="zh-cn">这些任务在等待 AutoDuty 不会运行的副本，或您需要先取得的东西。点击可将它们恢复。</Value>
+    <Value lang="zh-tw">這些任務在等待 AutoDuty 不會執行的副本，或您需要先取得的東西。點擊可將它們恢復。</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <!-- Found in: ../Questionable/Windows/JournalComponents/QuestJournalUtils.cs -->
     <Key>This quest can't be reported: its path isn't from Questionable's published path data.</Key>
     <Value lang="en">This quest can't be reported: its path isn't from Questionable's published path data.</Value>
     <Value lang="ja-jp">このクエストのルートはQuestionableの公開ルートデータではないため、報告できません。</Value>
@@ -8725,6 +8777,7 @@
     <Value lang="ko">이 퀘스트는 제보할 수 없습니다: 경로가 Questionable이 배포한 경로 데이터에서 온 것이 아닙니다.</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
     <Key>This quest was added to the game in Patch {0}.\nClick here to view the changelog from this patch.</Key>
     <Value lang="en">This quest was added to the game in Patch {0}.\nClick here to view the changelog from this patch.</Value>
     <Value lang="ja-jp">このクエストはパッチ{0}で追加されました。\nクリックすると、このパッチの更新内容を確認できます。</Value>
@@ -8733,34 +8786,7 @@
     <Value lang="ko">이 퀘스트는 패치 {0}에서 게임에 추가되었습니다.\n여기를 누르면 그 패치의 변경 사항을 봅니다.</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
-    <Key>Unavailable Priority Quests:</Key>
-    <Value lang="en">Unavailable Priority Quests:</Value>
-    <Value lang="ja-jp">実行できない優先クエスト：</Value>
-    <Value lang="zh-cn">不可执行的优先任务：</Value>
-    <Value lang="zh-tw">無法執行的優先任務：</Value>
-    <Value lang="ko">진행할 수 없는 우선 순위 퀘스트:</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
-    <Key>When this run ends</Key>
-    <Value lang="en">When this run ends</Value>
-    <Value lang="ja-jp">今回の実行終了時</Value>
-    <Value lang="zh-cn">本轮结束时</Value>
-    <Value lang="zh-tw">本輪結束時</Value>
-    <Value lang="ko">이 실행이 끝나면</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
-    <Key>When this run ends: {0}. Click to change it for this run only.</Key>
-    <Value lang="en">When this run ends: {0}. Click to change it for this run only.</Value>
-    <Value lang="ja-jp">今回の実行終了時：{0}。クリックすると、今回のみの設定を変更できます。</Value>
-    <Value lang="zh-cn">本轮结束时：{0}。点击可仅修改本轮设置。</Value>
-    <Value lang="zh-tw">本輪結束時：{0}。點擊可僅修改本輪設定。</Value>
-    <Value lang="ko">이 실행이 끝나면: {0}. 누르면 이번 실행에서만 바꿉니다.</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <!-- Found in: ../Questionable/Controller/QuestReporter.cs -->
     <Key>Wrong target or NPC</Key>
     <Value lang="en">Wrong target or NPC</Value>
     <Value lang="ja-jp">対象・NPCが違う</Value>
@@ -8778,6 +8804,7 @@
     <Value lang="ko">{0}개 미뤄 둠</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ARealmRebornComponent.cs -->
     <Key>The ARR Alliance Raids must be completed to progress to Heavensward.\nThey can be completed quickly and easily in unrestricted party mode ("unsync"), but Labyrinth of the Ancients has a minimum requirement of 12 players (4 per party) to complete the Atomos encounter.\nSyrcus Tower and World of Darkness only require three players (one player per party) to enter.</Key>
     <Value lang="en">The ARR Alliance Raids must be completed to progress to Heavensward.\nThey can be completed quickly and easily in unrestricted party mode ("unsync"), but Labyrinth of the Ancients has a minimum requirement of 12 players (4 per party) to complete the Atomos encounter.\nSyrcus Tower and World of Darkness only require three players (one player per party) to enter.</Value>
     <Value lang="ja-jp">蒼天のイシュガルドへ進むには、新生エオルゼアのアライアンスレイドをクリアする必要があります。\n人数制限解除（レベルシンクなし）なら簡単に短時間でクリアできますが、古代の民の迷宮ではアトモス戦のため最低12人（各パーティ4人）が必要です。\nシルクスの塔と闇の世界は3人（各パーティ1人）で突入できます。</Value>
@@ -8786,6 +8813,7 @@
     <Value lang="ko">창천의 이슈가르드로 진행하려면 신생 에오르제아의 연합 레이드를 마쳐야 합니다.\n제한 해제(레벨 동기화 없음)로 빠르고 쉽게 끝낼 수 있지만, 고대인의 미궁은 아토모스 전투를 위해 최소 12명(파티당 4명)이 필요합니다.\n크리스탈 타워와 어둠의 세계는 3명(파티당 1명)만 있으면 입장할 수 있습니다.</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/CreationUtilsComponent.cs -->
     <Key>Left click: Copy your position as JSON.\nRight click: Copy your position as C# code.</Key>
     <Value lang="en">Left click: Copy your position as JSON.\nRight click: Copy your position as C# code.</Value>
     <Value lang="ja-jp">左クリック：現在位置をJSON形式でコピー。\n右クリック：現在位置をC#コードでコピー。</Value>
@@ -8794,6 +8822,8 @@
     <Value lang="ko">좌클릭: 내 위치를 JSON으로 복사.\n우클릭: 내 위치를 C# 코드로 복사.</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestValidationWindow.cs -->
+    <!-- Found in: ../Questionable/Windows/QuestComponents/CreationUtilsComponent.cs -->
     <Key>Left click: Open in Path Editor\nRight click: Open in your default .json text editor</Key>
     <Value lang="en">Left click: Open in Path Editor\nRight click: Open in your default .json text editor</Value>
     <Value lang="ja-jp">左クリック：ルートエディターで開く\n右クリック：既定の.jsonテキストエディターで開く</Value>
@@ -8874,6 +8904,7 @@
     <Value lang="ko">모두 보통 우선 순위로 바꾸기</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestValidationWindow.cs -->
     <!-- Found in: ../Questionable/Windows/QuestComponents/QueueComponent.cs -->
     <Key>Copy the list to the clipboard</Key>
     <Value lang="en">Copy the list to the clipboard</Value>
@@ -8992,6 +9023,7 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/QuestComponents/QueueComponent.cs -->
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
     <Key>Start</Key>
     <Value lang="en">Start</Value>
     <Value lang="ja-jp">開始</Value>
@@ -9018,6 +9050,7 @@
     <Value lang="ko">합계: 경험치 {0}, {1}길</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/QueueComponent.cs -->
     <Key>When on, quests added here take over once the current quest heads to another zone. Class quests and a few story quests always finish first.\nWhen off, they wait until the current quest is done.\nTurns back on when the plugin restarts.</Key>
     <Value lang="en">When on, quests added here take over once the current quest heads to another zone. Class quests and a few story quests always finish first.\nWhen off, they wait until the current quest is done.\nTurns back on when the plugin restarts.</Value>
     <Value lang="ja-jp">オンの場合、ここに追加したクエストは現在のクエストが別のエリアに向かう時点で優先されます。クラスクエストと一部のストーリークエストは常に先に終わらせます。\nオフの場合、現在のクエストが終わるまで待ちます。\nプラグインを再起動するとオンに戻ります。</Value>
@@ -9042,15 +9075,6 @@
     <Value lang="zh-cn">Boss Mod 不可用。请先安装。</Value>
     <Value lang="zh-tw">Boss Mod 無法使用。請先安裝。</Value>
     <Value lang="ko">Boss Mod를 사용할 수 없습니다. 먼저 설치하세요.</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/QuickAccessComponent.cs -->
-    <Key>Clear Boss Mod obstacle maps</Key>
-    <Value lang="en">Clear Boss Mod obstacle maps</Value>
-    <Value lang="ja-jp">Boss Modの障害物マップを消去</Value>
-    <Value lang="zh-cn">清除 Boss Mod 障碍物地图</Value>
-    <Value lang="zh-tw">清除 Boss Mod 障礙物地圖</Value>
-    <Value lang="ko">Boss Mod 장애물 지도 지우기</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/QuestComponents/QuickAccessComponent.cs -->
@@ -9080,31 +9104,13 @@
     <Value lang="ko">소지품의 보상 아이템(탈것, 미니언, 오케스트리온 악보 등)을 지금 사용합니다. 절대 열지 않도록 설정한 것은 제외합니다. /qst redeem과 같습니다.</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/QuickAccessComponent.cs -->
-    <Key>Quests done as soon as possible.</Key>
-    <Value lang="en">Quests done as soon as possible.</Value>
-    <Value lang="ja-jp">可能になり次第実行するクエストです。</Value>
-    <Value lang="zh-cn">尽快执行的任务。</Value>
-    <Value lang="zh-tw">儘快執行的任務。</Value>
-    <Value lang="ko">가능한 한 빨리 진행하는 퀘스트.</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/QuickAccessComponent.cs -->
+    <!-- Found in: ../Questionable/Windows/QuestWindow.cs -->
     <Key>Quests, unlocks, allied societies and custom deliveries</Key>
     <Value lang="en">Quests, unlocks, allied societies and custom deliveries</Value>
     <Value lang="ja-jp">クエスト、開放要素、友好部族、お得意様取引</Value>
     <Value lang="zh-cn">任务、解锁内容、友好部族及老主顾交易</Value>
     <Value lang="zh-tw">任務、解鎖內容、友好部族及老主顧交易</Value>
     <Value lang="ko">퀘스트, 해금, 우호 부족, 단골 납품</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/QuickAccessComponent.cs -->
-    <Key>Redeem reward items</Key>
-    <Value lang="en">Redeem reward items</Value>
-    <Value lang="ja-jp">報酬アイテムを使用</Value>
-    <Value lang="zh-cn">使用奖励物品</Value>
-    <Value lang="zh-tw">使用獎勵物品</Value>
-    <Value lang="ko">보상 아이템 사용</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/QuestComponents/QuickAccessComponent.cs -->
@@ -9162,6 +9168,7 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/QuestComponents/ReportWarningComponent.cs -->
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
     <Key>You can change this in Settings &gt; Questing.</Key>
     <Value lang="en">You can change this in Settings &gt; Questing.</Value>
     <Value lang="ja-jp">「設定 &gt; クエスト実行」で変更できます。</Value>
@@ -9377,6 +9384,7 @@
     <Value lang="ko">이 목록에서 경로가 있고 아직 완료하지 않은 퀘스트를 모두 추가합니다.</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestSelectionWindow.cs -->
     <Key>Left click: Copy as file name\nRight click: Copy without .json</Key>
     <Value lang="en">Left click: Copy as file name\nRight click: Copy without .json</Value>
     <Value lang="ja-jp">左クリック：ファイル名としてコピー\n右クリック：.jsonを除いてコピー</Value>
@@ -9655,6 +9663,7 @@
     <Value lang="ko">데이터 버전 {0}</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Windows/ConfigComponents/ProfilesConfigComponent.cs -->
     <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
     <Key>Duty</Key>
     <Value lang="en">Duty</Value>
@@ -9664,6 +9673,7 @@
     <Value lang="ko">임무</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Windows/PathEditorComponents/StepFormComponent.cs -->
     <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
     <Key>Emote</Key>
     <Value lang="en">Emote</Value>
@@ -9952,6 +9962,22 @@
     <Value lang="ko">퀘스트를 받을 수 있는 가장 낮은 레벨</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
+    <Key>Lowest level, damage jobs first</Key>
+    <Value lang="en">Lowest level, damage jobs first</Value>
+    <Value lang="ja-jp">最低レベル（DPS優先）</Value>
+    <Value lang="zh-cn">最低等级（优先进攻职业）</Value>
+    <Value lang="zh-tw">最低等級（優先進攻職業）</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
+    <Key>'Damage jobs first' only picks a tank or healer when no damage job can take the quest.</Key>
+    <Value lang="en">'Damage jobs first' only picks a tank or healer when no damage job can take the quest.</Value>
+    <Value lang="ja-jp">「DPS優先」は、クエストを受けられるDPSがいない場合だけタンクやヒーラーを選びます。</Value>
+    <Value lang="zh-cn">“优先进攻职业”只在没有进攻职业可接任务时才选择防护职业或治疗职业。</Value>
+    <Value lang="zh-tw">「優先進攻職業」只在沒有進攻職業可接任務時才選擇防護職業或治療職業。</Value>
+  </Entry>
+  <Entry>
     <!-- Found in: ../Questionable/Windows/QuestComponents/QuickAccessComponent.cs -->
     <Key>Troubleshooting zip saved: {0}. Create a new thread in #questionable-issues on https://discord.gg/punishxiv, describe the problem and attach this zip from the folder that just opened.</Key>
     <Value lang="en">Troubleshooting zip saved: {0}. Create a new thread in #questionable-issues on https://discord.gg/punishxiv, describe the problem and attach this zip from the folder that just opened.</Value>
@@ -10097,12 +10123,12 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/JournalComponents/AlliedSocietyComponent.cs -->
-    <Key>How many of this society's dailies Do dailies takes per run, highest rank first. A Realm Reborn societies offer three per rank.</Key>
-    <Value lang="en">How many of this society's dailies Do dailies takes per run, highest rank first. A Realm Reborn societies offer three per rank.</Value>
-    <Value lang="ja-jp">1回の実行でこの部族のデイリーをいくつ受注するか（ランクの高い順）。新生エオルゼアの部族はランクごとに3つです。</Value>
-    <Value lang="zh-cn">每次执行日常任务时接取此部族多少个日常任务（等级高的优先）。重生之境的部族每个等级提供三个。</Value>
-    <Value lang="zh-tw">每次執行每日任務時接取此部族多少個每日任務（等級高的優先）。重生之境的部族每個等級提供三個。</Value>
-    <Value lang="ko">한 번 실행할 때 이 부족의 일일 퀘스트를 몇 개 받을지 (높은 등급 우선). 신생 에오르제아 부족은 등급마다 3개입니다.</Value>
+    <Key>How many of this society's dailies you want done per day, highest rank first. Dailies you already did today count too, also the ones you did yourself. A Realm Reborn societies offer three per rank.</Key>
+    <Value lang="en">How many of this society's dailies you want done per day, highest rank first. Dailies you already did today count too, also the ones you did yourself. A Realm Reborn societies offer three per rank.</Value>
+    <Value lang="ja-jp">この部族のデイリーを1日にいくつこなすか（ランクの高い順）。今日すでに終えたものは、自分でこなした分も含めて数えます。新生エオルゼアの部族はランクごとに3つです。</Value>
+    <Value lang="zh-cn">每天要完成此部族多少个日常任务（等级高的优先）。今天已完成的也计算在内，包括你自己做的。重生之境的部族每个等级提供三个。</Value>
+    <Value lang="zh-tw">每天要完成此部族多少個每日任務（等級高的優先）。今天已完成的也計算在內，包括你自己做的。重生之境的部族每個等級提供三個。</Value>
+    <Value lang="ko">하루에 이 부족의 일일 퀘스트를 몇 개 할지 (높은 등급 우선). 오늘 이미 끝낸 것은 직접 한 것도 포함해 셉니다. 신생 에오르제아 부족은 등급마다 3개입니다.</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/JournalComponents/AlliedSocietyComponent.cs -->
@@ -10151,6 +10177,31 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/PluginSwitch.cs -->
+    <Key>Boss Mod Reborn is switched off and Boss Mod on while Questionable runs; both change back when Questionable stops.</Key>
+    <Value lang="en">Boss Mod Reborn is switched off and Boss Mod on while Questionable runs; both change back when Questionable stops.</Value>
+    <Value lang="ja-jp">Questionableの実行中はBoss Mod Rebornをオフ、Boss Modをオンにします。Questionableが停止すると両方とも元に戻ります。</Value>
+    <Value lang="zh-cn">Questionable 运行时会关闭 Boss Mod Reborn 并开启 Boss Mod，停止后两者都会恢复原状。</Value>
+    <Value lang="zh-tw">Questionable 執行時會關閉 Boss Mod Reborn 並開啟 Boss Mod，停止後兩者都會恢復原狀。</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Controller/PluginSwitch.cs -->
+    <Key>Boss Mod Reborn doesn't work with Questionable. Install Boss Mod, then start Questionable again.</Key>
+    <Value lang="en">Boss Mod Reborn doesn't work with Questionable. Install Boss Mod, then start Questionable again.</Value>
+    <Value lang="ja-jp">Boss Mod RebornはQuestionableに対応していません。Boss Modをインストールしてから、Questionableを再開してください。</Value>
+    <Value lang="zh-cn">Boss Mod Reborn 不兼容 Questionable。请安装 Boss Mod，然后重新启动 Questionable。</Value>
+    <Value lang="zh-tw">Boss Mod Reborn 不相容 Questionable。請安裝 Boss Mod，然後重新啟動 Questionable。</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Controller/PluginSwitch.cs -->
+    <Key>Boss Mod Reborn is switched off while Questionable runs; it comes back on when Questionable stops.</Key>
+    <Value lang="en">Boss Mod Reborn is switched off while Questionable runs; it comes back on when Questionable stops.</Value>
+    <Value lang="ja-jp">Questionableの実行中はBoss Mod Rebornをオフにします。Questionableが停止すると元に戻ります。</Value>
+    <Value lang="zh-cn">Questionable 运行时会关闭 Boss Mod Reborn，停止后会重新开启。</Value>
+    <Value lang="zh-tw">Questionable 執行時會關閉 Boss Mod Reborn，停止後會重新開啟。</Value>
+    <Value lang="ko">Questionable이 실행되는 동안 Boss Mod Reborn을 끄고, 멈추면 다시 켭니다.</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Controller/PluginSwitch.cs -->
     <Key>WigglyQuest is switched off while Questionable runs; it comes back on when Questionable stops.</Key>
     <Value lang="en">WigglyQuest is switched off while Questionable runs; it comes back on when Questionable stops.</Value>
     <Value lang="ja-jp">Questionableの実行中はWigglyQuestをオフにします。Questionableが停止すると元に戻ります。</Value>
@@ -10184,6 +10235,7 @@
     <Value lang="ko">[{0}] {1}: {2}</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Controller/QuestStopPolicy.cs -->
     <!-- Found in: ../Questionable/Controller/MiniTaskController.cs -->
     <Key>[{0}] {1}</Key>
     <Value lang="en">[{0}] {1}</Value>
@@ -10311,6 +10363,24 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/QuestComponents/QuickAccessComponent.cs -->
+    <Key>Uploaded a troubleshooting zip for this MappingTheRealm error, report code {0}. If you report it in #mtr-reports, attach the copy saved in {1}</Key>
+    <Value lang="en">Uploaded a troubleshooting zip for this MappingTheRealm error, report code {0}. If you report it in #mtr-reports, attach the copy saved in {1}</Value>
+    <Value lang="ja-jp">このMappingTheRealmのエラーのトラブルシューティングzipをアップロードしました。レポートコードは{0}です。#mtr-reportsで報告する時は、{1}に保存されたコピーを添付してください</Value>
+    <Value lang="zh-cn">已为此 MappingTheRealm 错误上传故障排除 zip，报告代码 {0}。如果在 #mtr-reports 中报告，请附上保存在 {1} 的副本</Value>
+    <Value lang="zh-tw">已為此 MappingTheRealm 錯誤上傳疑難排解 zip，回報代碼 {0}。如果在 #mtr-reports 中回報，請附上儲存在 {1} 的副本</Value>
+    <Value lang="ko">이 MappingTheRealm 오류의 문제 해결 zip을 올렸습니다. 보고 코드는 {0}입니다. #mtr-reports에 제보할 때 {1}에 저장된 사본을 첨부하세요</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/QuickAccessComponent.cs -->
+    <Key>Saved a troubleshooting zip for this MappingTheRealm error: {0}. If you report it in #mtr-reports, attach this zip.</Key>
+    <Value lang="en">Saved a troubleshooting zip for this MappingTheRealm error: {0}. If you report it in #mtr-reports, attach this zip.</Value>
+    <Value lang="ja-jp">このMappingTheRealmのエラーのトラブルシューティングzipを保存しました：{0}。#mtr-reportsで報告する時はこのzipを添付してください。</Value>
+    <Value lang="zh-cn">已为此 MappingTheRealm 错误保存故障排除 zip：{0}。如果在 #mtr-reports 中报告，请附上此 zip。</Value>
+    <Value lang="zh-tw">已為此 MappingTheRealm 錯誤儲存疑難排解 zip：{0}。如果在 #mtr-reports 中回報，請附上此 zip。</Value>
+    <Value lang="ko">이 MappingTheRealm 오류의 문제 해결 zip을 저장했습니다: {0}. #mtr-reports에 제보할 때 이 zip을 첨부하세요.</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/QuickAccessComponent.cs -->
     <Key>Saved a troubleshooting zip for this error: {0}. If you report it in #questionable-issues, attach this zip.</Key>
     <Value lang="en">Saved a troubleshooting zip for this error: {0}. If you report it in #questionable-issues, attach this zip.</Value>
     <Value lang="ja-jp">このエラーのトラブルシューティングzipを保存しました：{0}。#questionable-issuesで報告する時はこのzipを添付してください。</Value>
@@ -10344,15 +10414,6 @@
     <Value lang="zh-cn">此角色已到达停止任务“{0}”，继续下一步。</Value>
     <Value lang="zh-tw">此角色已到達停止任務「{0}」，繼續下一步。</Value>
     <Value lang="ko">이 캐릭터는 이미 중지 퀘스트 '{0}'에 도달했으므로 넘어갑니다.</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/ConfigComponents/PluginConfigComponent.cs -->
-    <Key>In use</Key>
-    <Value lang="en">In use</Value>
-    <Value lang="ja-jp">使用中</Value>
-    <Value lang="zh-cn">使用中</Value>
-    <Value lang="zh-tw">使用中</Value>
-    <Value lang="ko">사용 중</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/ConfigShare.cs -->
@@ -10670,15 +10731,6 @@
     <Value lang="ko">여기서 시뮬레이션을 시작합니다. 실행하려면 Questionable 창에서 재생을 누르세요.</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Controller/PluginSwitch.cs -->
-    <Key>Boss Mod Reborn is switched off while Questionable runs; it comes back on when Questionable stops.</Key>
-    <Value lang="en">Boss Mod Reborn is switched off while Questionable runs; it comes back on when Questionable stops.</Value>
-    <Value lang="ja-jp">Questionableの実行中はBoss Mod Rebornをオフにします。Questionableが停止すると元に戻ります。</Value>
-    <Value lang="zh-cn">Questionable 运行时会关闭 Boss Mod Reborn，停止后会重新开启。</Value>
-    <Value lang="zh-tw">Questionable 執行時會關閉 Boss Mod Reborn，停止後會重新開啟。</Value>
-    <Value lang="ko">Questionable이 실행되는 동안 Boss Mod Reborn을 끄고, 멈추면 다시 켭니다.</Value>
-  </Entry>
-  <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/ProfilesConfigComponent.cs -->
     <Key>Stop at duties without Duty Support</Key>
     <Value lang="en">Stop at duties without Duty Support</Value>
@@ -10887,6 +10939,7 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/PathEditorComponents/StepFormComponent.cs -->
+    <!-- Found in: ../Questionable/Controller/CommandHandler.cs -->
     <Key>Yes</Key>
     <Value lang="en">Yes</Value>
     <Value lang="ja-jp">はい</Value>
@@ -10896,6 +10949,8 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/PathEditorComponents/StepFormComponent.cs -->
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <!-- Found in: ../Questionable/Controller/CommandHandler.cs -->
     <Key>No</Key>
     <Value lang="en">No</Value>
     <Value lang="ja-jp">いいえ</Value>
@@ -11865,21 +11920,12 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
-    <Key>The job Questionable switches to when a quest needs a combat job and you're on another one, such as after a crafting or gathering quest, some A Realm Reborn side quests and allied society quests. Jobs without a gearset are skipped, so with only one levelled job it just uses that one.</Key>
-    <Value lang="en">The job Questionable switches to when a quest needs a combat job and you're on another one, such as after a crafting or gathering quest, some A Realm Reborn side quests and allied society quests. Jobs without a gearset are skipped, so with only one levelled job it just uses that one.</Value>
-    <Value lang="ja-jp">クエストで戦闘ジョブが必要なのに別のジョブになっている時（クラフター・ギャザラーのクエストの後、一部の新生エオルゼアのサブクエストや友好部族クエストなど）にQuestionableが切り替えるジョブです。ギアセットのないジョブはスキップされるので、レベル上げしたジョブが1つだけならそれが使われます。</Value>
-    <Value lang="zh-cn">当任务需要战斗职业而你正在使用其他职业时（例如制作或采集任务之后、部分重生之境支线任务和友好部族任务），Questionable 会切换到的职业。没有装备套装的职业会被跳过，所以只练了一个职业时就会使用那一个。</Value>
-    <Value lang="zh-tw">當任務需要戰鬥職業而你正在使用其他職業時（例如製作或採集任務之後、部分重生之境支線任務和友好部族任務），Questionable 會切換到的職業。沒有裝備套裝的職業會被略過，所以只練了一個職業時就會使用那一個。</Value>
-    <Value lang="ko">퀘스트에 전투 직업이 필요한데 다른 직업일 때(제작·채집 퀘스트 뒤, 일부 신생 에오르제아 서브 퀘스트나 우호 부족 퀘스트 등) Questionable이 바꾸는 직업입니다. 장비 세트가 없는 직업은 건너뛰므로, 키운 직업이 하나뿐이면 그 직업을 씁니다.</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestComponents/QuickAccessComponent.cs -->
-    <Key>Allied society dailies</Key>
-    <Value lang="en">Allied society dailies</Value>
-    <Value lang="ja-jp">友好部族のデイリー</Value>
-    <Value lang="zh-cn">友好部族日常任务</Value>
-    <Value lang="zh-tw">友好部族每日任務</Value>
-    <Value lang="ko">우호 부족 일일 퀘스트</Value>
+    <Key>The job Questionable switches to when a quest needs a combat job and you're on another one, such as after a crafting or gathering quest, some A Realm Reborn side quests and allied society quests. Jobs without a gearset are skipped, so with only one levelled job it just uses that one. 'Lowest level' picks your lowest combat job that can take the quest; a combat job you're already on stays while it can take the quest too.</Key>
+    <Value lang="en">The job Questionable switches to when a quest needs a combat job and you're on another one, such as after a crafting or gathering quest, some A Realm Reborn side quests and allied society quests. Jobs without a gearset are skipped, so with only one levelled job it just uses that one. 'Lowest level' picks your lowest combat job that can take the quest; a combat job you're already on stays while it can take the quest too.</Value>
+    <Value lang="ja-jp">クエストで戦闘ジョブが必要なのに別のジョブになっている時（クラフター・ギャザラーのクエストの後、一部の新生エオルゼアのサブクエストや友好部族クエストなど）にQuestionableが切り替えるジョブです。ギアセットのないジョブはスキップされるので、レベル上げしたジョブが1つだけならそれが使われます。「最低レベル」はクエストを受けられる一番低い戦闘ジョブを選びます。今の戦闘ジョブでもクエストを受けられる間は、そのジョブのままです。</Value>
+    <Value lang="zh-cn">当任务需要战斗职业而你正在使用其他职业时（例如制作或采集任务之后、部分重生之境支线任务和友好部族任务），Questionable 会切换到的职业。没有装备套装的职业会被跳过，所以只练了一个职业时就会使用那一个。“最低等级”会选择可接任务的最低等级战斗职业；如果当前的战斗职业也能接该任务，则保持不变。</Value>
+    <Value lang="zh-tw">當任務需要戰鬥職業而你正在使用其他職業時（例如製作或採集任務之後、部分重生之境支線任務和友好部族任務），Questionable 會切換到的職業。沒有裝備套裝的職業會被略過，所以只練了一個職業時就會使用那一個。「最低等級」會選擇可接任務的最低等級戰鬥職業；如果目前的戰鬥職業也能接該任務，則保持不變。</Value>
+    <Value lang="ko">퀘스트에 전투 직업이 필요한데 다른 직업일 때(제작·채집 퀘스트 뒤, 일부 신생 에오르제아 서브 퀘스트나 우호 부족 퀘스트 등) Questionable이 바꾸는 직업입니다. 장비 세트가 없는 직업은 건너뛰므로, 키운 직업이 하나뿐이면 그 직업을 씁니다. '가장 낮은 레벨'은 퀘스트를 받을 수 있는 가장 낮은 전투 직업을 고릅니다. 지금 전투 직업으로도 퀘스트를 받을 수 있으면 그대로 둡니다.</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/QuestComponents/QuickAccessComponent.cs -->
@@ -11946,12 +11992,20 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/QuestStarter.cs -->
-    <Key>Your MappingTheRealm is too old. Update it to 1.0.0.20 or newer in the plugin installer, then start Questionable again.</Key>
-    <Value lang="en">Your MappingTheRealm is too old. Update it to 1.0.0.20 or newer in the plugin installer, then start Questionable again.</Value>
-    <Value lang="ja-jp">MappingTheRealmが古すぎます。プラグインインストーラーで1.0.0.20以降に更新してから、Questionableを再開してください。</Value>
-    <Value lang="zh-cn">你的 MappingTheRealm 版本过旧。请在插件安装器中更新到 1.0.0.20 或更高版本，然后重新启动 Questionable。</Value>
-    <Value lang="zh-tw">你的 MappingTheRealm 版本過舊。請在外掛安裝器中更新到 1.0.0.20 或更新版本，然後重新啟動 Questionable。</Value>
-    <Value lang="ko">MappingTheRealm 버전이 너무 오래되었습니다. 플러그인 설치 관리자에서 1.0.0.20 이상으로 업데이트한 뒤 Questionable을 다시 시작하세요.</Value>
+    <Key>Your MappingTheRealm is too old. Update it to 2.0 or newer in the plugin installer, then start Questionable again.</Key>
+    <Value lang="en">Your MappingTheRealm is too old. Update it to 2.0 or newer in the plugin installer, then start Questionable again.</Value>
+    <Value lang="ja-jp">MappingTheRealmが古すぎます。プラグインインストーラーで2.0以降に更新してから、Questionableを再開してください。</Value>
+    <Value lang="zh-cn">你的 MappingTheRealm 版本过旧。请在插件安装器中更新到 2.0 或更高版本，然后重新启动 Questionable。</Value>
+    <Value lang="zh-tw">你的 MappingTheRealm 版本過舊。請在外掛安裝器中更新到 2.0 或更新版本，然後重新啟動 Questionable。</Value>
+    <Value lang="ko">MappingTheRealm 버전이 너무 오래되었습니다. 플러그인 설치 관리자에서 2.0 이상으로 업데이트한 뒤 Questionable을 다시 시작하세요.</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Controller/QuestStarter.cs -->
+    <Key>Rotation Solver Reborn no longer works with Questionable, so your combat plugin is now Boss Mod. You can pick another one on the Basics page.</Key>
+    <Value lang="en">Rotation Solver Reborn no longer works with Questionable, so your combat plugin is now Boss Mod. You can pick another one on the Basics page.</Value>
+    <Value lang="ja-jp">Rotation Solver RebornはQuestionableで使えなくなったため、戦闘プラグインをBoss Modに変更しました。基本ページで別のものを選べます。</Value>
+    <Value lang="zh-cn">Rotation Solver Reborn 已无法与 Questionable 一起使用，因此你的战斗插件已改为 Boss Mod。你可以在基础页面选择其他插件。</Value>
+    <Value lang="zh-tw">Rotation Solver Reborn 已無法與 Questionable 一起使用，因此你的戰鬥外掛已改為 Boss Mod。你可以在基本頁面選擇其他外掛。</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/CombatController.cs -->
@@ -12401,6 +12455,7 @@
     <Value lang="ko">펫 메뉴에 '{0}'이(가) 없습니다 ({1}).</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Controller/Steps/Interactions/FillGauge.cs -->
     <!-- Found in: ../Questionable/Controller/Steps/Interactions/Capture.cs -->
     <Key>Switch to Beastmaster first.</Key>
     <Value lang="en">Switch to Beastmaster first.</Value>
@@ -12474,12 +12529,11 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/Steps/Interactions/EquipItem.cs -->
-    <Key>Could not equip item {0}.</Key>
-    <Value lang="en">Could not equip item {0}.</Value>
-    <Value lang="ja-jp">アイテム {0} を装備できませんでした。</Value>
-    <Value lang="zh-cn">无法装备物品 {0}。</Value>
-    <Value lang="zh-tw">無法裝備物品 {0}。</Value>
-    <Value lang="ko">아이템 {0}을(를) 장착하지 못했습니다.</Value>
+    <Key>This quest needs {0}, but it isn't in your inventory or Armoury Chest. Put it there, then restart Questionable.</Key>
+    <Value lang="en">This quest needs {0}, but it isn't in your inventory or Armoury Chest. Put it there, then restart Questionable.</Value>
+    <Value lang="ja-jp">このクエストには{0}が必要ですが、所持品にもアーマリーチェストにもありません。どちらかに入れてからQuestionableを再開してください。</Value>
+    <Value lang="zh-cn">此任务需要 {0}，但背包和兵装库中都没有。请将其放入背包或兵装库，然后重新启动 Questionable。</Value>
+    <Value lang="zh-tw">此任務需要 {0}，但背包和兵裝庫中都沒有。請將其放入背包或兵裝庫，然後重新啟動 Questionable。</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/Steps/Interactions/EquipRecommended.cs -->
@@ -12518,6 +12572,14 @@
     <Value lang="ko">Stylist가 30초 동안 바빠서 이번에는 장비 갱신을 건너뛰었습니다.</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Controller/Steps/Interactions/EquipRecommended.cs -->
+    <Key>The quest's weapon is still equipped, so it can't be handed in. Equip another weapon, then restart Questionable.</Key>
+    <Value lang="en">The quest's weapon is still equipped, so it can't be handed in. Equip another weapon, then restart Questionable.</Value>
+    <Value lang="ja-jp">クエスト用の武器を装備したままのため、納品できません。別の武器を装備してから、Questionableを再開してください。</Value>
+    <Value lang="zh-cn">任务武器仍处于装备状态，无法上交。请装备其他武器，然后重新启动 Questionable。</Value>
+    <Value lang="zh-tw">任務武器仍處於裝備狀態，無法上交。請裝備其他武器，然後重新啟動 Questionable。</Value>
+  </Entry>
+  <Entry>
     <!-- Found in: ../Questionable/Controller/Steps/Interactions/EquipmentSlots.cs -->
     <Key>The Armoury Chest is full, so the game won't change your gear. Make room in it, then restart Questionable.</Key>
     <Value lang="en">The Armoury Chest is full, so the game won't change your gear. Make room in it, then restart Questionable.</Value>
@@ -12525,12 +12587,6 @@
     <Value lang="zh-cn">兵装库已满，游戏无法更换装备。请腾出空间后重新启动 Questionable。</Value>
     <Value lang="zh-tw">兵裝庫已滿，遊戲無法更換裝備。請騰出空間後重新啟動 Questionable。</Value>
     <Value lang="ko">병기고가 가득 차서 게임이 장비를 바꾸지 못합니다. 공간을 비운 뒤 Questionable을 다시 시작하세요.</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/QuestWindow.cs -->
-    <Key>Boss Mod Reborn does not have every solo duty supported, do not report anything not working.</Key>
-    <Value lang="en">Boss Mod Reborn does not have every solo duty supported, do not report anything not working.</Value>
-    <Value lang="zh-cn">Boss Mod Reborn 并未支持所有单人任务战斗，请勿反馈无法正常运行的问题。</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/Steps/Shared/Purchase.cs -->
@@ -12555,6 +12611,22 @@
     <Key>Starting '{0}' with AutoDuty. It can take a moment before anything moves.</Key>
     <Value lang="en">Starting '{0}' with AutoDuty. It can take a moment before anything moves.</Value>
     <Value lang="zh-cn">正在使用 AutoDuty 启动「{0}」，角色可能需要片刻才会开始行动。</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Functions/GameFunctions.cs -->
+    <Key>'{0}' can't be turned in yet, you still need: {1}. Get them, then press Start.</Key>
+    <Value lang="en">'{0}' can't be turned in yet, you still need: {1}. Get them, then press Start.</Value>
+    <Value lang="ja-jp">「{0}」はまだ完了報告できません。不足しているアイテム: {1}。入手してから「開始」を押してください。</Value>
+    <Value lang="zh-cn">“{0}”还不能交付，仍缺少：{1}。取得后请按“开始”。</Value>
+    <Value lang="zh-tw">「{0}」還不能交付，仍缺少：{1}。取得後請按「開始」。</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Functions/GameFunctions.cs -->
+    <Key>'{0}' can't be turned in: it needs gear of item level {1} or higher here: {2}. Equip it, then press Start.</Key>
+    <Value lang="en">'{0}' can't be turned in: it needs gear of item level {1} or higher here: {2}. Equip it, then press Start.</Value>
+    <Value lang="ja-jp">「{0}」は完了報告できません。次の部位にアイテムレベル{1}以上の装備が必要です: {2}。装備してから「開始」を押してください。</Value>
+    <Value lang="zh-cn">“{0}”无法交付：以下部位需要品级{1}或以上的装备：{2}。装备后请按“开始”。</Value>
+    <Value lang="zh-tw">「{0}」無法交付：以下部位需要品級{1}或以上的裝備：{2}。裝備後請按「開始」。</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Functions/GameFunctions.cs -->
@@ -12624,15 +12696,6 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/Steps/Interactions/Interact.cs -->
-    <Key>Still too far away to interact with {0}, even after moving within {1} yalms</Key>
-    <Value lang="en">Still too far away to interact with {0}, even after moving within {1} yalms</Value>
-    <Value lang="ja-jp">{1}ヤルム以内に近づいても、まだ{0}と対話するには遠すぎます</Value>
-    <Value lang="zh-cn">即使移动到 {1} 米以内，仍然离 {0} 太远而无法交互</Value>
-    <Value lang="zh-tw">即使移動到 {1} 米以內，仍然離 {0} 太遠而無法互動</Value>
-    <Value lang="ko">{1}일름 이내로 이동했는데도 {0}과(와) 상호작용하기에는 너무 멉니다</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Controller/Steps/Interactions/Interact.cs -->
     <Key>{1} needs a job like {0}, and this character has no gear set for one. Unlock that job and save a gear set for it in the Character window (or equip a missing soul crystal), then restart Questionable.</Key>
     <Value lang="en">{1} needs a job like {0}, and this character has no gear set for one. Unlock that job and save a gear set for it in the Character window (or equip a missing soul crystal), then restart Questionable.</Value>
     <Value lang="ja-jp">{1}には{0}などのジョブが必要ですが、このキャラクターにはそのギアセットがありません。そのジョブを解放し、キャラクターウィンドウでギアセットを保存してから（または足りないソウルクリスタルを装備してから）Questionableを再開してください。</Value>
@@ -12648,24 +12711,6 @@
     <Value lang="zh-cn">尝试多次后交互仍未成功</Value>
     <Value lang="zh-tw">嘗試多次後互動仍未成功</Value>
     <Value lang="ko">여러 번 시도했지만 상호작용이 되지 않았습니다</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Controller/Steps/Interactions/Jump.cs -->
-    <Key>vnavmesh couldn't start the run-up for the jump</Key>
-    <Value lang="en">vnavmesh couldn't start the run-up for the jump</Value>
-    <Value lang="ja-jp">vnavmeshがジャンプの助走を開始できませんでした</Value>
-    <Value lang="zh-cn">vnavmesh 无法开始跳跃前的助跑</Value>
-    <Value lang="zh-tw">vnavmesh 無法開始跳躍前的助跑</Value>
-    <Value lang="ko">vnavmesh가 점프 도움닫기를 시작하지 못했습니다</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Controller/Steps/Interactions/Jump.cs -->
-    <Key>Tried to jump too many times, didn't reach the target</Key>
-    <Value lang="en">Tried to jump too many times, didn't reach the target</Value>
-    <Value lang="ja-jp">ジャンプを何度も試しましたが、目的地に届きませんでした</Value>
-    <Value lang="zh-cn">跳跃次数过多，仍未到达目标</Value>
-    <Value lang="zh-tw">跳躍次數過多，仍未到達目標</Value>
-    <Value lang="ko">점프를 너무 많이 시도했지만 목표에 닿지 못했습니다</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/Steps/Interactions/QuestBattle.cs -->
@@ -12804,24 +12849,6 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/Steps/Movement/Travel.cs -->
-    <Key>vnavmesh couldn't find a path on foot</Key>
-    <Value lang="en">vnavmesh couldn't find a path on foot</Value>
-    <Value lang="ja-jp">vnavmeshが徒歩の経路を見つけられませんでした</Value>
-    <Value lang="zh-cn">vnavmesh 找不到步行路线</Value>
-    <Value lang="zh-tw">vnavmesh 找不到步行路線</Value>
-    <Value lang="ko">vnavmesh가 걸어서 갈 경로를 찾지 못했습니다</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Controller/Steps/Movement/Travel.cs -->
-    <Key>walking straight to the target didn't get there.</Key>
-    <Value lang="en">walking straight to the target didn't get there.</Value>
-    <Value lang="ja-jp">目標までまっすぐ歩いても到達できませんでした。</Value>
-    <Value lang="zh-cn">直接走向目标也没能到达。</Value>
-    <Value lang="zh-tw">直接走向目標也沒能到達。</Value>
-    <Value lang="ko">목표로 곧장 걸어가도 도착하지 못했습니다.</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Controller/Steps/Movement/Travel.cs -->
     <Key>The route was cancelled in MappingTheRealm. Press Start to carry on.</Key>
     <Value lang="en">The route was cancelled in MappingTheRealm. Press Start to carry on.</Value>
     <Value lang="ja-jp">MappingTheRealmでルートがキャンセルされました。続けるには「開始」を押してください。</Value>
@@ -12831,30 +12858,12 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/Steps/Movement/Travel.cs -->
-    <Key>the route stopped short of the target.</Key>
-    <Value lang="en">the route stopped short of the target.</Value>
-    <Value lang="ja-jp">ルートが目標の手前で止まりました。</Value>
-    <Value lang="zh-cn">路线在目标前停止了。</Value>
-    <Value lang="zh-tw">路線在目標前停止了。</Value>
-    <Value lang="ko">경로가 목표에 못 미쳐 멈췄습니다.</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Controller/Steps/Movement/Travel.cs -->
     <Key>MappingTheRealm couldn't reach {0} ({1}): {2}</Key>
     <Value lang="en">MappingTheRealm couldn't reach {0} ({1}): {2}</Value>
     <Value lang="ja-jp">MappingTheRealmが{0}（{1}）に到達できませんでした：{2}</Value>
     <Value lang="zh-cn">MappingTheRealm 无法到达 {0}（{1}）：{2}</Value>
     <Value lang="zh-tw">MappingTheRealm 無法到達 {0}（{1}）：{2}</Value>
     <Value lang="ko">MappingTheRealm이 {0}({1})에 도달하지 못했습니다: {2}</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Controller/Steps/Movement/Travel.cs -->
-    <Key>MappingTheRealm couldn't reach {0} ({1}): {2} Full route: {3}</Key>
-    <Value lang="en">MappingTheRealm couldn't reach {0} ({1}): {2} Full route: {3}</Value>
-    <Value lang="ja-jp">MappingTheRealmが{0}（{1}）に到達できませんでした：{2} 全ルート：{3}</Value>
-    <Value lang="zh-cn">MappingTheRealm 无法到达 {0}（{1}）：{2} 完整路线：{3}</Value>
-    <Value lang="zh-tw">MappingTheRealm 無法到達 {0}（{1}）：{2} 完整路線：{3}</Value>
-    <Value lang="ko">MappingTheRealm이 {0}({1})에 도달하지 못했습니다: {2} 전체 경로: {3}</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/Steps/NeedsPlayerException.cs -->
@@ -12918,33 +12927,6 @@
     <Value lang="zh-cn">放弃任务失败，将关闭该设置并停止自动任务。</Value>
     <Value lang="zh-tw">放棄任務失敗，將關閉該設定並停止自動任務。</Value>
     <Value lang="ko">퀘스트 포기에 실패하여 해당 설정을 끄고 자동 퀘스트 진행을 멈춥니다.</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Controller/Steps/Shared/AetheryteShortcut.cs -->
-    <Key>Teleport is not unlocked, attune to any aetheryte first.</Key>
-    <Value lang="en">Teleport is not unlocked, attune to any aetheryte first.</Value>
-    <Value lang="ja-jp">テレポが解放されていません。先にいずれかのエーテライトと交感してください。</Value>
-    <Value lang="zh-cn">尚未解锁传送，请先与任意以太之光交感。</Value>
-    <Value lang="zh-tw">尚未解鎖傳送，請先與任意以太之光交感。</Value>
-    <Value lang="ko">텔레포가 해금되지 않았습니다. 먼저 아무 에테라이트와 교감하세요.</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Controller/Steps/Shared/AetheryteShortcut.cs -->
-    <Key>Aetheryte is not unlocked</Key>
-    <Value lang="en">Aetheryte is not unlocked</Value>
-    <Value lang="ja-jp">エーテライトが解放されていません</Value>
-    <Value lang="zh-cn">以太之光尚未解锁</Value>
-    <Value lang="zh-tw">以太之光尚未解鎖</Value>
-    <Value lang="ko">에테라이트가 해금되지 않았습니다</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Controller/Steps/Shared/AetheryteShortcut.cs -->
-    <Key>Unable to teleport to aetheryte</Key>
-    <Value lang="en">Unable to teleport to aetheryte</Value>
-    <Value lang="ja-jp">エーテライトにテレポできません</Value>
-    <Value lang="zh-cn">无法传送到以太之光</Value>
-    <Value lang="zh-tw">無法傳送到以太之光</Value>
-    <Value lang="ko">에테라이트로 텔레포할 수 없습니다</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/Steps/Shared/Craft.cs -->
@@ -13233,6 +13215,7 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/Steps/Shared/CreateGearset.cs -->
+    <!-- Found in: ../Questionable/Controller/Steps/Shared/UpdateGearset.cs -->
     <Key>Player is not logged in</Key>
     <Value lang="en">Player is not logged in</Value>
     <Value lang="ja-jp">プレイヤーがログインしていません</Value>
@@ -13242,6 +13225,7 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/Steps/Shared/CreateGearset.cs -->
+    <!-- Found in: ../Questionable/Controller/Steps/Shared/UpdateGearset.cs -->
     <Key>Gearset system is not available</Key>
     <Value lang="en">Gearset system is not available</Value>
     <Value lang="ja-jp">ギアセット機能が利用できません</Value>
@@ -13448,6 +13432,7 @@
     <Value lang="ko">필요한 HQ 퀘스트 아이템은 상점에서 구할 수 없습니다</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/External/KnightshopperIpc.cs -->
     <!-- Found in: ../Questionable/Controller/Steps/Shared/Purchase.cs -->
     <Key>buying quest items</Key>
     <Value lang="en">buying quest items</Value>
@@ -13547,6 +13532,14 @@
     <Value lang="ko">장비가 {0}초 안에 수리되지 않았습니다</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Controller/Steps/Interactions/FieldZone.cs -->
+    <Key>Questionable couldn't get you into {0}. Enter it yourself, then start Questionable again.</Key>
+    <Value lang="en">Questionable couldn't get you into {0}. Enter it yourself, then start Questionable again.</Value>
+    <Value lang="ja-jp">Questionableは{0}に入れませんでした。自分で入ってから、Questionableを再開してください。</Value>
+    <Value lang="zh-cn">Questionable 无法带你进入 {0}。请自行进入后重新启动 Questionable。</Value>
+    <Value lang="zh-tw">Questionable 無法帶你進入 {0}。請自行進入後重新啟動 Questionable。</Value>
+  </Entry>
+  <Entry>
     <!-- Found in: ../Questionable/Controller/Steps/Shared/SwitchClassJob.cs -->
     <Key>No gearset found for {0}</Key>
     <Value lang="en">No gearset found for {0}</Value>
@@ -13601,6 +13594,7 @@
     <Value lang="ko">{0}의 장비 세트를 찾을 수 없습니다</Value>
   </Entry>
   <Entry>
+    <!-- Found in: ../Questionable/Controller/Steps/Shared/CreateGearset.cs -->
     <!-- Found in: ../Questionable/Controller/Steps/Shared/UpdateGearset.cs -->
     <Key>Failed to update gearset {0}</Key>
     <Value lang="en">Failed to update gearset {0}</Value>
@@ -13626,15 +13620,6 @@
     <Value lang="zh-cn">无法将 {0} 转换为 {1}</Value>
     <Value lang="zh-tw">無法將 {0} 轉換為 {1}</Value>
     <Value lang="ko">{0}을(를) {1}(으)로 변환할 수 없습니다</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Controller/Utils/PartyWatchDog.cs -->
-    <Key>you entered an unsupported area ({0})</Key>
-    <Value lang="en">you entered an unsupported area ({0})</Value>
-    <Value lang="ja-jp">非対応のエリアに入りました（{0}）</Value>
-    <Value lang="zh-cn">你进入了不支持的区域（{0}）</Value>
-    <Value lang="zh-tw">你進入了不支援的區域（{0}）</Value>
-    <Value lang="ko">지원하지 않는 지역에 들어갔습니다 ({0})</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/Utils/PartyWatchDog.cs -->
@@ -13674,6 +13659,7 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/External/AutoDutyIpc.cs -->
+    <!-- Found in: ../Questionable/Controller/Steps/Interactions/Duty.cs -->
     <Key>AutoDuty is disabled or this duty is excluded or unsupported.</Key>
     <Value lang="en">AutoDuty is disabled or this duty is excluded or unsupported.</Value>
     <Value lang="ja-jp">AutoDutyが無効か、このコンテンツが除外または非対応です。</Value>
@@ -13908,12 +13894,11 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/External/BossModIpc.cs -->
-    <Key>Boss Mod Reborn is loaded and answers Boss Mod's calls. Disable Boss Mod Reborn and use Boss Mod.</Key>
-    <Value lang="en">Boss Mod Reborn is loaded and answers Boss Mod's calls. Disable Boss Mod Reborn and use Boss Mod.</Value>
-    <Value lang="ja-jp">Boss Mod Rebornが読み込まれていて、Boss Mod宛ての呼び出しに応答しています。Boss Mod Rebornを無効にしてBoss Modを使ってください。</Value>
-    <Value lang="zh-cn">已加载 Boss Mod Reborn，并且它在响应 Boss Mod 的调用。请禁用 Boss Mod Reborn 并使用 Boss Mod。</Value>
-    <Value lang="zh-tw">已載入 Boss Mod Reborn，並且它在回應 Boss Mod 的呼叫。請停用 Boss Mod Reborn 並使用 Boss Mod。</Value>
-    <Value lang="ko">Boss Mod Reborn이 로드되어 Boss Mod 호출에 응답하고 있습니다. Boss Mod Reborn을 끄고 Boss Mod를 사용하세요.</Value>
+    <Key>Boss Mod Reborn doesn't work with Questionable. Turn off Boss Mod Reborn and use Boss Mod, then start Questionable again.</Key>
+    <Value lang="en">Boss Mod Reborn doesn't work with Questionable. Turn off Boss Mod Reborn and use Boss Mod, then start Questionable again.</Value>
+    <Value lang="ja-jp">Boss Mod RebornはQuestionableに対応していません。Boss Mod Rebornをオフにし、Boss Modを使ってから、Questionableを再開してください。</Value>
+    <Value lang="zh-cn">Boss Mod Reborn 不兼容 Questionable。请关闭 Boss Mod Reborn 并使用 Boss Mod，然后重新启动 Questionable。</Value>
+    <Value lang="zh-tw">Boss Mod Reborn 不相容 Questionable。請關閉 Boss Mod Reborn 並使用 Boss Mod，然後重新啟動 Questionable。</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/External/BossModIpc.cs -->
@@ -14129,7 +14114,7 @@
     <Value lang="ko">소지품을 확인할 수 없어 채집을 확인할 수 없습니다</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/External/RotationSolverRebornIpc.cs -->
+    <!-- Found in: ../Questionable/External/WrathComboModule.cs -->
     <Key>combat</Key>
     <Value lang="en">combat</Value>
     <Value lang="ja-jp">戦闘</Value>
@@ -14219,7 +14204,7 @@
     <Value lang="ko">내비 확인이 멈췄습니다: {0}</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Windows/ConfigComponents/DebugConfigComponent.cs -->
+    <!-- DEPRECATED -->
     <Key>When enabled, Questionable abandons the quest instead of turning it in. This setting is reset to Off when the plugin is loaded to avoid confusion with quests not being completed.</Key>
     <Value lang="en">When enabled, Questionable abandons the quest instead of turning it in. This setting is reset to Off when the plugin is loaded to avoid confusion with quests not being completed.</Value>
     <Value lang="ja-jp">有効にすると、Questionableはクエストを報告せずに破棄します。クエストが完了しない混乱を避けるため、この設定はプラグインの読み込み時にオフに戻ります。</Value>
@@ -14228,7 +14213,7 @@
     <Value lang="ko">켜면 Questionable이 퀘스트를 완료하지 않고 포기합니다. 퀘스트가 완료되지 않아 헷갈리지 않도록 이 설정은 플러그인을 불러올 때 꺼짐으로 돌아갑니다.</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Windows/ConfigComponents/DebugConfigComponent.cs -->
+    <!-- DEPRECATED -->
     <Key>When enabled, Questionable also removes an abandoned quest from Priority Quests. This setting is reset to Off when the plugin is loaded to avoid confusion with quests not being completed.</Key>
     <Value lang="en">When enabled, Questionable also removes an abandoned quest from Priority Quests. This setting is reset to Off when the plugin is loaded to avoid confusion with quests not being completed.</Value>
     <Value lang="ja-jp">有効にすると、Questionableは破棄したクエストを優先クエストからも削除します。クエストが完了しない混乱を避けるため、この設定はプラグインの読み込み時にオフに戻ります。</Value>
@@ -14237,7 +14222,7 @@
     <Value lang="ko">켜면 Questionable이 포기한 퀘스트를 우선 순위 퀘스트에서도 지웁니다. 퀘스트가 완료되지 않아 헷갈리지 않도록 이 설정은 플러그인을 불러올 때 꺼짐으로 돌아갑니다.</Value>
   </Entry>
   <Entry>
-    <!-- Found in: ../Questionable/Windows/ConfigComponents/DutyConfigComponent.cs -->
+    <!-- DEPRECATED -->
     <Key>Experimental. If your current job is at least {0} levels above a duty's sync level, or your average item level is at least 200 above its required item level, Questionable asks AutoDuty to run it solo as an Unrestricted Party. This includes trials below level 90.</Key>
     <Value lang="en">Experimental. If your current job is at least {0} levels above a duty's sync level, or your average item level is at least 200 above its required item level, Questionable asks AutoDuty to run it solo as an Unrestricted Party. This includes trials below level 90.</Value>
     <Value lang="ja-jp">実験的。現在のジョブがコンテンツのシンクレベルより{0}以上高いか、平均アイテムレベルが必要アイテムレベルより200以上高い場合、QuestionableはAutoDutyに制限解除でソロ攻略させます。レベル90未満の討滅戦も含みます。</Value>
@@ -14409,24 +14394,6 @@
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Windows/WhatsNew.cs -->
-    <Key>Step retry was turned off</Key>
-    <Value lang="en">Step retry was turned off</Value>
-    <Value lang="ja-jp">ステップのリトライをオフにしました</Value>
-    <Value lang="zh-cn">已关闭步骤重试</Value>
-    <Value lang="zh-tw">已關閉步驟重試</Value>
-    <Value lang="ko">단계 재시도를 껐습니다</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/WhatsNew.cs -->
-    <Key>Some saved settings still had the old step refresh on, so it was turned off. Turn it on to retry movement and simple interactions when nothing has changed for a while.</Key>
-    <Value lang="en">Some saved settings still had the old step refresh on, so it was turned off. Turn it on to retry movement and simple interactions when nothing has changed for a while.</Value>
-    <Value lang="ja-jp">一部の保存設定で古いステップ更新がオンのままだったため、オフにしました。しばらく何も変わらない時に移動や簡単な対話をリトライするにはオンにしてください。</Value>
-    <Value lang="zh-cn">部分已保存的设置仍开启了旧的步骤刷新，因此已将其关闭。若要在一段时间无变化时重试移动和简单交互，请开启它。</Value>
-    <Value lang="zh-tw">部分已儲存的設定仍開啟了舊的步驟重新整理，因此已將其關閉。若要在一段時間無變化時重試移動和簡單互動，請開啟它。</Value>
-    <Value lang="ko">일부 저장된 설정에 예전 단계 새로 고침이 켜져 있어서 껐습니다. 한동안 아무 변화가 없을 때 이동과 간단한 상호작용을 다시 시도하려면 켜세요.</Value>
-  </Entry>
-  <Entry>
-    <!-- Found in: ../Questionable/Windows/WhatsNew.cs -->
     <Key>Stop commands and problem stops</Key>
     <Value lang="en">Stop commands and problem stops</Value>
     <Value lang="ja-jp">停止時のコマンドと問題による停止</Value>
@@ -14478,6 +14445,636 @@
     <Value lang="zh-cn">知道了</Value>
     <Value lang="zh-tw">知道了</Value>
     <Value lang="ko">확인</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
+    <Key>Try quests without a path</Key>
+    <Value lang="en">Try quests without a path</Value>
+    <Value lang="ja-jp">パスのないクエストも試す</Value>
+    <Value lang="zh-cn">尝试没有路径的任务</Value>
+    <Value lang="zh-tw">嘗試沒有路徑的任務</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/ConfigComponents/GeneralConfigComponent.cs -->
+    <Key>Also does quests nobody has made a path for, when the game's own data says clearly what to do. Nobody has tested these, so stay at your keyboard; the journal marks them with a flask. Quests with duties, quest battles or items to bring stay out.</Key>
+    <Value lang="en">Also does quests nobody has made a path for, when the game's own data says clearly what to do. Nobody has tested these, so stay at your keyboard; the journal marks them with a flask. Quests with duties, quest battles or items to bring stay out.</Value>
+    <Value lang="ja-jp">まだパスが作られていないクエストも、ゲームのデータから手順がはっきり分かる場合は進めます。誰もテストしていないので、放置しないでください。ジャーナルではフラスコのアイコンが付きます。コンテンツ、クエストバトル、持参アイテムがあるクエストは対象外です。</Value>
+    <Value lang="zh-cn">对于还没有人制作路径的任务，如果游戏自身数据能明确说明该做什么，也会执行。这些任务没有人测试过，请不要离开电脑；任务列表中会用烧瓶图标标记。包含副本、任务战斗或需要携带物品的任务除外。</Value>
+    <Value lang="zh-tw">對於還沒有人製作路徑的任務，如果遊戲自身資料能明確說明該做什麼，也會執行。這些任務沒有人測試過，請不要離開電腦；任務列表中會用燒瓶圖示標記。包含副本、任務戰鬥或需要攜帶物品的任務除外。</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/JournalComponents/JournalTable.cs -->
+    <Key>This quest has no path. Questionable reads its steps from the game, which nobody has tested yet.</Key>
+    <Value lang="en">This quest has no path. Questionable reads its steps from the game, which nobody has tested yet.</Value>
+    <Value lang="ja-jp">このクエストにはパスがありません。Questionableがゲームのデータから手順を読み取りますが、まだ誰もテストしていません。</Value>
+    <Value lang="zh-cn">此任务没有路径。Questionable 会从游戏数据中读取步骤，但还没有人测试过。</Value>
+    <Value lang="zh-tw">此任務沒有路徑。Questionable 會從遊戲資料中讀取步驟，但還沒有人測試過。</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Controller/Steps/Shared/WaitAtEnd.cs -->
+    <Key>Questionable has no path for this part of '{0}' (stage {1}), and the game's data doesn't say clearly what to do. Do this part yourself, then press Start again.</Key>
+    <Value lang="en">Questionable has no path for this part of '{0}' (stage {1}), and the game's data doesn't say clearly what to do. Do this part yourself, then press Start again.</Value>
+    <Value lang="ja-jp">「{0}」のこの部分（ステージ{1}）にはパスがなく、ゲームのデータからも手順がはっきり分かりません。この部分を自分で進めてから、もう一度開始を押してください。</Value>
+    <Value lang="zh-cn">“{0}”的这一部分（阶段 {1}）没有路径，游戏数据也没有明确说明该做什么。请自行完成这一部分，然后再次点击开始。</Value>
+    <Value lang="zh-tw">「{0}」的這一部分（階段 {1}）沒有路徑，遊戲資料也沒有明確說明該做什麼。請自行完成這一部分，然後再次點擊開始。</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Controller/QuestController.cs -->
+    <Key>Quest paths are still loading.</Key>
+    <Value lang="en">Quest paths are still loading.</Value>
+    <Value lang="ja-jp">クエストパスを読み込み中です。</Value>
+    <Value lang="zh-cn">任务路线仍在加载中。</Value>
+    <Value lang="zh-tw">任務路線仍在載入中。</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>After accepting the next quest</Key>
+    <Value lang="en">After accepting the next quest</Value>
+    <Value lang="ja-jp">次のクエストを受注した後</Value>
+    <Value lang="zh-cn">接受下一个任务后</Value>
+    <Value lang="zh-tw">接受下一個任務後</Value>
+    <Value lang="ko">다음 퀘스트를 수락한 뒤</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>After the next aetheryte</Key>
+    <Value lang="en">After the next aetheryte</Value>
+    <Value lang="ja-jp">次のエーテライトの後</Value>
+    <Value lang="zh-cn">下一个以太之光之后</Value>
+    <Value lang="zh-tw">下一個乙太之光之後</Value>
+    <Value lang="ko">다음 에테라이트 이후</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Stop after the current quest completes.</Key>
+    <Value lang="en">Stop after the current quest completes.</Value>
+    <Value lang="ja-jp">現在のクエスト完了後に停止。</Value>
+    <Value lang="zh-cn">当前任务完成后停止。</Value>
+    <Value lang="zh-tw">目前任務完成後停止。</Value>
+    <Value lang="ko">현재 퀘스트 완료 후 중지합니다.</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Cancel scheduled stop after current quest.</Key>
+    <Value lang="en">Cancel scheduled stop after current quest.</Value>
+    <Value lang="ja-jp">現在のクエスト完了後の停止予約をキャンセル。</Value>
+    <Value lang="zh-cn">取消当前任务完成后的计划停止。</Value>
+    <Value lang="zh-tw">取消目前任務完成後的計劃停止。</Value>
+    <Value lang="ko">현재 퀘스트 완료 후 예약된 중지를 취소합니다.</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Stop after accepting the next quest.</Key>
+    <Value lang="en">Stop after accepting the next quest.</Value>
+    <Value lang="ja-jp">次のクエスト受注後に停止。</Value>
+    <Value lang="zh-cn">接受下一个任务后停止。</Value>
+    <Value lang="zh-tw">接受下一個任務後停止。</Value>
+    <Value lang="ko">다음 퀘스트 수락 후 중지합니다.</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Cancel scheduled stop after accepting the next quest.</Key>
+    <Value lang="en">Cancel scheduled stop after accepting the next quest.</Value>
+    <Value lang="ja-jp">次のクエスト受注後の停止予約をキャンセル。</Value>
+    <Value lang="zh-cn">取消接受下一个任务后的计划停止。</Value>
+    <Value lang="zh-tw">取消接受下一個任務後的計劃停止。</Value>
+    <Value lang="ko">다음 퀘스트 수락 후 예약된 중지를 취소합니다.</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Stop before the next trip to another zone.</Key>
+    <Value lang="en">Stop before the next trip to another zone.</Value>
+    <Value lang="ja-jp">次に別のエリアへ移動する前に停止します。</Value>
+    <Value lang="zh-cn">下次前往其他区域前停止。</Value>
+    <Value lang="zh-tw">下次前往其他區域前停止。</Value>
+    <Value lang="ko">다음에 다른 지역으로 이동하기 전에 멈춥니다.</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Cancel the stop before the next zone trip.</Key>
+    <Value lang="en">Cancel the stop before the next zone trip.</Value>
+    <Value lang="ja-jp">次のエリア移動前の停止を取り消します。</Value>
+    <Value lang="zh-cn">取消下次跨区域移动前的停止。</Value>
+    <Value lang="zh-tw">取消下次跨區域移動前的停止。</Value>
+    <Value lang="ko">다음 지역 이동 전 중지를 취소합니다.</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Stop after attuning to the next aetheryte.</Key>
+    <Value lang="en">Stop after attuning to the next aetheryte.</Value>
+    <Value lang="ja-jp">次のエーテライトと交感した後に停止します。</Value>
+    <Value lang="zh-cn">与下一个以太之光交感后停止。</Value>
+    <Value lang="zh-tw">與下一個乙太之光交感後停止。</Value>
+    <Value lang="ko">다음 에테라이트와 교감한 뒤 멈춥니다.</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Cancel scheduled stop after attuning.</Key>
+    <Value lang="en">Cancel scheduled stop after attuning.</Value>
+    <Value lang="ja-jp">交感後の停止予約を取り消します。</Value>
+    <Value lang="zh-cn">取消交感后停止的预约。</Value>
+    <Value lang="zh-tw">取消交感後停止的預約。</Value>
+    <Value lang="ko">교감 후 예약한 중지를 취소합니다.</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>When this run ends: {0}. Click to change it for this run only.</Key>
+    <Value lang="en">When this run ends: {0}. Click to change it for this run only.</Value>
+    <Value lang="ja-jp">今回の実行終了時：{0}。クリックすると、今回のみの設定を変更できます。</Value>
+    <Value lang="zh-cn">本轮结束时：{0}。点击可仅修改本轮设置。</Value>
+    <Value lang="zh-tw">本輪結束時：{0}。點擊可僅修改本輪設定。</Value>
+    <Value lang="ko">이 실행이 끝나면: {0}. 누르면 이번 실행에서만 바꿉니다.</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>After this quest</Key>
+    <Value lang="en">After this quest</Value>
+    <Value lang="ja-jp">このクエストの後</Value>
+    <Value lang="zh-cn">此任务完成后</Value>
+    <Value lang="zh-tw">此任務完成後</Value>
+    <Value lang="ko">이 퀘스트 이후</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Before going to another zone</Key>
+    <Value lang="en">Before going to another zone</Value>
+    <Value lang="ja-jp">別のエリアへ移動する前</Value>
+    <Value lang="zh-cn">前往其他区域前</Value>
+    <Value lang="zh-tw">前往其他區域前</Value>
+    <Value lang="ko">다른 지역으로 이동하기 전</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/QuickAccessComponent.cs -->
+    <Key>Clear Boss Mod maps (hold Ctrl)</Key>
+    <Value lang="en">Clear Boss Mod maps (hold Ctrl)</Value>
+    <Value lang="ja-jp">Boss Modのマップを消去（Ctrlを押しながら）</Value>
+    <Value lang="zh-cn">清除 Boss Mod 地图（按住 Ctrl）</Value>
+    <Value lang="zh-tw">清除 Boss Mod 地圖（按住 Ctrl）</Value>
+    <Value lang="ko">Boss Mod 지도 지우기 (Ctrl 누르고 클릭)</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Click to switch to this job.</Key>
+    <Value lang="en">Click to switch to this job.</Value>
+    <Value lang="ja-jp">クリックするとこのジョブに切り替えます。</Value>
+    <Value lang="zh-cn">点击切换到此职业。</Value>
+    <Value lang="zh-tw">點擊切換到此職業。</Value>
+    <Value lang="ko">클릭하면 이 잡으로 바꿉니다.</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Done</Key>
+    <Value lang="en">Done</Value>
+    <Value lang="ja-jp">完了</Value>
+    <Value lang="zh-cn">完成</Value>
+    <Value lang="zh-tw">完成</Value>
+    <Value lang="ko">완료</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Fight</Key>
+    <Value lang="en">Fight</Value>
+    <Value lang="ja-jp">戦う</Value>
+    <Value lang="zh-cn">战斗</Value>
+    <Value lang="zh-tw">戰鬥</Value>
+    <Value lang="ko">전투</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/QuestStepsComponent.cs -->
+    <Key>Hide</Key>
+    <Value lang="en">Hide</Value>
+    <Value lang="ja-jp">隠す</Value>
+    <Value lang="zh-cn">隐藏</Value>
+    <Value lang="zh-tw">隱藏</Value>
+    <Value lang="ko">숨기기</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>In your journal</Key>
+    <Value lang="en">In your journal</Value>
+    <Value lang="ja-jp">ジャーナル内</Value>
+    <Value lang="zh-cn">任务日志中</Value>
+    <Value lang="zh-tw">任務日誌中</Value>
+    <Value lang="ko">저널에 있는 퀘스트</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Level {0}</Key>
+    <Value lang="en">Level {0}</Value>
+    <Value lang="ja-jp">レベル{0}</Value>
+    <Value lang="zh-cn">等级 {0}</Value>
+    <Value lang="zh-tw">等級 {0}</Value>
+    <Value lang="ko">레벨 {0}</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Lv {0}</Key>
+    <Value lang="en">Lv {0}</Value>
+    <Value lang="ja-jp">Lv {0}</Value>
+    <Value lang="zh-cn">Lv {0}</Value>
+    <Value lang="zh-tw">Lv {0}</Value>
+    <Value lang="ko">Lv {0}</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Not started yet</Key>
+    <Value lang="en">Not started yet</Value>
+    <Value lang="ja-jp">まだ開始していません</Value>
+    <Value lang="zh-cn">尚未开始</Value>
+    <Value lang="zh-tw">尚未開始</Value>
+    <Value lang="ko">아직 시작하지 않음</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Nothing to do</Key>
+    <Value lang="en">Nothing to do</Value>
+    <Value lang="ja-jp">することがありません</Value>
+    <Value lang="zh-cn">无事可做</Value>
+    <Value lang="zh-tw">無事可做</Value>
+    <Value lang="ko">할 일이 없습니다</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Now: {0}</Key>
+    <Value lang="en">Now: {0}</Value>
+    <Value lang="ja-jp">現在：{0}</Value>
+    <Value lang="zh-cn">当前：{0}</Value>
+    <Value lang="zh-tw">目前：{0}</Value>
+    <Value lang="ko">지금: {0}</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Only for this run. The Stopping page in settings has the one for every run.</Key>
+    <Value lang="en">Only for this run. The Stopping page in settings has the one for every run.</Value>
+    <Value lang="ja-jp">今回の実行のみ有効です。毎回の設定は、設定の停止ページにあります。</Value>
+    <Value lang="zh-cn">仅对本轮有效。每轮通用的设置在设置的停止页面。</Value>
+    <Value lang="zh-tw">僅對本輪有效。每輪通用的設定在設定的停止頁面。</Value>
+    <Value lang="ko">이번 실행에만 적용됩니다. 매번 적용되는 설정은 설정의 중지 페이지에 있습니다.</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Patch {0}</Key>
+    <Value lang="en">Patch {0}</Value>
+    <Value lang="ja-jp">パッチ{0}</Value>
+    <Value lang="zh-cn">版本 {0}</Value>
+    <Value lang="zh-tw">版本 {0}</Value>
+    <Value lang="ko">패치 {0}</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Press Done when you've finished it.</Key>
+    <Value lang="en">Press Done when you've finished it.</Value>
+    <Value lang="ja-jp">終わったら「完了」を押してください。</Value>
+    <Value lang="zh-cn">完成后请按“完成”。</Value>
+    <Value lang="zh-tw">完成後請按「完成」。</Value>
+    <Value lang="ko">끝나면 완료를 누르세요.</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Questionable goes on by itself once it's done.</Key>
+    <Value lang="en">Questionable goes on by itself once it's done.</Value>
+    <Value lang="ja-jp">終わるとQuestionableが自動で続行します。</Value>
+    <Value lang="zh-cn">完成后 Questionable 会自动继续。</Value>
+    <Value lang="zh-tw">完成後 Questionable 會自動繼續。</Value>
+    <Value lang="ko">끝나면 Questionable이 알아서 계속합니다.</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Questionable needs you here</Key>
+    <Value lang="en">Questionable needs you here</Value>
+    <Value lang="ja-jp">ここはあなたの操作が必要です</Value>
+    <Value lang="zh-cn">此处需要你来操作</Value>
+    <Value lang="zh-tw">此處需要你來操作</Value>
+    <Value lang="ko">여기서는 직접 해야 합니다</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/QuickAccessComponent.cs -->
+    <Key>Rebuild navmesh (hold Ctrl)</Key>
+    <Value lang="en">Rebuild navmesh (hold Ctrl)</Value>
+    <Value lang="ja-jp">ナビメッシュを再構築（Ctrlを押しながら）</Value>
+    <Value lang="zh-cn">重建导航网格（按住 Ctrl）</Value>
+    <Value lang="zh-tw">重建導航網格（按住 Ctrl）</Value>
+    <Value lang="ko">Navmesh 다시 빌드 (Ctrl 누르고 클릭)</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/QuickAccessComponent.cs -->
+    <Key>Redeem items</Key>
+    <Value lang="en">Redeem items</Value>
+    <Value lang="ja-jp">アイテムを使用</Value>
+    <Value lang="zh-cn">使用物品</Value>
+    <Value lang="zh-tw">使用物品</Value>
+    <Value lang="ko">아이템 사용</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/QuickAccessComponent.cs -->
+    <Key>Reload quest data</Key>
+    <Value lang="en">Reload quest data</Value>
+    <Value lang="ja-jp">クエストデータを再読み込み</Value>
+    <Value lang="zh-cn">重新加载任务数据</Value>
+    <Value lang="zh-tw">重新載入任務資料</Value>
+    <Value lang="ko">퀘스트 데이터 새로고침</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/QuickAccessComponent.cs -->
+    <Key>Save a report file</Key>
+    <Value lang="en">Save a report file</Value>
+    <Value lang="ja-jp">レポートファイルを保存</Value>
+    <Value lang="zh-cn">保存报告文件</Value>
+    <Value lang="zh-tw">儲存回報檔案</Value>
+    <Value lang="ko">보고 파일 저장</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/QuestStepsComponent.cs -->
+    <Key>Show</Key>
+    <Value lang="en">Show</Value>
+    <Value lang="ja-jp">表示</Value>
+    <Value lang="zh-cn">显示</Value>
+    <Value lang="zh-tw">顯示</Value>
+    <Value lang="ko">보기</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/QuestStepsComponent.cs -->
+    <Key>Show fewer</Key>
+    <Value lang="en">Show fewer</Value>
+    <Value lang="ja-jp">折りたたむ</Value>
+    <Value lang="zh-cn">收起</Value>
+    <Value lang="zh-tw">收起</Value>
+    <Value lang="ko">줄이기</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Skip step</Key>
+    <Value lang="en">Skip step</Value>
+    <Value lang="ja-jp">手順をスキップ</Value>
+    <Value lang="zh-cn">跳过步骤</Value>
+    <Value lang="zh-tw">跳過步驟</Value>
+    <Value lang="ko">단계 건너뛰기</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/QuickAccessComponent.cs -->
+    <Key>Society dailies</Key>
+    <Value lang="en">Society dailies</Value>
+    <Value lang="ja-jp">友好部族デイリー</Value>
+    <Value lang="zh-cn">友好部族日常</Value>
+    <Value lang="zh-tw">友好部族每日</Value>
+    <Value lang="ko">우호 부족 일일</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/QuickAccessComponent.cs -->
+    <Key>Start something else</Key>
+    <Value lang="en">Start something else</Value>
+    <Value lang="ja-jp">ほかのことを始める</Value>
+    <Value lang="zh-cn">开始其他内容</Value>
+    <Value lang="zh-tw">開始其他內容</Value>
+    <Value lang="ko">다른 일 시작</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/QuestStepsComponent.cs -->
+    <Key>Step {0} of {1}</Key>
+    <Value lang="en">Step {0} of {1}</Value>
+    <Value lang="ja-jp">手順 {0} / {1}</Value>
+    <Value lang="zh-cn">第 {0} 步，共 {1} 步</Value>
+    <Value lang="zh-tw">第 {0} 步，共 {1} 步</Value>
+    <Value lang="ko">{1}단계 중 {0}단계</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>When to stop</Key>
+    <Value lang="en">When to stop</Value>
+    <Value lang="ja-jp">停止のタイミング</Value>
+    <Value lang="zh-cn">停止时机</Value>
+    <Value lang="zh-tw">停止時機</Value>
+    <Value lang="ko">멈출 시점</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Stop early</Key>
+    <Value lang="en">Stop early</Value>
+    <Value lang="ja-jp">早めに停止</Value>
+    <Value lang="zh-cn">提前停止</Value>
+    <Value lang="zh-tw">提前停止</Value>
+    <Value lang="ko">일찍 멈추기</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/QuestStepsComponent.cs -->
+    <Key>Talk</Key>
+    <Value lang="en">Talk</Value>
+    <Value lang="ja-jp">話す</Value>
+    <Value lang="zh-cn">对话</Value>
+    <Value lang="zh-tw">對話</Value>
+    <Value lang="ko">대화</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Tell us how this quest went</Key>
+    <Value lang="en">Tell us how this quest went</Value>
+    <Value lang="ja-jp">このクエストの結果を報告</Value>
+    <Value lang="zh-cn">告诉我们此任务的情况</Value>
+    <Value lang="zh-tw">告訴我們此任務的情況</Value>
+    <Value lang="ko">이 퀘스트가 어땠는지 알려주기</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Waiting for the game</Key>
+    <Value lang="en">Waiting for the game</Value>
+    <Value lang="ja-jp">ゲームを待っています</Value>
+    <Value lang="zh-cn">正在等待游戏</Value>
+    <Value lang="zh-tw">正在等待遊戲</Value>
+    <Value lang="ko">게임을 기다리는 중</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Walking to {0}</Key>
+    <Value lang="en">Walking to {0}</Value>
+    <Value lang="ja-jp">{0}へ移動中</Value>
+    <Value lang="zh-cn">正在前往{0}</Value>
+    <Value lang="zh-tw">正在前往{0}</Value>
+    <Value lang="ko">{0}(으)로 이동 중</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>When it ends</Key>
+    <Value lang="en">When it ends</Value>
+    <Value lang="ja-jp">終了したら</Value>
+    <Value lang="zh-cn">结束时</Value>
+    <Value lang="zh-tw">結束時</Value>
+    <Value lang="ko">끝나면</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>{0} chosen</Key>
+    <Value lang="en">{0} chosen</Value>
+    <Value lang="ja-jp">{0}件選択中</Value>
+    <Value lang="zh-cn">已选 {0} 项</Value>
+    <Value lang="zh-tw">已選 {0} 項</Value>
+    <Value lang="ko">{0}개 선택됨</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/QuestStepsComponent.cs -->
+    <Key>{0} done</Key>
+    <Value lang="en">{0} done</Value>
+    <Value lang="ja-jp">{0}件完了</Value>
+    <Value lang="zh-cn">已完成 {0} 步</Value>
+    <Value lang="zh-tw">已完成 {0} 步</Value>
+    <Value lang="ko">{0}개 완료</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/QuestStepsComponent.cs -->
+    <Key>{0} more</Key>
+    <Value lang="en">{0} more</Value>
+    <Value lang="ja-jp">ほか{0}件</Value>
+    <Value lang="zh-cn">还有 {0} 步</Value>
+    <Value lang="zh-tw">還有 {0} 步</Value>
+    <Value lang="ko">{0}개 더</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/External/MappingTheRealmIpc.cs -->
+    <Key>Waiting for another MappingTheRealm route to finish</Key>
+    <Value lang="en">Waiting for another MappingTheRealm route to finish</Value>
+    <Value lang="ja-jp">MappingTheRealmの別の移動が終わるのを待っています</Value>
+    <Value lang="zh-cn">正在等待 MappingTheRealm 的其他路线结束</Value>
+    <Value lang="zh-tw">正在等待 MappingTheRealm 的其他路線結束</Value>
+    <Value lang="ko">MappingTheRealm의 다른 이동이 끝나기를 기다리는 중</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/External/MappingTheRealmIpc.cs -->
+    <Key>Walking</Key>
+    <Value lang="en">Walking</Value>
+    <Value lang="ja-jp">移動中</Value>
+    <Value lang="zh-cn">正在步行</Value>
+    <Value lang="zh-tw">正在步行</Value>
+    <Value lang="ko">걷는 중</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/External/MappingTheRealmIpc.cs -->
+    <Key>Flying</Key>
+    <Value lang="en">Flying</Value>
+    <Value lang="ja-jp">飛行中</Value>
+    <Value lang="zh-cn">正在飞行</Value>
+    <Value lang="zh-tw">正在飛行</Value>
+    <Value lang="ko">비행 중</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/External/MappingTheRealmIpc.cs -->
+    <Key>Finding a route</Key>
+    <Value lang="en">Finding a route</Value>
+    <Value lang="ja-jp">ルートを検索中</Value>
+    <Value lang="zh-cn">正在寻找路线</Value>
+    <Value lang="zh-tw">正在尋找路線</Value>
+    <Value lang="ko">경로를 찾는 중</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/External/MappingTheRealmIpc.cs -->
+    <Key>Waiting for the zone map</Key>
+    <Value lang="en">Waiting for the zone map</Value>
+    <Value lang="ja-jp">エリアのマップを待っています</Value>
+    <Value lang="zh-cn">正在等待区域地图</Value>
+    <Value lang="zh-tw">正在等待區域地圖</Value>
+    <Value lang="ko">지역 지도를 기다리는 중</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/External/MappingTheRealmIpc.cs -->
+    <Key>Teleporting</Key>
+    <Value lang="en">Teleporting</Value>
+    <Value lang="ja-jp">テレポ中</Value>
+    <Value lang="zh-cn">正在传送</Value>
+    <Value lang="zh-tw">正在傳送</Value>
+    <Value lang="ko">텔레포 중</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/External/MappingTheRealmIpc.cs -->
+    <Key>Changing zones</Key>
+    <Value lang="en">Changing zones</Value>
+    <Value lang="ja-jp">エリア移動中</Value>
+    <Value lang="zh-cn">正在切换区域</Value>
+    <Value lang="zh-tw">正在切換區域</Value>
+    <Value lang="ko">지역 이동 중</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/External/MappingTheRealmIpc.cs -->
+    <Key>Using the aethernet</Key>
+    <Value lang="en">Using the aethernet</Value>
+    <Value lang="ja-jp">都市内エーテライトを利用中</Value>
+    <Value lang="zh-cn">正在使用城内以太之晶</Value>
+    <Value lang="zh-tw">正在使用城內以太之晶</Value>
+    <Value lang="ko">도시 내 에테라이트 이용 중</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/External/MappingTheRealmIpc.cs -->
+    <Key>Taking a chocobo porter</Key>
+    <Value lang="en">Taking a chocobo porter</Value>
+    <Value lang="ja-jp">チョコボポーターを利用中</Value>
+    <Value lang="zh-cn">正在乘坐陆行鸟运输</Value>
+    <Value lang="zh-tw">正在搭乘陸行鳥運輸</Value>
+    <Value lang="ko">초코보 포터 이용 중</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/External/MappingTheRealmIpc.cs -->
+    <Key>Taking a shortcut</Key>
+    <Value lang="en">Taking a shortcut</Value>
+    <Value lang="ja-jp">近道を利用中</Value>
+    <Value lang="zh-cn">正在走捷径</Value>
+    <Value lang="zh-tw">正在走捷徑</Value>
+    <Value lang="ko">지름길 이용 중</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Controller/Steps/Movement/Travel.cs -->
+    <Key>Following the NPC</Key>
+    <Value lang="en">Following the NPC</Value>
+    <Value lang="ja-jp">NPCについていっています</Value>
+    <Value lang="zh-cn">正在跟随NPC</Value>
+    <Value lang="zh-tw">正在跟隨NPC</Value>
+    <Value lang="ko">NPC를 따라가는 중</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Building the zone map</Key>
+    <Value lang="en">Building the zone map</Value>
+    <Value lang="ja-jp">エリアのマップを作成中</Value>
+    <Value lang="zh-cn">正在生成区域地图</Value>
+    <Value lang="zh-tw">正在產生區域地圖</Value>
+    <Value lang="ko">지역 지도를 만드는 중</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Finishing the zone map in the background</Key>
+    <Value lang="en">Finishing the zone map in the background</Value>
+    <Value lang="ja-jp">エリアのマップの残りを裏で作成中</Value>
+    <Value lang="zh-cn">正在后台完成区域地图</Value>
+    <Value lang="zh-tw">正在背景完成區域地圖</Value>
+    <Value lang="ko">백그라운드에서 지역 지도를 마무리하는 중</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Controller/Steps/Shared/Purchase.cs -->
+    <Key>Not enough {0} to buy {1}x {2}: it costs {3} and you have {4}.</Key>
+    <Value lang="en">Not enough {0} to buy {1}x {2}: it costs {3} and you have {4}.</Value>
+    <Value lang="ja-jp">{2}を{1}個買う{0}が足りません：{3}必要ですが、所持は{4}です。</Value>
+    <Value lang="zh-cn">{0}不足，无法购买 {1}x {2}：需要 {3}，你有 {4}。</Value>
+    <Value lang="zh-tw">{0}不足，無法購買 {1}x {2}：需要 {3}，你有 {4}。</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/PathEditorComponents/StepFormComponent.cs -->
+    <Key>Show on map</Key>
+    <Value lang="en">Show on map</Value>
+    <Value lang="ja-jp">マップに表示</Value>
+    <Value lang="zh-cn">在地图上显示</Value>
+    <Value lang="zh-tw">在地圖上顯示</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/PathEditorComponents/StepFormComponent.cs -->
+    <Key>Opens the map with a flag on this step's position.</Key>
+    <Value lang="en">Opens the map with a flag on this step's position.</Value>
+    <Value lang="ja-jp">このステップの位置にフラッグを立ててマップを開きます。</Value>
+    <Value lang="zh-cn">打开地图，并在此步骤的位置放置旗标。</Value>
+    <Value lang="zh-tw">開啟地圖，並在此步驟的位置放置旗標。</Value>
+  </Entry>
+  <Entry>
+    <!-- Found in: ../Questionable/Windows/QuestComponents/ActiveQuestComponent.cs -->
+    <Key>Busy</Key>
+    <Value lang="en">Busy</Value>
+    <Value lang="ja-jp">処理中</Value>
+    <Value lang="zh-cn">处理中</Value>
+    <Value lang="zh-tw">處理中</Value>
   </Entry>
   <Entry>
     <!-- Found in: ../Questionable/Controller/QuestController.cs (CN restored) -->

@@ -6,11 +6,11 @@ internal static class MoveTo
     // Steps without a position in these zones still have to be there.
     private static readonly HashSet<uint> PlaceBoundTerritories = [212, 351, 128, 131, 133, 419];
 
-    // MappingTheRealm 1.2.3.4 plans the jump itself.
-    internal static Vector3 Goal(QuestStep step, Vector3 position, bool replacesVnavmesh) =>
-        replacesVnavmesh && step is { InteractionType: EInteractionType.Jump, JumpDestination: { } landing }
+    // MappingTheRealm plans the jump itself.
+    internal static Vector3 Goal(QuestStep step, Vector3 position) =>
+        step is { InteractionType: EInteractionType.Jump, JumpDestination: { } landing }
             ? landing.Position
-            : position;
+            : position - (Vector3.UnitY * Travel.AboveFloor(step));
 
     internal sealed class Factory
     (
@@ -27,16 +27,17 @@ internal static class MoveTo
 
             // A walk onto a zone line counts as a failed move.
             if (step is { InteractionType: EInteractionType.WalkTo, TargetTerritoryId: { } nextZone } &&
-                nextZone != step.TerritoryId && Travel.CanTravel(step))
+                (nextZone != step.TerritoryId || step.Position == null) && Travel.CanTravel(step))
                 return [new Travel.Task(nextZone, null, null)];
 
             if (step.Position != null)
-                return CreateMoveTasks(step, step.Position.Value, Travel.Escorts(sequence));
+                return CreateMoveTasks(step, step.Position.Value, Travel.Escorts(sequence), Travel.StopRange(sequence, step),
+                    Travel.StaysWithNpc(sequence, step));
             if (step is
                 {
                     InteractionType: EInteractionType.AttuneAetheryte
                             or EInteractionType.RegisterFreeOrFavoredAetheryte,
-                    Aetheryte: { } aetheryteLocation
+                    Aetheryte: { } aetheryteLocation,
                 })
             {
                 return CreateMoveTasks(step, aetheryteData.Locations[aetheryteLocation]);
@@ -48,14 +49,16 @@ internal static class MoveTo
             List<ITask> tasks = [];
             if (clientState.TerritoryType != step.TerritoryId &&
                 Travel.CanTravel(step) &&
-                (Travel.InteractTarget(step) != null || PlaceBoundTerritories.Contains(step.TerritoryId)))
+                (Travel.InteractTarget(step) != null || PlaceBoundTerritories.Contains(step.TerritoryId) &&
+                    step.InteractionType != EInteractionType.EquipRecommended))
                 tasks.Add(new Travel.Task(step.TerritoryId, null, Travel.InteractTarget(step)));
             if (step is { DataId: not null, StopDistance: not null })
                 tasks.Add(new WaitNearTask(step.DataId.Value, step.StopDistance.Value));
             return tasks;
         }
 
-        private IEnumerable<ITask> CreateMoveTasks(QuestStep step, Vector3 destination, bool escort = false)
+        private IEnumerable<ITask> CreateMoveTasks(QuestStep step, Vector3 destination, bool escort = false, float range = 0,
+            bool stay = false)
         {
             if (step.InteractionType == EInteractionType.Jump && step.JumpDestination != null &&
                 (objectTable[0]!.Position - step.JumpDestination.Position).Length() <=
@@ -65,12 +68,15 @@ internal static class MoveTo
                 yield break;
             }
 
-            destination = Goal(step, destination, MappingTheRealmIpc.ReplacesVnavmesh);
+            destination = Goal(step, destination);
             yield return Travel.CanTravel(step)
-                ? new Travel.Task(step.TerritoryId, destination, Travel.InteractTarget(step), Travel.StopRange(step),
+                ? new Travel.Task(step.TerritoryId, destination, Travel.InteractTarget(step), range,
                     Travel.Follows(step) || escort && step.Mount == false,
                     step is { InteractionType: EInteractionType.WalkTo, Mount: false } ? step.DataId : null, OnFoot: Travel.OnFoot(step),
-                    StopWithin: Travel.HoldBack(step), Redo: Travel.RedoAfterFight(step))
+                    StopWithin: Travel.HoldBack(step), Redo: Travel.RedoAfterFight(step),
+                    StayInZone: stay, StandWithin: Travel.StandRange(step),
+                    KeepBehind: Travel.KeepBehind(step), NeedsIcon: Travel.NeedsIcon(step), Fight: Travel.LeadsToFight(step), AnyHeight: Travel.AnyHeight(step),
+                    Grounded: Travel.StaysGrounded(step))
                 : new Task(step, destination);
         }
     }

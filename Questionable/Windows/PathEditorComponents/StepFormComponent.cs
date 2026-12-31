@@ -140,8 +140,19 @@ internal sealed class StepFormComponent(
             }
         }
 
+        ImGui.SameLine();
+        uint mapId = dataManager.GetExcelSheet<TerritoryType>().GetRowOrDefault(step.TerritoryId)?.Map.RowId ?? 0;
+        using (ImRaii.Disabled(step.Position == null || mapId == 0))
+        {
+            if (ImGuiComponentsLocal.IconButtonWithText(FontAwesomeIcon.Flag, _L("Show on map")) && step.Position is { } flag)
+                gameGui.OpenMapWithMapLink(step.TerritoryId, mapId, flag);
+        }
+
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            QstWidgets.Tooltip(_L("Opens the map with a flag on this step's position."));
+
         bool hasPosition = step.Position != null;
-        if (ImGui.Checkbox($"{_L("Position")}###HasPosition", ref hasPosition))
+        if (Genesis.Widgets.Check(_L("Position"), ref hasPosition))
         {
             step.Position = hasPosition ? Vector3.Zero : null;
             session.Dirty = true;
@@ -445,7 +456,7 @@ internal sealed class StepFormComponent(
                 continue;
 
             flags[i] = Flag(Nibble(high), Nibble(low), Modes[mode]);
-            step.CompletionQuestVariablesFlags = flags.All(x => x == null) ? [] : flags;
+            step.CompletionQuestVariablesFlags = flags.TrueForAll(x => x == null) ? [] : flags;
             session.Dirty = true;
         }
     }
@@ -481,7 +492,7 @@ internal sealed class StepFormComponent(
             if (choice.Type == EDialogChoiceType.YesNo)
             {
                 bool yes = choice.Yes;
-                if (ImGui.Checkbox(_L("Yes"), ref yes))
+                if (Genesis.Widgets.Check(_L("Yes"), ref yes))
                 {
                     choice.Yes = yes;
                     session.Dirty = true;
@@ -499,7 +510,7 @@ internal sealed class StepFormComponent(
             }
 
             ImGui.SameLine();
-            if (ImGuiComponentsLocal.IconButton(FontAwesomeIcon.Trash, QstTheme.Danger))
+            if (ImGuiComponentsLocal.IconButton(FontAwesomeIcon.Trash, QstTheme.DangerButton))
             {
                 step.DialogueChoices.RemoveAt(i);
                 session.Dirty = true;
@@ -645,7 +656,7 @@ internal sealed class StepFormComponent(
             problems.Add((QstTheme.Amber, _L("The aetheryte skip isn't needed: Questionable skips attuning when it's already attuned.")));
 
         if (step is { InteractionType: EInteractionType.PurchaseItem, ItemId: { } itemId } &&
-            step.PurchaseMenu?.ExcelSheet != "SpecialShop" && soldForGil?.Invoke(itemId) == true &&
+!string.Equals(step.PurchaseMenu?.ExcelSheet, "SpecialShop", StringComparison.Ordinal) && soldForGil?.Invoke(itemId) == true &&
             (step.DataId != null || step.Position != null || step.PurchaseMenu != null))
             problems.Add((QstTheme.Amber, _L("Data ID, Position and Shop aren't needed: Knightshopper buys gil items on its own.")));
         return problems;
@@ -668,7 +679,7 @@ internal sealed class StepFormComponent(
 
         ImGui.SameLine();
         if (ImGuiComponentsLocal.CtrlIconButtonWithText(FontAwesomeIcon.Trash, _L("Delete Step"), _L("Hold CTRL to delete this step."),
-                QstTheme.Danger))
+                QstTheme.DangerButton))
         {
             sequence.Steps.RemoveAt(session.SelectedStepIndex);
             session.SelectedStepIndex = Math.Max(0, session.SelectedStepIndex - 1);

@@ -28,7 +28,7 @@ internal sealed class ClassJobUtils
             .AsReadOnly();
     }
 
-    public IEnumerable<Job> AsIndividualJobs(EExtendedClassJob classJob, ElementId? referenceQuest)
+    public IEnumerable<Job> AsIndividualJobs(EExtendedClassJob classJob, ElementId? referenceQuest, int? questLevel = null)
     {
         return classJob switch
         {
@@ -80,7 +80,7 @@ internal sealed class ClassJobUtils
             EExtendedClassJob.DoM => Enum.GetValues<Job>().Where(JobExtensions.DealsMagicDamage),
             EExtendedClassJob.DoH => Enum.GetValues<Job>().Where(JobExtensions.IsCrafter),
             EExtendedClassJob.DoL => Enum.GetValues<Job>().Where(JobExtensions.IsGatherer),
-            EExtendedClassJob.ConfiguredCombatJob => LookupConfiguredJob(EExtendedClassJob.ConfiguredCombatJob) is var combatJob &&
+            EExtendedClassJob.ConfiguredCombatJob => LookupConfiguredJob(EExtendedClassJob.ConfiguredCombatJob, questLevel) is var combatJob &&
                                                      combatJob != Job.ADV
                 ? [combatJob]
                 : [],
@@ -97,11 +97,11 @@ internal sealed class ClassJobUtils
                 ? [gatherJob]
                 : [],
 
-            var _ => throw new ArgumentOutOfRangeException(nameof(classJob), classJob, message: null)
+            var _ => throw new ArgumentOutOfRangeException(nameof(classJob), classJob, message: null),
         };
     }
 
-    internal Job LookupConfiguredJob(EExtendedClassJob jobType)
+    internal Job LookupConfiguredJob(EExtendedClassJob jobType, int? questLevel = null)
     {
         Job configuredJob;
         if (jobType is EExtendedClassJob.ConfiguredCombatJob)
@@ -135,8 +135,9 @@ internal sealed class ClassJobUtils
                 return baseClass;
         }
 
-        return jobGearSets
+        List<Job> bestFirst = [.. jobGearSets
             .OrderByDescending(x => CanEquip(x.ClassJob))
+            .ThenBy(x => _configuration.General.LowestCombatJob && IsLimited(x.ClassJob))
             .ThenByDescending(x => x.Level)
             .ThenByDescending(x => x.ItemLevel)
             .ThenByDescending(x => x.ClassJob switch
@@ -147,11 +148,36 @@ internal sealed class ClassJobUtils
                 var _ when x.ClassJob.IsMelee() => 30,
                 var _ when x.ClassJob.IsTank() => 20,
                 var _ when x.ClassJob.IsHealer() => 10,
-                var _ => 0
+                var _ => 0,
             })
-            .Select(x => x.ClassJob)
-            .DefaultIfEmpty(Job.ADV)
-            .FirstOrDefault();
+            .Select(x => x.ClassJob)];
+        if (jobType is EExtendedClassJob.ConfiguredCombatJob && _configuration.General.LowestCombatJob &&
+            questLevel is { } level && LowestQuestJob(bestFirst, level, x => x.Level(), CanEquip) is var lowest &&
+            lowest != Job.ADV)
+            return lowest;
+
+        return bestFirst.FirstOrDefault();
+    }
+
+    internal static Job LowestCombatJob(IEnumerable<Job> acceptableJobs, Func<Job, short> level, Func<Job, bool> canEquip, bool damageFirst = false) =>
+        acceptableJobs.Where(x => x is not (>= Job.CRP and <= Job.FSH) && canEquip(x))
+            .OrderBy(x => damageFirst && !(x.IsMelee() || x.IsPhysicalRanged() || x.IsCaster())).ThenBy(level).FirstOrDefault();
+
+    // These two can't queue for the duties a quest may need.
+    private static bool IsLimited(Job job) => job is Job.BLU or Job.BST;
+
+    internal static Job LowestQuestJob(IEnumerable<Job> jobs, int questLevel, Func<Job, short> level, Func<Job, bool> canEquip) =>
+        LowestCombatJob(jobs.Where(x => !IsLimited(x) && level(x) >= questLevel), level, canEquip);
+
+    internal unsafe Job? StoryJobToSwitchTo()
+    {
+        Job current = (Job)PlayerState.Instance()->CurrentClassJobId;
+        bool onCombatJob = !current.IsCrafter() && !current.IsGatherer();
+        if (onCombatJob && !_configuration.General.LowestCombatJob)
+            return null;
+
+        Job combatJob = LookupConfiguredJob(EExtendedClassJob.ConfiguredCombatJob);
+        return combatJob == Job.ADV || onCombatJob && combatJob.Level() <= current.Level() ? null : combatJob;
     }
 
     internal unsafe ReadOnlyCollection<(Job ClassJob, short Level, short ItemLevel)> GetJobGearSets(bool combatOnly = true)
@@ -207,7 +233,7 @@ internal sealed class ClassJobUtils
                 { Job.CNJ, (Job.WHM, 4547) },
                 { Job.THM, (Job.BLM, 4548) },
                 { Job.ACN, (Job.SMN, 4549) },
-                { Job.ROG, (Job.NIN, 7886) }
+                { Job.ROG, (Job.NIN, 7886) },
             };
     internal static Job FollowUpJob(Job classJob, Job arcanistJob) =>
         classJob == Job.ACN ? (arcanistJob == Job.SCH ? Job.SCH : Job.SMN) : classJob.AsJob();
@@ -218,6 +244,12 @@ internal sealed class ClassJobUtils
     internal static (Job Job, ushort Item)? JobStoneFor(Job classJob, Job arcanistJob) =>
         classJob == Job.ACN && arcanistJob == Job.SCH ? (Job.SCH, ScholarStone)
         : JobStones.TryGetValue(classJob, out var value) ? value : null;
+
+    internal static Job? CrystalJob(uint item) =>
+        item == ScholarStone ? Job.SCH : JobStones.Values.Where(x => x.Item2 == item).Select(x => (Job?)x.Item1).FirstOrDefault();
+
+    internal static Job ClassOf(Job job) =>
+        job == Job.SCH ? Job.ACN : JobStones.FirstOrDefault(x => x.Value.Item1 == job).Key;
 
     public static (Job?, ushort?) ClassToJobStone(Job classJob)
     {

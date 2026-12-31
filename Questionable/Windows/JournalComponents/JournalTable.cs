@@ -17,7 +17,8 @@ internal sealed class JournalTable(
     private bool _repColumn;
     private bool _owned;
 
-    public static EPathSupport GetSupport(bool removed, QuestRoot? root, IReadOnlyCollection<EIssueSeverity> issues)
+    public static EPathSupport GetSupport(bool removed, QuestRoot? root, IReadOnlyCollection<EIssueSeverity> issues,
+        bool untested = false)
     {
         if (removed)
             return EPathSupport.Removed;
@@ -27,6 +28,8 @@ internal sealed class JournalTable(
             return EPathSupport.Missing;
         if (issues.Contains(EIssueSeverity.Error))
             return EPathSupport.LoadError;
+        if (untested)
+            return EPathSupport.Untested;
         return issues.Count > 0 ? EPathSupport.Issues : EPathSupport.Supported;
     }
 
@@ -58,9 +61,9 @@ internal sealed class JournalTable(
         return table;
     }
 
-    public static void BeginRow()
+    public static void BeginRow(float height = 0)
     {
-        ImGui.TableNextRow();
+        ImGui.TableNextRow(ImGuiTableRowFlags.None, height);
         ImGui.TableNextColumn();
     }
 
@@ -96,10 +99,14 @@ internal sealed class JournalTable(
 
     public void QuestRow(IQuestInfo questInfo, string source, string? label = null, bool? unlocked = null)
     {
-        questRegistry.TryGetQuest(questInfo.QuestId, out Quest? quest);
+        // Every row needs the same height, or the list jumps while scrolling past skipped rows.
+        float height = MathF.Ceiling(ImGui.GetTextLineHeightWithSpacing()) + 1 + ImGui.GetStyle().CellPadding.Y * 2;
+        BeginRow(height);
+        if (!ImGui.IsRectVisible(new Vector2(1, height)))
+            return;
 
+        questRegistry.TryGetQuest(questInfo.QuestId, out Quest? quest);
         EReportState state = quest != null ? questReporter.StatusFor(quest).State : EReportState.Unknown;
-        BeginRow();
         using (ImRaii.PushColor(ImGuiCol.Text, ReportUi.Color(state), state != EReportState.Unknown))
             ImGui.TreeNodeEx(label ?? GetName(questInfo, quest),
                 ImGuiTreeNodeFlags.Leaf | ImGuiTreeNodeFlags.NoTreePushOnOpen | ImGuiTreeNodeFlags.SpanFullWidth);
@@ -220,7 +227,7 @@ internal sealed class JournalTable(
         List<EIssueSeverity> issues = quest is { Root.Disabled: false }
             ? [.. questValidator.GetIssues(quest.Id).Select(x => x.Severity)]
             : [];
-        switch (GetSupport(QuestFunctions.IsQuestRemoved(questInfo.QuestId), quest?.Root, issues))
+        switch (GetSupport(QuestFunctions.IsQuestRemoved(questInfo.QuestId), quest?.Root, issues, quest?.Source == Quest.ESource.GameData))
         {
             case EPathSupport.Removed:
                 if (uiUtils.ChecklistItem("", QstTheme.TextMuted, FontAwesomeIcon.Minus))
@@ -237,6 +244,10 @@ internal sealed class JournalTable(
             case EPathSupport.Issues:
                 if (uiUtils.ChecklistItem("", QstTheme.Info, FontAwesomeIcon.InfoCircle))
                     QstWidgets.Tooltip(_L("This quest had validation issues.") + addendum);
+                break;
+            case EPathSupport.Untested:
+                if (uiUtils.ChecklistItem("", QstTheme.Amber, FontAwesomeIcon.Flask))
+                    QstWidgets.Tooltip(_L("This quest has no path. Questionable reads its steps from the game, which nobody has tested yet.") + addendum);
                 break;
             case EPathSupport.Supported:
                 if (uiUtils.ChecklistItem("", complete: true))

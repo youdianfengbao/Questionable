@@ -6,118 +6,25 @@
   "QuestSequence": [
     {
       "Sequence": 0,
-      "TerritoryId": 131,
-      "Steps": [
-        {
-          "DataId": 1002277,
-          "Position": [-97.550964, 7.05, 23.605652],
-          "InteractionType": "AcceptQuest",
-          "DialogueChoices": [
-            {
-              "Type": "YesNo",
-              "Prompt": "TEXT_CLSGLA020_00253_Q1_000_1",
-              "Yes": true
-            }
-          ]
-        }
-      ]
+      "Steps": []
     },
     {
       "Sequence": 1,
-      "TerritoryId": 131,
-      "Steps": [
-        {
-          "InteractionType": "CreateGearset",
-          "SkipConditions": {"StepIf": {"ExtraCondition": "NewGamePlus"}}
-        },
-        {
-          "InteractionType": "EquipRecommended",
-          "SkipConditions": {"StepIf": {"ExtraCondition": "NewGamePlus"}}
-        },
-        {
-          "InteractionType": "UpdateGearset",
-          "SkipConditions": {"StepIf": {"ExtraCondition": "NewGamePlus"}}
-        },
-        {
-          "DataId": 1001739,
-          "Position": [-94.529724, 6.4999976, 39.81079],
-          "InteractionType": "Interact",
-          "DialogueChoices": [
-            {
-              "Type": "YesNo",
-              "Prompt": "TEXT_CLSGLA020_00253_Q2_000_1",
-              "Yes": true
-            }
-          ]
-        }
-      ]
+      "Steps": []
     },
     {
       "Sequence": 2,
-      "TerritoryId": 141,
-      "Steps": [
-        {
-          "Position": [-116.10664, 10.801613, 276.979],
-          "InteractionType": "Combat",
-          "EnemySpawnType": "OverworldEnemies",
-          "ComplexCombatData": [
-            {
-              "DataId": 351,
-              "MinimumKillCount": 3,
-              "CompletionQuestVariablesFlags": [
-            {"Low": 3},
-          null,null,null,null,null]
-            },
-            {
-              "DataId": 385,
-              "MinimumKillCount": 3,
-              "CompletionQuestVariablesFlags": [
-                null,
-            {"High": 3},
-          null,null,null,null
-              ]
-            }
-          ],
-          "CompletionQuestVariablesFlags": [
-            {"Low": 3}, {"High": 3},
-          null,null,null,null
-          ]
-        },
-        {
-          "Position": [39.635372, 3.2401803, 273.41232],
-          "InteractionType": "Combat",
-          "EnemySpawnType": "OverworldEnemies",
-          "ComplexCombatData": [
-            {
-              "DataId": 205,
-              "MinimumKillCount": 3,
-              "CompletionQuestVariablesFlags": [
-                null,
-            {"Low": 3},
-          null,null,null,null
-              ]
-            }
-          ],
-          "CompletionQuestVariablesFlags": [
-            null,
-            {"Low": 3},
-          null,null,null,null
-          ]
-        }
-      ]
+      "EnemyPositions": {
+        "351": [-116.10664, 10.801613, 276.979],
+        "385": [-116.10664, 10.801613, 276.979],
+        "205": [39.635372, 3.2401803, 273.41232]
+      },
+      "Steps": []
     },
     {
       "Sequence": 255,
-      "TerritoryId": 141,
-      "Steps": [
-        {
-          "DataId": 1001739,
-          "Position": [-94.529724, 6.4999976, 39.81079],
-          "TerritoryId": 131,
-          "InteractionType": "CompleteQuest",
-          "NextQuestId": 256
-        }
-      ]
+      "NextQuestId": 256,
+      "Steps": []
     }
   ]
 }

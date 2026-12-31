@@ -1,11 +1,25 @@
 using Questionable.Controller;
 using Questionable.Functions;
+using Questionable.Model.Questing;
+using Questionable.Tests.TestData;
 using Xunit;
 
 namespace Questionable.Tests.Steps;
 
 public sealed class QuestControllerTests
 {
+    [Theory]
+    [InlineData(EInteractionType.CompleteQuest, false, true)]
+    [InlineData(EInteractionType.CompleteQuest, true, false)]
+    [InlineData(EInteractionType.Interact, false, false)]
+    public void HandIn_ChecksCurrentJob(EInteractionType type, bool switchesJob, bool expected)
+    {
+        var step = new QuestStep { InteractionType = type };
+        var first = new QuestStep { InteractionType = switchesJob ? EInteractionType.SwitchClass : EInteractionType.Interact };
+
+        Assert.Equal(expected, QuestController.IsHandInOnThisJob(QuestTestData.Seq(255, first, step), step));
+    }
+
     [Fact]
     public void StopKind_NamesProblemOrFinished()
     {
@@ -38,14 +52,12 @@ public sealed class QuestControllerTests
         Assert.Equal(step, QuestController.AcceptStallStart(step, step.AddSeconds(-1)));
     }
 
-    [Fact]
-    public void MeshBuild_WaitsUpToFiveMinutes()
-    {
-        var now = new DateTime(2026, 12, 7, 12, 0, 0);
-        Assert.False(QuestController.MeshWaitAllowed(null, now));
-        Assert.True(QuestController.MeshWaitAllowed(now.AddMinutes(-4), now));
-        Assert.False(QuestController.MeshWaitAllowed(now.AddMinutes(-6), now));
-    }
+    [Theory]
+    [InlineData(1, 3, true)]
+    [InlineData(1, 4, false)]
+    [InlineData(0, 1, false)]
+    public void LostNpc_StopsAfterThreeTries(int step, int tries, bool expected) =>
+        Assert.Equal(expected, QuestController.CanRestart(step, tries));
 
     [Theory]
     [InlineData(true, true, true)]

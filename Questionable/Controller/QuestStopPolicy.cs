@@ -27,6 +27,7 @@ internal sealed class QuestStopPolicy
     private readonly Action? _saveConfig;
     private readonly Func<bool> _isTraveling;
     private readonly Func<bool> _hasLifestream;
+    private readonly Action _goHome;
     private Ending? _ending;
 
     public QuestStopPolicy(Configuration configuration, NotificationMasterIpc notifications,
@@ -35,16 +36,17 @@ internal sealed class QuestStopPolicy
         : this(configuration, notifications.NotifyOnFailure, notifications.Notify,
             command => Run(command, commands.ProcessCommand, chatFunctions.ExecuteCommand), chatGui, logger,
             () => pluginInterface.SavePluginConfig(configuration), () => lifestream.IsBusy,
-            () => lifestream.IsLoaded())
+            () => lifestream.IsLoaded(), lifestream.GoHome)
     {
     }
 
     internal QuestStopPolicy(Configuration configuration, Action<string> notifyOnFailure, Action<string> notify,
         Action<string> runCommand, IChatGui chatGui, ILogger<QuestStopPolicy> logger, Action? saveConfig = null,
-        Func<bool>? isTraveling = null, Func<bool>? hasLifestream = null)
+        Func<bool>? isTraveling = null, Func<bool>? hasLifestream = null, Action? goHome = null)
     {
         _isTraveling = isTraveling ?? (() => false);
         _hasLifestream = hasLifestream ?? (() => true);
+        _goHome = goHome ?? (() => { });
         _configuration = configuration;
         _notifyOnFailure = notifyOnFailure;
         _notify = notify;
@@ -111,7 +113,9 @@ internal sealed class QuestStopPolicy
         bool nextCharacter = StopHandler?.Invoke(!endsList) == true;
         EEndAction action = endAction ?? stop.EndAction;
         string? final = nextCharacter ? null : GetCommand(action);
-        string? travel = GetCommand(stop.Destination);
+        Action? travel = stop.Destination == EDestination.HomeWorld ? _goHome
+            : GetCommand(stop.Destination) is { } command ? () => _runCommand(command)
+            : null;
         if (travel != null && !_hasLifestream())
         {
             Print(_L("'Go to' needs Lifestream, so Questionable stays here."));
@@ -120,7 +124,7 @@ internal sealed class QuestStopPolicy
 
         DateTime now = DateTime.Now;
         if (travel != null)
-            TryRun(() => _runCommand(travel), "travel");
+            TryRun(travel, "travel");
 
         _ending = new Ending
         {
@@ -213,7 +217,6 @@ internal sealed class QuestStopPolicy
 
     internal static string? GetCommand(EDestination destination) => destination switch
     {
-        EDestination.HomeWorld => "/li",
         EDestination.Auto => "/li auto",
         EDestination.Inn => "/li inn",
         EDestination.PrivateEstate => "/li home",
@@ -311,7 +314,7 @@ internal sealed class QuestStopPolicy
     }
 
     public void ReportOnlySetAsideLeft(int count) =>
-        Print(_LF("Stopped: the {0} quest(s) left wait on a duty AutoDuty won't run. Run it yourself, then press Start.", count));
+        Print(_LF("Stopped: the {0} quest(s) left wait on something you have to do or get. Hover \"set aside\" in the main window to see what.", count));
 
     public void ReportMainScenarioLocked(IQuestInfo quest, int playerLevel)
     {
@@ -341,20 +344,22 @@ internal sealed class QuestStopPolicy
             string.Create(CultureInfo.InvariantCulture, $"{missing.Count} aether current(s) still not attuned"));
     }
 
-    public void ReportStuckRetry(QuestProgress current, int seconds, int attempt, int maxTries)
+    public void ReportStuckRetry(QuestProgress current, int attempt, int maxTries)
     {
         _logger.LogInformation("No progress for {Seconds} s, retrying step ({Attempt}/{Max}) [{QuestId}, {Sequence}, {Step}]",
-            seconds, attempt, maxTries, current.Quest.Id, current.Sequence, current.Step);
-        Print(_LF("No progress for {0} s, retrying the step ({1}/{2}).", seconds, attempt, maxTries));
+            StuckWatch.DelaySeconds, attempt, maxTries, current.Quest.Id, current.Sequence, current.Step);
+        Print(_LF("No progress for {0} s, retrying the step ({1}/{2}).", StuckWatch.DelaySeconds, attempt, maxTries));
     }
 
-    public void ReportStuckLimit(Quest quest, int retries, string? route = null)
+    public void ReportStuckLimit(Quest quest, int retries)
     {
         _logger.LogWarning("Still stuck after {Retries} retries (quest: {QuestId})", retries, quest.Id);
-        // No retry runs while MappingTheRealm routes, so being stuck mid-travel is Questionable's own walking.
-        PrintError(_LF("Stopped: still stuck on '{0}' after {1} retries. Report it with Stuck? if it keeps happening.",
-            quest.Info.Name, retries), EErrorKind.Step,
-            string.Create(CultureInfo.InvariantCulture, $"Still stuck after {retries} retries{(route != null ? $" while travelling ({route})" : "")}"));
+        PrintError(quest.Source == Quest.ESource.UserDirectory
+                ? _LF("Stopped: still stuck on '{0}' after {1} retries. This quest uses the path in your own Quests folder, which may be out of date. Remove that file, press 'Reload data' and try again.",
+                    quest.Info.Name, retries)
+                : _LF("Stopped: still stuck on '{0}' after {1} retries. Report it with Stuck? if it keeps happening.",
+                    quest.Info.Name, retries), EErrorKind.Step,
+            string.Create(CultureInfo.InvariantCulture, $"Still stuck after {retries} retries"));
     }
 
     public void ReportTurnInBlocked(string message)

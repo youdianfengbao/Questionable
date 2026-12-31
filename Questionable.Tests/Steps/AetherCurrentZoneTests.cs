@@ -1,12 +1,12 @@
-using System.Globalization;
-using Dalamud.Plugin.Services;
-using NSubstitute;
+using System.Numerics;
+using Questionable.AutoGen;
 using Questionable.Controller.Steps.Shared;
 using Questionable.Data;
 using Questionable.Domain;
 using Questionable.Functions;
 using Questionable.Model;
 using Questionable.Model.Questing;
+using Questionable.Tests.AutoGen;
 using Questionable.Tests.TestData;
 using Xunit;
 
@@ -21,7 +21,7 @@ public sealed class AetherCurrentZoneTests
 
     public AetherCurrentZoneTests()
     {
-        _functions = new QuestFunctions(_catalog, _state, new AlliedSocietyData(), new Configuration(), Substitute.For<IChatGui>());
+        _functions = new QuestFunctions(_catalog, _state, new AlliedSocietyData(), new Configuration());
         _catalog.Add(TestQuestInfo.Create(1, "Early"));
         _catalog.Add(TestQuestInfo.Create(2, "Late"));
         _catalog.Add(new AetherCurrentZoneInfo(Zone, "Zone", EExpansionVersion.Stormblood, [10, 11],
@@ -64,33 +64,39 @@ public sealed class AetherCurrentZoneTests
         Assert.Equal(skip, SkipCondition.Executor.ShouldSkipForSetting(owner, step, setting));
     }
 
-    [Fact]
-    public void ZoneQuests_MatchMainScenarioPaths()
+    [GameDataFact]
+    public void Zones_KnowEverySpot()
     {
-        Dictionary<ushort, SortedSet<ushort>> found = [];
-        foreach (string resource in typeof(EmbeddedQuest).Assembly.GetManifestResourceNames()
-                     .Where(x => x.StartsWith("QuestPaths/", StringComparison.Ordinal) &&
-                                 x.Contains("/MSQ/", StringComparison.Ordinal) &&
-                                 x.EndsWith(".json", StringComparison.Ordinal)))
-        {
-            var embedded = new EmbeddedQuest(resource);
-            if (!ushort.TryParse(embedded.ShortName.Split('_', 2)[0], NumberStyles.None, CultureInfo.InvariantCulture,
-                    out ushort questId))
-                continue;
+        using var gameData = new QuestGameData(GameDataFixture.ResolveSqPackDirectory(
+            Environment.GetEnvironmentVariable(GameDataFixture.GamePathEnvVar), GameDataFixture.FindInstalledSqPackDirectory)!);
+        AetherCurrentData currents = new(gameData);
 
-            var quest = QuestTestData.LoadQuest(new QuestId(questId), embedded);
-            foreach (QuestStep step in quest.Root.QuestSequence.SelectMany(x => x.Steps)
-                         .Where(x => x.InteractionType == EInteractionType.AttuneAetherCurrent))
-            {
-                ushort zone = (ushort)step.TerritoryId;
-                if (!found.TryGetValue(zone, out SortedSet<ushort>? quests))
-                    found[zone] = quests = [];
-                quests.Add(questId);
-            }
+        Assert.All(QuestData.AetherCurrentZoneQuests.Keys, x => Assert.Equal(x >= 1187 ? 10 : 4, currents.Spots(x).Count));
+        AetherCurrentData.Spot spot = currents.Spots(397).Single(x => x.Id == 2818057);
+        Assert.Equal(2006189u, spot.DataId);
+        Assert.True(Vector3.Distance(new(-332.9f, 126.8f, -30f), spot.Position) < 1);
+    }
+
+    [GameDataFact]
+    public void OpenedZone_HasQuestAfterIt()
+    {
+        using var gameData = new QuestGameData(GameDataFixture.ResolveSqPackDirectory(
+            Environment.GetEnvironmentVariable(GameDataFixture.GamePathEnvVar), GameDataFixture.FindInstalledSqPackDirectory)!);
+        StageTargets stages = GameStages.Create(gameData);
+        Dictionary<ushort, ushort[]> previous = gameData.Quests.Where(x => x.RowId > 0x10000 && !x.Name.IsEmpty)
+            .ToDictionary(x => (ushort)(x.RowId - 0x10000), x => x.PreviousQuest.Where(y => y.RowId > 0x10000).Select(y => (ushort)(y.RowId - 0x10000)).ToArray());
+        HashSet<ushort> Before(ushort quest)
+        {
+            HashSet<ushort> found = [];
+            Stack<ushort> open = new([quest]);
+            while (open.TryPop(out ushort next))
+                foreach (ushort earlier in previous.GetValueOrDefault(next, []).Where(found.Add))
+                    open.Push(earlier);
+            return found;
         }
 
-        Assert.Equal(found.Keys.Order(), QuestData.AetherCurrentZoneQuests.Keys.Order());
-        foreach ((ushort zone, SortedSet<ushort> quests) in found)
-            Assert.Equal(quests, QuestData.AetherCurrentZoneQuests[zone].Order());
+        Assert.All(QuestData.AetherCurrentZoneQuests, zone => Assert.Contains(previous.Where(x => x.Value.Any(zone.Value.Contains)),
+            x => zone.Value.All(Before(x.Key).Contains) &&
+                 stages.For(x.Key, 0) is [{ Type: EInteractionType.AcceptQuest } accept] && accept.Position != Vector3.Zero));
     }
 }

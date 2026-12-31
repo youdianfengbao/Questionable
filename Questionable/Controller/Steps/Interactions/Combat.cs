@@ -1,11 +1,11 @@
-﻿using Questionable.Controller.Steps.Shared;
+﻿using Questionable.Controller.CombatModules;
+using Questionable.Controller.Steps.Shared;
 namespace Questionable.Controller.Steps.Interactions;
 
 internal static class Combat
 {
-    internal sealed class Factory() : ITaskFactory
+    internal sealed class Factory(ExcelFunctions excelFunctions) : ITaskFactory
     {
-        private const ushort Mount128Id = 128;
         private const ushort Mount147Id = 147;
 
         public IEnumerable<ITask> CreateAllTasks(Quest quest, QuestSequence sequence, QuestStep step)
@@ -15,7 +15,7 @@ internal static class Combat
             if (!step.EnemySpawnType.HasValue)
                 throw new ArgumentException($"{nameof(step.EnemySpawnType)} is missing", nameof(step));
 
-            if (GameFunctions.GetMountId() != Mount128Id &&
+            if (GameFunctions.GetMountId() != MagitekArmorModule.MountId &&
                 GameFunctions.GetMountId() != Mount147Id)
             {
                 yield return new MountStep.UnmountTask();
@@ -31,7 +31,7 @@ internal static class Combat
                     if (!step.DataId.HasValue)
                         throw new ArgumentException($"{nameof(step.DataId)} is missing", nameof(step));
 
-                    yield return new Interact.Task(step.DataId.Value, quest, EInteractionType.None, SkipMarkerCheck: true);
+                    yield return Opener(excelFunctions, quest, step);
                     yield return new WaitAtEnd.WaitDelay(TimeSpan.FromSeconds(delayAfter));
                     yield return CreateTask(quest, sequence, step);
                     break;
@@ -115,6 +115,11 @@ internal static class Combat
             }
         }
 
+        internal static ITask Opener(ExcelFunctions excelFunctions, Quest quest, QuestStep step) =>
+            step.ChatMessage is { } message
+                ? Say.CreateTask(excelFunctions, quest, message)
+                : new Interact.Task(step.DataId!.Value, quest, EInteractionType.None, SkipMarkerCheck: true);
+
         private static Task CreateTask(Quest quest, QuestSequence sequence, QuestStep step)
         {
             if (!step.EnemySpawnType.HasValue)
@@ -148,7 +153,7 @@ internal static class Combat
                 SpawnType = enemySpawnType,
                 KillEnemyDataIds = killEnemyDataIds.ToList(),
                 ComplexCombatDatas = complexCombatData.ToList(),
-                CombatItemUse = combatItemUse
+                CombatItemUse = combatItemUse,
             }, completionFlags, isLastStep);
         }
     }

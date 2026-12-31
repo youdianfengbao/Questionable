@@ -15,7 +15,10 @@ internal static class SwitchClassJob
             if (step.InteractionType != EInteractionType.SwitchClass)
                 yield break;
 
-            Job classJob = classJobUtils.AsIndividualJobs(step.TargetClass, quest.Id).Single();
+            // The game doesn't always know which job took the quest (1512).
+            if (classJobUtils.AsIndividualJobs(step.TargetClass, quest.Id, quest.Info.Level).ToList() is not [var classJob])
+                yield break;
+
             if (ClassJobUtils.ClassToJobStone(classJob) is (Job job, ushort jobStone))
             {
                 yield return new Task(job);
@@ -33,6 +36,16 @@ internal static class SwitchClassJob
 
     internal static unsafe bool IsCurrentJob(Job job) => PlayerState.Instance()->CurrentClassJobId == (uint)job;
 
+    // Crafters die to the enemies on the way (1503), and only these two steps need one.
+    internal static bool NeedsQuestJob(EAlliedSociety society, QuestStep step) =>
+        society != EAlliedSociety.Ixal || step.InteractionType is EInteractionType.Craft or EInteractionType.CompleteQuest;
+
+    internal static Job? ReturnJob(Quest quest, QuestSequence sequence, QuestStep step) =>
+        sequence.Sequence > 0 && NeedsQuestJob(quest.Info.AlliedSociety, step)
+            ? AcceptedJob(quest.Id, quest.Info.ClassJobs, quest.Info.Level,
+                sequence.Steps.Any(x => x.InteractionType is EInteractionType.Combat or EInteractionType.SinglePlayerDuty or EInteractionType.Duty))
+            : null;
+
     internal static unsafe Job? AcceptedJob(ElementId id, IReadOnlyList<Job> questJobs, int questLevel, bool fights = false)
     {
         if (id is not QuestId questId || !QuestManager.Instance()->IsQuestAccepted(questId.Value))
@@ -40,14 +53,15 @@ internal static class SwitchClassJob
 
         Job accepted = (Job)QuestManager.Instance()->GetQuestById(questId.Value)->AcceptClassJob;
         Job current = (Job)PlayerState.Instance()->CurrentClassJobId;
-        return NeedsSwitch(accepted, current, questJobs, current.Level(), accepted.Level(), questLevel, fights) ? accepted : null;
+        return NeedsSwitch(accepted, current, questJobs, current.Level(), accepted.Level(), questLevel, fights,
+            AnimaWeapon.LocksJob(id)) ? accepted : null;
     }
 
     // Any-job quests still need a high enough combat job (2012, 661).
     internal static bool NeedsSwitch(Job accepted, Job current, IReadOnlyList<Job> questJobs, int currentLevel,
-        int acceptedLevel, int questLevel, bool fights = false) =>
+        int acceptedLevel, int questLevel, bool fights = false, bool jobLocked = false) =>
         accepted != Job.ADV && accepted != current && questJobs.Count > 0 &&
-        (!questJobs.Contains(current) || (currentLevel < questLevel && acceptedLevel >= questLevel) ||
+        (jobLocked || !questJobs.Contains(current) || (currentLevel < questLevel && acceptedLevel >= questLevel) ||
          (fights && IsHandOrLand(current) && !IsHandOrLand(accepted)));
 
     private static bool IsHandOrLand(Job job) => job is >= Job.CRP and <= Job.FSH;
@@ -101,10 +115,14 @@ internal static class SwitchClassJob
     internal sealed class Executor(ClassJobUtils classJobUtils, IDataManager dataManager)
         : DelayedTaskExecutor<Task>(TimeSpan.Zero), IToastAware
     {
+        private static readonly TimeSpan Settle = TimeSpan.FromSeconds(1.5);
         private Attempt? _attempt;
+        private bool _switching;
+        private DateTime? _settledAt;
 
         protected override bool StartInternal()
         {
+            _switching |= !IsCurrentJob(Task.ClassJob);
             _attempt ??= new(Task.ClassJob, dataManager);
             if (!classJobUtils.SwitchJob(Task.ClassJob))
                 throw new NeedsPlayerException(_LE("No gearset found for {0}", Task.ClassJob));
@@ -113,8 +131,11 @@ internal static class SwitchClassJob
 
         protected override ETaskResult UpdateInternal()
         {
+            // A teleport right after a job switch often fails.
             if (IsCurrentJob(Task.ClassJob))
-                return ETaskResult.TaskComplete;
+                return _switching && DateTime.Now < (_settledAt ??= DateTime.Now + Settle)
+                    ? ETaskResult.StillRunning
+                    : ETaskResult.TaskComplete;
 
             _attempt?.ThrowIfRefused();
             if (ClassJobUtils.CanSwitchJob && EzThrottler.Throttle("SwitchJob"))

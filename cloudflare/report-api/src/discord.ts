@@ -1,4 +1,4 @@
-import { getStatus, type PathStatus } from "./status";
+import { getStatus, questList, type PathStatus } from "./status";
 
 export const DASHBOARD_URL = "https://qst-reports.kagekazu.workers.dev/";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -7,6 +7,7 @@ const RECENT_MS = 30 * DAY_MS;
 const MAX_ERROR_LENGTH = 1000;
 const TOP_QUESTS = 5;
 const TOP_ERRORS = 3;
+const MAX_VERIFIED = 40;
 const NAME_TIMEOUT_MS = 3000;
 const SUMMARY_TIME_ZONE = "Europe/Brussels";
 const LOCAL_HOUR = new Intl.DateTimeFormat("en-GB", { timeZone: SUMMARY_TIME_ZONE, hour: "2-digit", hourCycle: "h23" });
@@ -17,6 +18,7 @@ export function isSummaryTime(at: number): boolean {
 
 const RED = 0xe5484d;
 const AMBER = 0xf5a524;
+const GREEN = 0x30a46c;
 const BLURPLE = 0x5865f2;
 
 export interface DiscordMessage {
@@ -37,13 +39,20 @@ export interface ZipNotice {
   error: string | null;
 }
 
+export interface StatusBody {
+  at: number;
+  quests: Record<string, Record<string, PathStatus>>;
+}
+
 export interface DailyCounts {
   problems: number;
   worked: number;
   zips: number;
   problemQuests: { quest: string; count: number }[];
-  errorGroups: { group: string; count: number }[];
+  errorGroups: { group: string; count: number; quest: string | null; sequence: number | null; step: number | null }[];
+  mtrGroups: { group: string; count: number }[];
   issues: number;
+  stops: number;
   review: number;
   verified: number;
 }
@@ -118,24 +127,55 @@ export function zipMessage(zip: ZipNotice, names: Record<string, string> = {}): 
   });
 }
 
-// The status page's rules (evaluate() in dashboard.ts), on each quest's newest path.
-export function statusGroups(quests: Record<string, Record<string, PathStatus>>, now: number):
-  { issues: number; review: number; verified: number } {
-  const cutoff = now - RECENT_MS;
-  const recent = (at: number | null) => at !== null && at >= cutoff;
-  const counts = { issues: 0, review: 0, verified: 0 };
+// The status page's rules (evaluate() in dashboard.ts).
+function pathState(s: PathStatus, now: number): "issues" | "stops" | "review" | "verified" | null {
+  const recent = (at: number | null) => at !== null && at >= now - RECENT_MS;
+  if (s.lastReportAt === null && s.verifiedAt === null && s.repeatStopAt === null) {
+    return null;
+  }
+  if (recent(s.lastProblemAt)) {
+    return "issues";
+  }
+  if (recent(s.repeatStopAt)) {
+    return "stops";
+  }
+  return recent(s.verifiedAt) || recent(s.fifthWorkedAt) ? "verified" : "review";
+}
+
+// Per path: a quest's newest path switches between versions, and would turn verified again and again.
+export function newlyVerified(before: StatusBody, after: StatusBody): string[] {
+  const verified = ({ at, quests }: StatusBody, quest: string, path: string) => {
+    const status = quests[quest]?.[path];
+    return status !== undefined && pathState(status, at) === "verified";
+  };
+  return Object.keys(after.quests).filter(quest =>
+    Object.keys(after.quests[quest]).some(path => verified(after, quest, path) && !verified(before, quest, path)));
+}
+
+export function verifiedMessage(quests: string[], names: Record<string, string> = {}): DiscordMessage {
+  const lines = quests.slice(0, MAX_VERIFIED).map(quest => questLabel(quest, names));
+  if (quests.length > MAX_VERIFIED) {
+    lines.push(`and ${quests.length - MAX_VERIFIED} more`);
+  }
+  return message({
+    title: quests.length === 1 ? "Path verified" : `${quests.length} paths verified`,
+    url: DASHBOARD_URL,
+    color: GREEN,
+    description: lines.join("\n"),
+  });
+}
+
+// Counts each quest's newest path.
+export function statusGroups(quests: Record<string, Record<string, PathStatus>>, now: number, all: string[] = []):
+  { issues: number; stops: number; review: number; verified: number } {
+  // A quest nobody has reported still needs verification.
+  const counts = { issues: 0, stops: 0, review: all.filter(quest => !(quest in quests)).length, verified: 0 };
   for (const paths of Object.values(quests)) {
     const s = Object.values(paths).sort((a, b) =>
       (b.lastReportAt ?? b.verifiedAt ?? 0) - (a.lastReportAt ?? a.verifiedAt ?? 0))[0];
-    if (!s || (s.lastReportAt === null && s.verifiedAt === null && s.repeatStopAt === null)) {
-      continue;
-    }
-    if (recent(s.lastProblemAt) || recent(s.repeatStopAt)) {
-      counts.issues++;
-    } else if (recent(s.verifiedAt) || recent(s.fifthWorkedAt)) {
-      counts.verified++;
-    } else {
-      counts.review++;
+    const state = s && pathState(s, now);
+    if (state) {
+      counts[state]++;
     }
   }
   return counts;
@@ -156,10 +196,15 @@ export async function dailyCounts(env: Env, now: number): Promise<DailyCounts> {
     GROUP BY quest_id ORDER BY count DESC, quest_id LIMIT ?`)
     .bind(since, TOP_QUESTS).all<{ quest: string; count: number }>();
   const { results: errorGroups } = await env.DB.prepare(`
-    SELECT error_group AS "group", COUNT(*) AS count FROM zips
-    WHERE created_at >= ? AND error_group IS NOT NULL
-    GROUP BY error_group HAVING COUNT(*) > 1 ORDER BY count DESC, error_group LIMIT ?`)
-    .bind(since, TOP_ERRORS).all<{ group: string; count: number }>();
+    SELECT error_group AS "group", COUNT(*) AS count, quest_id AS quest, sequence, step FROM zips
+    WHERE created_at >= ? AND error_group IS NOT NULL AND problem IS NULL
+    GROUP BY error_group, quest_id, sequence, step HAVING COUNT(*) > 1 ORDER BY count DESC, error_group, quest_id LIMIT ?`)
+    .bind(since, TOP_ERRORS).all<DailyCounts["errorGroups"][number]>();
+  const { results: mtrGroups } = await env.DB.prepare(`
+    SELECT problem AS "group", COUNT(*) AS count FROM zips
+    WHERE created_at >= ? AND problem IS NOT NULL
+    GROUP BY problem HAVING COUNT(*) > 1 ORDER BY count DESC, problem LIMIT ?`)
+    .bind(since, TOP_ERRORS).all<DailyCounts["mtrGroups"][number]>();
 
   const { quests } = await (await getStatus(env, now)).json() as { quests: Record<string, Record<string, PathStatus>> };
   return {
@@ -168,14 +213,15 @@ export async function dailyCounts(env: Env, now: number): Promise<DailyCounts> {
     zips: zips?.n ?? 0,
     problemQuests,
     errorGroups,
-    ...statusGroups(quests, now),
+    mtrGroups,
+    ...statusGroups(quests, now, await questList()),
   };
 }
 
 export function summaryMessage(counts: DailyCounts, names: Record<string, string> = {}): DiscordMessage {
   const fields = [
     { name: "Last 24 hours", value: `${counts.problems} problem reports · ${counts.worked} worked · ${counts.zips} error zips`, inline: false },
-    { name: "Status page", value: `${counts.issues} with issues · ${counts.review} need verification · ${counts.verified} verified`, inline: false },
+    { name: "Status page", value: `${counts.issues} with issues · ${counts.stops} where players stop · ${counts.review} need verification · ${counts.verified} verified`, inline: false },
   ];
   if (counts.problemQuests.length > 0) {
     fields.push({
@@ -187,7 +233,15 @@ export function summaryMessage(counts: DailyCounts, names: Record<string, string
   if (counts.errorGroups.length > 0) {
     fields.push({
       name: "Repeated errors",
-      value: counts.errorGroups.map(g => `${g.count}× ${codeBlock(g.group, 250)}`).join("\n"),
+      value: counts.errorGroups.map(g => `${g.count}× ${questLabel(g.quest, names)}${
+        g.step === null ? "" : `, sequence ${g.sequence}, step ${g.step}`} ${codeBlock(g.group, 200)}`).join("\n"),
+      inline: false,
+    });
+  }
+  if (counts.mtrGroups.length > 0) {
+    fields.push({
+      name: "Repeated MTR errors (problem | zone)",
+      value: counts.mtrGroups.map(g => `${g.count}× ${codeBlock(g.group, 200)}`).join("\n"),
       inline: false,
     });
   }
@@ -225,6 +279,21 @@ export async function notifyZip(env: Env, zip: ZipNotice): Promise<void> {
   }
 }
 
+// Compares the stored status with the one that replaces it.
+export async function postVerified(env: Env, before: string, after: string): Promise<void> {
+  if (!env.DISCORD_WEBHOOK_URL) {
+    return;
+  }
+  try {
+    const quests = newlyVerified(JSON.parse(before), JSON.parse(after));
+    if (quests.length > 0) {
+      await send(env, verifiedMessage(quests, await questNames(quests.slice(0, MAX_VERIFIED))));
+    }
+  } catch (error) {
+    console.error(error);
+  }
+}
+
 export async function postDailySummary(env: Env, now: number): Promise<void> {
   if (!env.DISCORD_WEBHOOK_URL) {
     return;
@@ -235,7 +304,7 @@ export async function postDailySummary(env: Env, now: number): Promise<void> {
     if (counts.problems + counts.worked + counts.zips === 0) {
       return;
     }
-    await send(env, summaryMessage(counts, await questNames(counts.problemQuests.map(q => q.quest))));
+    await send(env, summaryMessage(counts, await questNames([...counts.problemQuests, ...counts.errorGroups].map(q => q.quest))));
   } catch (error) {
     console.error(error);
   }

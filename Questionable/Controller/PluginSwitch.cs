@@ -3,6 +3,10 @@ namespace Questionable.Controller;
 [RegisterSingleton]
 internal sealed class PluginSwitch : IDisposable
 {
+    private const string WigglyQuest = "WigglyQuest";
+    private const string Reborn = "BossModReborn";
+    private const string BossMod = "BossMod";
+    private static readonly TimeSpan SwitchWait = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan GiveBackAfter = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan RepairEvery = TimeSpan.FromMinutes(5);
 
@@ -14,11 +18,12 @@ internal sealed class PluginSwitch : IDisposable
     private readonly IChatGui _chatGui;
     private readonly ILogger<PluginSwitch> _logger;
     private readonly BossModIpc _bossMod;
-    private readonly Target[] _targets;
     private DateTime _idleSince = DateTime.MinValue;
-    private EReload _reload;
-    private DateTime _parkedAt = DateTime.MinValue;
+    private bool _reloading;
     private DateTime _repairedAt = DateTime.MinValue;
+    private DateTime _rebornOffAt = DateTime.MinValue;
+    private DateTime _bossModOffAt = DateTime.MinValue;
+    private bool _turnsOn;
 
     public PluginSwitch(QuestController questController, Configuration configuration,
         IDalamudPluginInterface pluginInterface, ICommandManager commandManager, IFramework framework,
@@ -32,17 +37,47 @@ internal sealed class PluginSwitch : IDisposable
         _framework = framework;
         _chatGui = chatGui;
         _logger = logger;
-        _targets =
-        [
-            new("WigglyQuest", () => true,
-                () => _L("WigglyQuest is switched off while Questionable runs; it comes back on when Questionable stops."),
-                () => _configuration.WigglyQuestOffIn, x => _configuration.WigglyQuestOffIn = x),
-            // Reborn answers Boss Mod's IPC names too.
-            new("BossModReborn", () => IsLoaded("BossMod"),
-                () => _L("Boss Mod Reborn is switched off while Questionable runs; it comes back on when Questionable stops."),
-                () => _configuration.BossModRebornOffIn, x => _configuration.BossModRebornOffIn = x),
-        ];
         _framework.Update += Update;
+    }
+
+    // A temporary disable lasts until the game closes, so a reload still owes the switch back.
+    private bool SwitchedOff(string plugin) =>
+        (string.Equals(plugin, Reborn, StringComparison.Ordinal) ? _configuration.BossModRebornOffIn : _configuration.WigglyQuestOffIn) == Environment.ProcessId;
+
+    private bool TurnedOn => _configuration.BossModOnIn == Environment.ProcessId;
+
+    public bool PrepareBossMod()
+    {
+        bool rebornLoaded = IsLoaded(Reborn);
+        bool bossModOff = !IsLoaded(BossMod) || _bossModOffAt != DateTime.MinValue;
+        if (DateTime.Now - _rebornOffAt < SwitchWait || (!rebornLoaded && !(bossModOff && SwitchedOff(Reborn))))
+            return true;
+
+        if (!IsInstalled(BossMod))
+        {
+            _logger.LogWarning("Quest start blocked: Boss Mod Reborn is loaded and Boss Mod isn't installed");
+            _chatGui.PrintError(_L("Boss Mod Reborn doesn't work with Questionable. Install Boss Mod, then start Questionable again."),
+                CommandHandler.MessageTag, CommandHandler.TagColor);
+            return false;
+        }
+
+        if (rebornLoaded)
+            SwitchOff(Reborn, bossModOff
+                ? _L("Boss Mod Reborn is switched off and Boss Mod on while Questionable runs; both change back when Questionable stops.")
+                : _L("Boss Mod Reborn is switched off while Questionable runs; it comes back on when Questionable stops."));
+        if (bossModOff)
+        {
+            _configuration.BossModOnIn = Environment.ProcessId;
+            _pluginInterface.SavePluginConfig(_configuration);
+        }
+
+        _turnsOn = bossModOff;
+        _bossModOffAt = DateTime.MinValue;
+        _rebornOffAt = DateTime.Now;
+        // Reborn's unload always takes Boss Mod's IPC with it.
+        _repairedAt = DateTime.MinValue;
+        _bossMod.IsSwitching = true;
+        return true;
     }
 
     private void Update(IFramework framework)
@@ -50,45 +85,43 @@ internal sealed class PluginSwitch : IDisposable
         if (!EzThrottler.Throttle("PluginSwitch", 500))
             return;
 
-        (_reload, string? command) = Reload(_reload, IsLoaded("BossModReborn"), IsLoaded("BossMod"));
-        if (command != null)
+        if (_turnsOn && !IsLoaded(Reborn) && IsUnloaded(IsLoaded(BossMod), !_bossMod.IsSupported(), DateTime.Now - _rebornOffAt))
         {
-            _logger.LogInformation("Reloading Boss Mod after Boss Mod Reborn: {Command}", command);
-            _commandManager.ProcessCommand(command);
+            _commandManager.ProcessCommand("/xlenableplugintemp \"BossMod\"");
+            _logger.LogInformation("Switched Boss Mod on while Questionable runs");
+            _turnsOn = false;
             _repairedAt = DateTime.Now;
         }
+
+        if (_reloading && !IsLoaded(BossMod))
+        {
+            _commandManager.ProcessCommand("/xlenableplugintemp \"BossMod\"");
+            _reloading = false;
+        }
+
+        if (_bossMod.IsSwitching)
+            _bossMod.IsSwitching = Waits(DateTime.Now - _rebornOffAt, _repairedAt > _rebornOffAt && !_reloading && _bossMod.IsReady());
 
         bool running = _questController.IsRunning ||
                        _questController.AutomationType != QuestController.EAutomationType.Manual;
         if (running)
         {
             _idleSince = DateTime.MinValue;
-            if (_configuration.BossModOffIn == Environment.ProcessId)
-            {
-                if (!IsLoaded("BossMod"))
-                    _commandManager.ProcessCommand("/xlenableplugintemp \"BossMod\"");
-                _logger.LogInformation("Switched BossMod back on for Questionable");
-                _configuration.BossModOffIn = 0;
-                _pluginInterface.SavePluginConfig(_configuration);
-            }
+            if (IsLoaded(WigglyQuest))
+                SwitchOff(WigglyQuest, _L("WigglyQuest is switched off while Questionable runs; it comes back on when Questionable stops."));
 
-            foreach (Target target in _targets)
-                if (IsLoaded(target.InternalName) && target.When())
-                    SwitchOff(target);
-
-            if (RepairsBossMod(IsLoaded("BossMod"), IsLoaded("BossModReborn"), !_bossMod.IsSupported(), _reload,
-                    DateTime.Now - _repairedAt))
+            if (RepairsBossMod(IsLoaded(BossMod), !_bossMod.IsSupported(), _reloading, DateTime.Now - _repairedAt))
             {
                 _logger.LogWarning("Boss Mod is loaded but its IPC is gone, reloading it");
                 _commandManager.ProcessCommand("/xldisableplugintemp \"BossMod\"");
-                _reload = EReload.Disabled;
+                _reloading = true;
                 _repairedAt = DateTime.Now;
             }
 
             return;
         }
 
-        if (!_targets.Any(SwitchedOff))
+        if (!SwitchedOff(WigglyQuest) && !SwitchedOff(Reborn))
             return;
 
         if (_idleSince == DateTime.MinValue)
@@ -96,98 +129,79 @@ internal sealed class PluginSwitch : IDisposable
         if (DateTime.Now - _idleSince < GiveBackAfter)
             return;
 
-        bool rebornOff = _targets.Any(x => x.InternalName == "BossModReborn" && SwitchedOff(x));
-        if (ParksBossMod(rebornOff, IsLoaded("BossMod"), _configuration.BossModOffIn == Environment.ProcessId))
-        {
-            _commandManager.ProcessCommand("/xldisableplugintemp \"BossMod\"");
-            _logger.LogInformation("Switched BossMod off before giving Boss Mod Reborn back");
-            _configuration.BossModOffIn = Environment.ProcessId;
-            _pluginInterface.SavePluginConfig(_configuration);
-            _parkedAt = DateTime.Now;
-            return;
-        }
-
-        // Boss Mod's unload takes Reborn's IPC with it, so Reborn loads after.
-        if (GivesRebornBack(IsLoaded("BossMod"), !_bossMod.IsSupported(), DateTime.Now - _parkedAt))
+        if (TurnedOn && _bossModOffAt == DateTime.MinValue)
+            SwitchOffBossMod();
+        else if (!TurnedOn || IsUnloaded(IsLoaded(BossMod), !_bossMod.IsSupported(), DateTime.Now - _bossModOffAt))
             SwitchBackOn();
     }
 
-    // Boss Mod counts as unloaded before its cleanup empties the shared IPC names (3324).
-    internal static bool GivesRebornBack(bool bossModLoaded, bool ipcGone, TimeSpan parked) =>
-        parked >= TimeSpan.FromSeconds(10) || (!bossModLoaded && ipcGone && parked >= TimeSpan.FromSeconds(2));
+    // Either one counts as unloaded before its cleanup empties the IPC names both use (3324).
+    internal static bool IsUnloaded(bool loaded, bool ipcGone, TimeSpan sinceOff) =>
+        sinceOff >= TimeSpan.FromSeconds(10) || (!loaded && ipcGone && sinceOff >= TimeSpan.FromSeconds(2));
 
-    // Either plugin's unload empties the IPC names both use, so the one left loaded has none (2902).
-    internal static bool RepairsBossMod(bool bossModLoaded, bool rebornLoaded, bool ipcGone, EReload state,
-        TimeSpan sinceRepair) =>
-        bossModLoaded && !rebornLoaded && ipcGone && state == EReload.None && sinceRepair >= RepairEvery;
+    // A Boss Mod fork's unload empties the IPC names both use, so Boss Mod has none (2902).
+    internal static bool RepairsBossMod(bool bossModLoaded, bool ipcGone, bool reloading, TimeSpan sinceRepair) =>
+        bossModLoaded && ipcGone && !reloading && sinceRepair >= RepairEvery;
 
-    // Both loaded answer the same IPC, so Reborn runs alone once Questionable stops.
-    internal static bool ParksBossMod(bool rebornOff, bool bossModLoaded, bool bossModParked) =>
-        rebornOff && bossModLoaded && !bossModParked;
-
-    // A temporary disable lasts until the game closes, so a reload still owes the switch back.
-    private static bool SwitchedOff(Target target) => target.OffIn() == Environment.ProcessId;
+    internal static bool Waits(TimeSpan sinceSwitch, bool bossModBack) => !bossModBack && sinceSwitch < SwitchWait;
 
     private bool IsLoaded(string internalName) =>
-        _pluginInterface.InstalledPlugins.Any(x => x.InternalName == internalName && x.IsLoaded);
+        _pluginInterface.InstalledPlugins.Any(x => string.Equals(x.InternalName, internalName, StringComparison.Ordinal) && x.IsLoaded);
 
-    private void SwitchOff(Target target)
+    private bool IsInstalled(string internalName) =>
+        _pluginInterface.InstalledPlugins.Any(x => string.Equals(x.InternalName, internalName, StringComparison.Ordinal));
+
+    private void SwitchOffBossMod()
     {
-        _commandManager.ProcessCommand($"/xldisableplugintemp \"{target.InternalName}\"");
-        if (target.InternalName == "BossModReborn" && _reload == EReload.None)
-            _reload = EReload.Pending;
-        if (!SwitchedOff(target))
+        _commandManager.ProcessCommand("/xldisableplugintemp \"BossMod\"");
+        _logger.LogInformation("Switched Boss Mod back off");
+        _bossModOffAt = DateTime.Now;
+    }
+
+    private void SwitchOff(string plugin, string message)
+    {
+        _commandManager.ProcessCommand($"/xldisableplugintemp \"{plugin}\"");
+        if (!SwitchedOff(plugin))
         {
-            _logger.LogInformation("Switched {Plugin} off while Questionable runs", target.InternalName);
-            _chatGui.Print(target.Message(), CommandHandler.MessageTag, CommandHandler.TagColor);
-            Remember(target, Environment.ProcessId);
+            _logger.LogInformation("Switched {Plugin} off while Questionable runs", plugin);
+            _chatGui.Print(message, CommandHandler.MessageTag, CommandHandler.TagColor);
+            Remember(plugin, Environment.ProcessId);
         }
     }
-
-    internal enum EReload
-    {
-        None,
-        Pending,
-        Disabled,
-    }
-
-    // Reborn's unload removes Boss Mod's IPC too, until Boss Mod reloads.
-    internal static (EReload Next, string? Command) Reload(EReload state, bool rebornLoaded, bool bossModLoaded) => state switch
-    {
-        EReload.Pending when !rebornLoaded && bossModLoaded => (EReload.Disabled, "/xldisableplugintemp \"BossMod\""),
-        EReload.Pending when !rebornLoaded => (EReload.None, null),
-        EReload.Disabled when !bossModLoaded => (EReload.None, "/xlenableplugintemp \"BossMod\""),
-        _ => (state, null),
-    };
 
     private void SwitchBackOn()
     {
-        foreach (Target target in _targets.Where(SwitchedOff))
+        if (TurnedOn && _bossModOffAt == DateTime.MinValue)
+            SwitchOffBossMod();
+        _configuration.BossModOnIn = 0;
+        _turnsOn = false;
+        _bossModOffAt = DateTime.MinValue;
+
+        foreach (string plugin in new[] { WigglyQuest, Reborn }.Where(SwitchedOff))
         {
-            if (!IsLoaded(target.InternalName) &&
-                _pluginInterface.InstalledPlugins.Any(x => x.InternalName == target.InternalName))
+            if (!IsLoaded(plugin) && IsInstalled(plugin))
             {
-                _commandManager.ProcessCommand($"/xlenableplugintemp \"{target.InternalName}\"");
-                _logger.LogInformation("Switched {Plugin} back on", target.InternalName);
+                _commandManager.ProcessCommand($"/xlenableplugintemp \"{plugin}\"");
+                _logger.LogInformation("Switched {Plugin} back on", plugin);
             }
 
-            Remember(target, 0);
+            Remember(plugin, 0);
         }
     }
 
-    private void Remember(Target target, int processId)
+    private void Remember(string plugin, int processId)
     {
-        target.SetOffIn(processId);
+        if (string.Equals(plugin, Reborn, StringComparison.Ordinal))
+            _configuration.BossModRebornOffIn = processId;
+        else
+            _configuration.WigglyQuestOffIn = processId;
         _pluginInterface.SavePluginConfig(_configuration);
     }
 
     public void Dispose()
     {
         _framework.Update -= Update;
-        if (_targets.Any(SwitchedOff))
+        if (SwitchedOff(WigglyQuest) || SwitchedOff(Reborn))
             IpcInvoke.TryOnFrameworkThread(_framework, SwitchBackOn);
     }
-
-    private sealed record Target(string InternalName, Func<bool> When, Func<string> Message, Func<int> OffIn,
-        Action<int> SetOffIn);
 }

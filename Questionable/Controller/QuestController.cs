@@ -3,6 +3,7 @@ using ECommons.GameFunctions;
 using ECommons.UIHelpers.AddonMasterImplementations;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
+using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using Questionable.Controller.Steps.Interactions;
 using Questionable.Controller.Steps.Shared;
@@ -20,22 +21,24 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
         Manual,
         Automatic,
         SingleQuestA,
-        SingleQuestB
+        SingleQuestB,
     }
 
     public enum ECurrentQuestType
     {
         Normal,
         Next,
-        Simulated
+        Simulated,
     }
 
     private const int CompletedStep = QuestStepPlanner.CompletedStep;
+    private const int MoveOnSeconds = 2;
 
     private const float AnimationLockGraceSeconds = 1f;
 
     private const int AcceptStallSeconds = 15;
     private (ElementId? Quest, int Count) _acceptStalls;
+    private (ElementId? Quest, byte Sequence, int Count) _restarts;
 
     private readonly QuestAcceptanceController _acceptance;
     private readonly QuestSelectionController _selection;
@@ -46,12 +49,6 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
     private readonly ICondition _condition;
     private readonly Configuration _configuration;
     private readonly GameFunctions _gameFunctions;
-    private readonly NavmeshIpc _navmesh;
-    private readonly MappingTheRealmIpc _mappingTheRealm;
-    private DateTime _meshCheckedAt;
-    private DateTime? _meshSince;
-    private bool _meshBuilding;
-    private readonly GameGuiAdapter _gameGui;
     private readonly GatheringController _gatheringController;
     private readonly OperationCoordinator _externalOperations;
     private readonly QuestRecoveryController _recovery;
@@ -59,6 +56,7 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
     private readonly HighlightObject _highlightObject;
     private readonly ILogger<QuestController> _logger;
     private readonly MovementController _movementController;
+    private readonly MappingTheRealmIpc _mappingTheRealm;
     private readonly IObjectTable _objectTable;
 
     private readonly Lock _progressLock = new();
@@ -67,7 +65,6 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
     private readonly QuestRegistry _questRegistry;
     private readonly QuestPriorityManager _priorityManager;
     private readonly QuestProgressTracker _tracker;
-    private readonly QuestBattleConfigComponent _questBattleConfig;
     private readonly QuestStopPolicy _stopPolicy;
     private readonly QuestReporter _reports;
     private readonly StuckWatch _stuckWatch;
@@ -174,7 +171,8 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
 
         bool hold = StartedQuest is { Step: > 0 } current &&
                     SelectionState.GetSequence(current.Quest.Id) == current.Sequence &&
-                    (_questFunctions.IsQuestAccepted(current.Quest.Id) || current.Sequence == 0);
+                    (_questFunctions.IsQuestAccepted(current.Quest.Id) || current.Sequence == 0) &&
+                    !_questFunctions.CanHandInLater(current.Quest, current.Sequence, current.Step);
         Quest? quest = _retryDaily || hold ? StartedQuest?.Quest : _dailies.Choose(StartedQuest);
         _retryDaily = false;
         if (quest == null)
@@ -250,10 +248,9 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
         IClientState clientState,
         IObjectTable objectTable,
         GameFunctions gameFunctions,
-        NavmeshIpc navmesh,
-        MappingTheRealmIpc mappingTheRealm,
         QuestFunctions questFunctions,
         MovementController movementController,
+        MappingTheRealmIpc mappingTheRealm,
         CombatController combatController,
         GatheringController gatheringController,
         OperationCoordinator externalOperations,
@@ -275,8 +272,6 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
         InterruptHandler interruptHandler,
         TaskToastClassifier toastClassifier,
         NotificationMasterIpc notificationMasterIpc,
-        GameGuiAdapter gameGui,
-        QuestBattleConfigComponent questBattleConfig,
         QuestStopPolicy stopPolicy,
         StuckWatch stuckWatch,
         StoryCatchUp storyCatchUp,
@@ -290,12 +285,10 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
         _clientState = clientState;
         _objectTable = objectTable;
         _gameFunctions = gameFunctions;
-        _navmesh = navmesh;
-        _mappingTheRealm = mappingTheRealm;
-        _gameGui = gameGui;
         _questFunctions = questFunctions;
         _classJobUtils = classJobUtils;
         _movementController = movementController;
+        _mappingTheRealm = mappingTheRealm;
         _combatController = combatController;
         _gatheringController = gatheringController;
         _externalOperations = externalOperations;
@@ -310,7 +303,6 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
         _toastGui = toastGui;
         _configuration = configuration;
         _taskCreator = taskCreator;
-        _questBattleConfig = questBattleConfig;
         _stopPolicy = stopPolicy;
         _stopPolicy.ErrorShown += (_, e) => OnErrorShown(e);
         _stuckWatch = stuckWatch;
@@ -389,6 +381,7 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
             }
             _automationType = value;
             _priorityManager.IsManualRun = value == EAutomationType.Manual;
+            _priorityManager.IsSingleRun = value is EAutomationType.SingleQuestA or EAutomationType.SingleQuestB;
             AutomationTypeChanged?.Invoke(this, new AutomationEventArgs(value));
         }
     }
@@ -478,7 +471,7 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
 
     public event EventHandler<AutomationEventArgs>? AutomationTypeChanged;
 
-    public void Reload()
+    public void Reload(Action? then = null) => _questRegistry.Reload(() =>
     {
         lock (_progressLock)
         {
@@ -491,11 +484,11 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
 
             ResetState();
 
-            _questRegistry.Reload();
-            _questBattleConfig.Reload();
             _alliedSocietyQuests.Reload();
         }
-    }
+
+        then?.Invoke();
+    });
 
     private void ResetState()
     {
@@ -581,11 +574,10 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
             }
 
             int stalls = Equals(_acceptStalls.Quest, CurrentQuest.Quest.Id) ? _acceptStalls.Count + 1 : 1;
-            int maxStalls = Math.Clamp(_configuration.General.AutoStepRefreshMaxTries, 1, 10);
             _acceptStalls = (CurrentQuest.Quest.Id, stalls);
-            if (stalls > maxStalls)
+            if (stalls > StuckWatch.MaxTries)
             {
-                _stopPolicy.ReportStuckLimit(CurrentQuest.Quest, maxStalls);
+                _stopPolicy.ReportStuckLimit(CurrentQuest.Quest, StuckWatch.MaxTries);
                 _reports.Problem(EProblemKind.Stuck);
                 Stop("Stuck after retries");
                 return;
@@ -611,31 +603,42 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
 
     internal bool UpdateStopAndDeath() => _recovery.Update(this);
 
+    // In a duty someone else can still raise the player.
+    private bool WaitsForStage => AutomationType == EAutomationType.Automatic && CurrentQuest is { Step: CompletedStep } &&
+                                  !HasExternalOperation && !SelectionState.InDuty;
+
     private bool UpdateStuckWatch()
     {
-        Configuration.GeneralConfiguration general = _configuration.General;
         ITask? task = _taskQueue.CurrentTaskExecutor?.CurrentTask;
         // After the last step the queue is empty, so IsRunning alone would never redo it.
         bool redoSequence = CurrentQuest is { Step: CompletedStep } finished && task == null &&
                             StuckWatch.CanRedoSequence(finished.FindSequence());
-        if (!(general.AutoStepRefreshEnabled || redoSequence) || AutomationType != EAutomationType.Automatic ||
+        if (AutomationType != EAutomationType.Automatic ||
             !(IsRunning || redoSequence) || CurrentQuest is not { } current || _objectTable[0] is not { } player)
         {
             _stuckWatch.Reset();
             return false;
         }
 
-        int delay = Math.Clamp(general.AutoStepRefreshDelaySeconds, 30, 180);
-        int maxTries = _dailies != null ? 1 : Math.Clamp(general.AutoStepRefreshMaxTries, 1, 10);
+        int maxTries = _dailies != null ? 1 : StuckWatch.MaxTries;
+        // The game takes no interaction while the enemies around it live, yet the step passes for done (939).
+        if (redoSequence && WaitsForStage && _condition[ConditionFlag.InCombat] && !_gameFunctions.IsOccupied() &&
+            DateTime.Now >= current.StepProgress.StartedAt.AddSeconds(MoveOnSeconds) &&
+            _stuckWatch.TryRedo(current.Quest.Id, current.Sequence, maxTries))
+        {
+            RedoFinishedSequence();
+            ExecuteNextStep();
+            if (IsRunning)
+                InterruptQueueWithCombat();
+            return true;
+        }
+
         EInteractionType? stepType = current.FindStep()?.InteractionType;
         // With "Prevent quest completion" the player hands in, so waiting for it isn't stuck.
         bool playerHandsIn = _configuration.Advanced.PreventQuestCompletion && stepType == EInteractionType.CompleteQuest;
-        // A retry would cancel MappingTheRealm's route, which ends a stuck route itself (1089).
-        bool routeBusy = _taskQueue.CurrentTaskExecutor is Steps.Movement.Travel.Executor { RouteBusy: true };
-        bool paused = playerHandsIn || routeBusy || IsStuckPaused() || !StuckWatch.Acts(general.AutoStepRefreshEnabled, redoSequence,
-            StuckWatch.CanRetry(stepType, task)) || MeshBuilding();
+        bool paused = playerHandsIn || IsStuckPaused() || !(redoSequence || StuckWatch.CanRetry(stepType, task));
         StuckWatch.EResult result = _stuckWatch.Update((current.Quest.Id, current.Sequence, current.Step),
-            task, player.Position, paused, TimeSpan.FromSeconds(delay), maxTries);
+            task, player.Position, paused, maxTries);
         if (result != StuckWatch.EResult.None && stepType == EInteractionType.CompleteQuest &&
             _gameFunctions.TurnInBlocker(current.Quest.Id) is { } blocker)
         {
@@ -654,7 +657,7 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
                         Stop("Daily retry blocked");
                     return true;
                 }
-                _stopPolicy.ReportStuckRetry(current, delay, _stuckWatch.Tries, maxTries);
+                _stopPolicy.ReportStuckRetry(current, _stuckWatch.Tries, maxTries);
                 if (redoSequence)
                     current.SetStep(0);
                 ExecuteNextStep();
@@ -666,10 +669,8 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
                     return true;
                 }
 
-                string? route = (_taskQueue.CurrentTaskExecutor as Steps.Movement.Travel.Executor)?.Call;
-                _stopPolicy.ReportStuckLimit(current.Quest, maxTries, route);
-                if (route == null)
-                    _reports.Problem(EProblemKind.Stuck);
+                _stopPolicy.ReportStuckLimit(current.Quest, maxTries);
+                _reports.Problem(EProblemKind.Stuck);
                 _stuckWatch.Reset();
                 if (TryDailyFailure("Stuck after retries"))
                     return true;
@@ -680,27 +681,6 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
         }
     }
 
-    // A new zone's mesh can take minutes; routes wait for it, so it isn't stuck.
-    private bool MeshBuilding()
-    {
-        DateTime now = DateTime.Now;
-        if (now - _meshCheckedAt >= TimeSpan.FromSeconds(1))
-        {
-            _meshCheckedAt = now;
-            bool building = MappingTheRealmIpc.ReplacesVnavmesh
-                ? _mappingTheRealm.IsMeshBuilding()
-                : _navmesh.IsLoaded() && !_navmesh.IsReady();
-            _meshSince = building ? _meshSince ?? now : null;
-            _meshBuilding = MeshWaitAllowed(_meshSince, now);
-        }
-
-        return _meshBuilding;
-    }
-
-    // A build that never finishes must still end in a stop.
-    internal static bool MeshWaitAllowed(DateTime? since, DateTime now) =>
-        since is { } start && now - start < TimeSpan.FromMinutes(5);
-
     private bool IsStuckPaused() =>
         HasExternalOperation || _recovery.IsRecovering || DateTime.Now < _safeAnimationEnd ||
         _condition[ConditionFlag.InCombat] || _condition[ConditionFlag.Unconscious] ||
@@ -710,7 +690,7 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
         _condition[ConditionFlag.OccupiedInCutSceneEvent] ||
         _condition[ConditionFlag.BetweenAreas] || _condition[ConditionFlag.BetweenAreas51] ||
         _condition[ConditionFlag.Crafting] || _condition[ConditionFlag.Gathering] || _condition[ConditionFlag.Fishing] ||
-        _gameFunctions.IsOccupied();
+        _gameFunctions.IsOccupied() || _mappingTheRealm.IsBusy();
 
     private void UpdateCurrentQuest()
     {
@@ -1034,6 +1014,11 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
         }
     }
 
+    // Earlier steps work below the quest's level; the hand-in doesn't (1655).
+    internal static bool IsHandInOnThisJob(QuestSequence? sequence, QuestStep? step) =>
+        sequence != null && step is { InteractionType: EInteractionType.CompleteQuest } &&
+        SwitchClassJob.EarlierSwitch(sequence, step) == null;
+
     private unsafe bool StopIfLevelTooLow(Quest quest)
     {
         int playerLevel = SwitchClassJob.AcceptedJob(quest.Id, quest.Info.ClassJobs, quest.Info.Level) is { } acceptedJob
@@ -1060,10 +1045,17 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
             {
                 if (IsRunning)
                     return;
+                if (_classJobUtils.StoryJobToSwitchTo() is { } combatJob)
+                {
+                    // LevelRun picks by worn gear, which can still be the old job's right after the switch.
+                    _taskQueue.EnqueueAll([new SwitchClassJob.Task(combatJob), new WaitAtEnd.WaitDelay()]);
+                    return;
+                }
+
                 if (_storyCatchUp.LevelRun(_LF("'{0}' needs level {1} (you're level {2})", lockedMsq.Name, lockedMsq.Level, playerLevel),
                         playerLevel) is { } run)
                 {
-                    _taskQueue.Enqueue(run);
+                    _taskQueue.EnqueueAll(run);
                     return;
                 }
             }
@@ -1287,6 +1279,7 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
         }
         AttuneStopDue = false;
         ClearAcceptStalls();
+        _restarts = default;
         _recovery.Reset();
         _highlightObject.SetHighlight([]);
         using IDisposable? scope = _logger.BeginScope($"Stop/{label}");
@@ -1302,7 +1295,7 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
         _logger.LogInformation("Stopping automatic questing: {Label}", label);
         AutomationType = EAutomationType.Manual;
         StopReason = policyReason ?? label;
-        StopKind = StopKindName(problem, finished, label == QuestStopPolicy.CommandStopReason);
+        StopKind = StopKindName(problem, finished, string.Equals(label, QuestStopPolicy.CommandStopReason, StringComparison.Ordinal));
         if (clearQuest)
         {
             StartedQuest = null;
@@ -1376,17 +1369,24 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
 
     bool IQuestRecoveryHost.IsManual => AutomationType == EAutomationType.Manual;
     bool IQuestRecoveryHost.HasQueuedTasks => IsRunning;
+    bool IQuestRecoveryHost.WaitsForStage => WaitsForStage;
     bool IQuestRecoveryHost.IsLoggedIn => _clientState.IsLoggedIn;
     bool IQuestRecoveryHost.IsUnconscious => _condition[ConditionFlag.Unconscious];
     bool IQuestRecoveryHost.ProviderHandlesDeath => _externalOperations.HandlesPlayerDeath(_taskQueue.CurrentTaskExecutor);
     bool IQuestRecoveryHost.IsZoning => _condition[ConditionFlag.BetweenAreas] || _condition[ConditionFlag.BetweenAreas51];
     bool IQuestRecoveryHost.HasPlayer => _objectTable[0] != null;
     (ElementId QuestId, byte Sequence, int Step)? IQuestRecoveryHost.CurrentStep => CurrentQuest is { } current
-        ? (current.Quest.Id, current.Sequence, current.Step)
+        // A redo starts at the first step, and deaths on both must count together.
+        ? (current.Quest.Id, current.Sequence, current.Step == CompletedStep ? 0 : current.Step)
         : null;
     bool IQuestRecoveryHost.ClearTasks() => ClearTasksInternal();
     void IQuestRecoveryHost.StopMovement() => _movementController.Stop();
-    void IQuestRecoveryHost.RetryCurrentStep() => ExecuteNextStep();
+    void IQuestRecoveryHost.RetryCurrentStep()
+    {
+        RedoFinishedSequence();
+        ExecuteNextStep();
+    }
+
     void IQuestRecoveryHost.ReportDeathLimit(int deaths)
     {
         _stopPolicy.ReportDeathLimit(deaths);
@@ -1395,11 +1395,12 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
 
     unsafe bool IQuestRecoveryHost.TryConfirmReturnPrompt()
     {
-        if (!_gameGui.TryGetAddonByName("SelectYesno", out AtkUnitBase* addon) || !addon->IsVisible)
+        AtkUnitBase* question = YesNoWindow.From(AgentId.Revive);
+        if (question == null)
             return false;
 
         _logger.LogInformation("Confirming return-to-respawn prompt");
-        new AddonMaster.SelectYesno((nint)addon).Yes();
+        new AddonMaster.SelectYesno((nint)question).Yes();
         return true;
     }
 
@@ -1453,13 +1454,20 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
 
     internal bool CanPrepareQuestTasks()
     {
+        // A start before the paths are in finds no quest and stops the character list.
+        if (_questRegistry.IsLoading)
+        {
+            DebugState = _L("Quest paths are still loading.");
+            return false;
+        }
+
         bool ready = _externalOperations.CanPrepareQuestTasks(out string? reason);
         if (reason != null)
             DebugState = reason;
         return ready;
     }
 
-    // Only on a player start: after the last step the game is still moving the quest on.
+    // Not right after the last step: the game is still moving the quest on then.
     internal void RedoFinishedSequence()
     {
         lock (_progressLock)
@@ -1491,10 +1499,17 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
         if (_gameFunctions.IsOccupied() && provider?.CanUpdateWhileOccupied != true &&
             // Outcome polling resets its grace timer while occupied.
             _taskQueue.CurrentTaskExecutor is not QuestBattle.WaitForOutcomeExecutor &&
+            _taskQueue.CurrentTaskExecutor is not FieldZone.EnterExecutor &&
             _taskQueue.CurrentTaskExecutor is not JobGear.TakeExecutor &&
             _taskQueue.CurrentTaskExecutor is not Mail.TakeExecutor &&
             _taskQueue.CurrentTaskExecutor is not Repair.TakeExecutor)
             return;
+
+        if (_condition[ConditionFlag.BoundByDuty] && _taskCreator.EnteredEarly(_taskQueue.RemainingTasks))
+        {
+            CheckNextTasks("Already in the quest battle");
+            return;
+        }
 
         if (AttuneStopDue)
         {
@@ -1546,6 +1561,34 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
         exception is not NeedsPlayerException &&
         exception is TaskException or MovementController.PathfindingException;
 
+    internal bool SurvivesFailedWalk(MovementController.PathfindingFailureReason reason)
+    {
+        if (reason != MovementController.PathfindingFailureReason.ProviderFault ||
+            _taskQueue.CurrentTaskExecutor is not { } executor)
+            return false;
+
+        if (_condition[ConditionFlag.InCombat] && AutomationType != EAutomationType.Manual)
+        {
+            // Queueing another fight for each failed walk inside a fight would never end.
+            if (executor is Combat.Executor)
+                return true;
+
+            // A fight would kill a Capture target, and getting off loses a quest mount (3061).
+            if (executor is Steps.Movement.MoveTo.Executor or IWalkFailureAware &&
+                !(_condition[ConditionFlag.Mounted] && _gameFunctions.IsQuestMount(GameFunctions.GetMountId())))
+            {
+                InterruptQueueWithCombat();
+                return true;
+            }
+        }
+
+        if (executor is not IWalkFailureAware aware)
+            return false;
+
+        aware.OnWalkFailed();
+        return true;
+    }
+
     internal void RecordNavigationFailure(MovementController.PathfindingException failure, string? task = null) =>
         _movementController.RecordFailure(failure, CurrentQuest?.ToString(),
             task ?? _taskQueue.CurrentTaskExecutor?.CurrentTask.ToString());
@@ -1584,14 +1627,33 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
             return;
         }
 
-        if (CurrentQuest.FindSequence() is { } sequence &&
-            Jump.ChainStart(sequence, CurrentQuest.Step) is var start && start != CurrentQuest.Step)
-            CurrentQuest.SetStep(start);
-
         _logger.LogInformation("Retrying current step [{QuestId}, {Sequence}, {Step}]",
                     CurrentQuest.Quest.Id, CurrentQuest.Sequence, CurrentQuest.Step);
         CheckNextTasks("RetryStep");
     }
+
+    protected override void OnRestartSequence()
+    {
+        if (CurrentQuest is not { } current)
+            return;
+
+        int count = Equals(_restarts.Quest, current.Quest.Id) && _restarts.Sequence == current.Sequence ? _restarts.Count + 1 : 1;
+        _restarts = (current.Quest.Id, current.Sequence, count);
+        if (!CanRestart(current.Step, count))
+        {
+            _stopPolicy.ReportStuckLimit(current.Quest, count - 1);
+            _reports.Problem(EProblemKind.Stuck);
+            Stop("Lost the NPC");
+            return;
+        }
+
+        lock (_progressLock)
+            current.SetStep(0);
+        CheckNextTasks("RestartSequence");
+    }
+
+    // Without a step before it, nothing gets the NPC to walk again.
+    internal static bool CanRestart(int step, int tries) => step > 0 && tries <= StuckWatch.MaxTries;
 
     internal void ExecuteNextStep()
     {
@@ -1628,10 +1690,19 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
                 return;
         }
 
+        bool handsIn = IsHandInOnThisJob(seq, step);
         // A quest already picked when Start is pressed skips SwitchToQuest's check, and its NPC never offers it (1212).
         if (_dailies == null && SimulatedQuest == null && AutomationType != EAutomationType.Manual &&
-            !_questFunctions.IsQuestAccepted(CurrentQuest.Quest.Id) && StopIfLevelTooLow(CurrentQuest.Quest))
+            (handsIn || !_questFunctions.IsQuestAccepted(CurrentQuest.Quest.Id)) && StopIfLevelTooLow(CurrentQuest.Quest))
             return;
+
+        if (handsIn && _dailies == null && SimulatedQuest == null && AutomationType != EAutomationType.Manual &&
+            _gameFunctions.MissingCostItems(CurrentQuest.Quest.Id) is { } missing)
+        {
+            _stopPolicy.ReportTurnInBlocked(missing);
+            Stop("Turn-in blocked");
+            return;
+        }
 
         _movementController.Stop();
         _combatController.Stop("Execute next step");
@@ -1709,17 +1780,12 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
                 return;
             }
 
-            if (_taskQueue.CurrentTaskExecutor?.CurrentTask is ISkippableTask)
-                CancelCurrentTask();
-            else if (_taskQueue.CurrentTaskExecutor != null)
+            if (_taskQueue.CurrentTaskExecutor != null)
             {
                 if (!CancelCurrentTask())
                     return;
-                while (_taskQueue.TryPeek(out ITask? task))
+                while (_taskQueue.TryDequeue(out ITask? _))
                 {
-                    _taskQueue.TryDequeue(out ITask? _);
-                    if (task is ISkippableTask)
-                        return;
                 }
 
                 if (_taskQueue.AllTasksComplete)
@@ -1838,19 +1904,14 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
         if (_dailies != null)
             return false;
         if (!_priorityManager.CanInterrupt || !QuestSelectionController.IsInterruptible(CurrentQuestDetails, AutomationType, HasExternalOperation,
-                _priorityManager.Contains))
+                _priorityManager.Contains) ||
+            !_questFunctions.CanReturnTo(CurrentQuestDetails?.Progress.FindStep()?.TerritoryId))
             return false;
 
-        QuestStep? teleportStep = CurrentQuestDetails?.Progress.FindStep();
         ElementId? questId = QuestSelectionController.PickPriorityQuest(Slots,
             StopAfterCurrentQuest || StopAfterNextAccept || StopBeforeTeleport || StopAfterAttune,
-            () =>
-            {
-                List<ElementId> classQuests = _questFunctions.GetPriorityQuests(onlyClassAndRoleQuests: true);
-                return _questFunctions.NextPriorityQuests.Where(x =>
-                    !SetAsideQuests.Contains(x.QuestId, _questFunctions.GetQuestSequence(x.QuestId)) &&
-                    (!classQuests.Contains(x.QuestId) || _questFunctions.IsFreeClassQuestDetour(x.QuestId, teleportStep)));
-            });
+            () => _questFunctions.NextPriorityQuests.Where(x =>
+                !SetAsideQuests.Contains(x.QuestId, _questFunctions.GetQuestSequence(x.QuestId))));
         if (questId != null && _questRegistry.TryGetQuest(questId, out Quest? quest))
         {
             SetNextQuest(quest);
@@ -1944,7 +2005,7 @@ internal sealed class QuestController : MiniTaskController<QuestController>, IEx
         {
             StepProgress = StepProgress with
             {
-                PointMenuCounter = StepProgress.PointMenuCounter + 1
+                PointMenuCounter = StepProgress.PointMenuCounter + 1,
             };
         }
     }
@@ -1961,11 +2022,14 @@ internal sealed class AutomationEventArgs(QuestController.EAutomationType automa
 }
 
 // Untranslated, so zips from every client language group together.
-internal sealed class ProblemEventArgs(EErrorKind kind, string error, string? task = null) : EventArgs
+internal sealed class ProblemEventArgs(EErrorKind kind, string error, string? task = null, string? failureCode = null,
+    uint? targetTerritory = null) : EventArgs
 {
     public EErrorKind Kind { get; } = kind;
     public string Error { get; } = error;
     public string? Task { get; } = task;
+    public string? FailureCode { get; } = failureCode;
+    public uint? TargetTerritory { get; } = targetTerritory;
 }
 
 internal sealed class QuestCompletedEventArgs(ElementId questId) : EventArgs

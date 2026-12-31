@@ -6,7 +6,7 @@ using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Event;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
-using Questionable.Controller.Steps.Shared;
+using Questionable.Controller.Steps.Interactions;
 namespace Questionable.Windows.QuestComponents;
 
 [RegisterSingleton]
@@ -17,6 +17,7 @@ internal sealed partial class ActiveQuestComponent
     CharacterRun characterRun,
     RetainerPass retainerPass,
     QuestStopPolicy stopPolicy,
+    StoryCatchUp storyCatchUp,
     OperationCoordinator operations,
     MovementController movementController,
     CombatController combatController,
@@ -33,8 +34,9 @@ internal sealed partial class ActiveQuestComponent
     QuickAccessComponent quickAccessComponent,
     CreationUtilsComponent creationUtilsComponent,
     ClassJobUtils classJobUtils,
-    GameIcons gameIcons,
+    QuestStepsComponent questStepsComponent,
     QuestReporter questReporter,
+    MappingTheRealmIpc mappingTheRealm,
     ILogger<ActiveQuestComponent> logger)
 {
     [GeneratedRegex(@"\s\s+", RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 1000, "en-US")]
@@ -76,7 +78,6 @@ internal sealed partial class ActiveQuestComponent
                 commandManager.ProcessCommand("/xlplugins");
         }
 
-        using Genesis.Widgets.CardScope card = QstWidgets.Card();
         if (currentQuest != null)
             DrawCurrentQuest(currentQuest, currentQuestType, isMinimized);
         else
@@ -89,6 +90,9 @@ internal sealed partial class ActiveQuestComponent
         if (!configuration.Advanced.Debug)
             return;
 
+        if (QstWidgets.RailButton(FontAwesomeIcon.StepForward, _L("Step"), _L("Do the next step, then stop."),
+                enabled: currentQuest != null && !questController.IsRunning && !questController.HasExternalOperation))
+            questStarter.StartSingleStep("UI step");
         creationUtilsComponent.DrawPathEditorButton(questController.StartedQuest?.Quest.Id ?? questController.CurrentQuest?.Quest.Id, sameLine: true);
 
         ImGui.SameLine();
@@ -104,24 +108,52 @@ internal sealed partial class ActiveQuestComponent
             QstWidgets.Tooltip(inDuty ? _L("Ask the game to leave this duty") : _L("Ask the game to abandon this quest"));
     }
 
-    private void DrawReportButton(QuestController.QuestProgress currentQuest)
-    {
-        ImGui.SameLine();
-        if (ImGuiComponentsLocal.IconButton(FontAwesomeIcon.CommentDots))
-            ImGui.OpenPopup("##QuestReport");
-        if (ImGui.IsItemHovered())
-            QstWidgets.Tooltip(_L("Report how this quest's path went"));
-        DrawReportPopup(currentQuest);
-    }
+    private static float StuckWidth() => ImGui.CalcTextSize(_L("Stuck?")).X + ImGui.GetStyle().FramePadding.X * 2f;
 
-    private void DrawReportPopup(QuestController.QuestProgress currentQuest)
+    private void DrawStuckButton(QuestController.QuestProgress? currentQuest)
     {
-        using ImRaii.PopupDisposable popup = ImRaii.Popup("##QuestReport");
+        string label = _L("Stuck?");
+        float left = ImGui.GetCursorPosX() + Genesis.Widgets.Available - StuckWidth();
+        if (quickAccessComponent.ShowsValidation)
+        {
+            ImGui.SameLine(left - ImGui.GetFrameHeight() - ImGui.GetStyle().ItemSpacing.X);
+            quickAccessComponent.DrawValidationButton();
+        }
+
+        ImGui.SameLine(left);
+        if (ImGui.Button(label))
+            ImGui.OpenPopup("##Stuck");
+
+        using ImRaii.PopupDisposable popup = ImRaii.Popup("##Stuck");
         if (!popup)
             return;
 
-        ImGui.TextColored(QstTheme.TextMuted, _L("How did this quest's path go?"));
+        quickAccessComponent.DrawReportItem();
+        if (currentQuest != null)
+        {
+            using ImRaii.MenuDisposable report = ImRaii.Menu(_L("Tell us how this quest went"));
+            if (report)
+                DrawReportChoices(currentQuest);
+        }
+
         ImGui.Separator();
+        quickAccessComponent.DrawRepairItems();
+    }
+
+    private void DrawMapBuild()
+    {
+        if (!commandManager.Commands.ContainsKey("/mtr") || mappingTheRealm.GetMeshBuild() is not var (groundReady, progress))
+            return;
+
+        string text = groundReady ? _L("Finishing the zone map in the background") : _L("Building the zone map");
+        if (progress >= 0f)
+            text += string.Create(CultureInfo.CurrentCulture, $" ({progress:P0})");
+        Genesis.Widgets.TextWrapped(text, QstTheme.TextMuted);
+        QstWidgets.ThinProgressBar(progress, QstTheme.Accent);
+    }
+
+    private void DrawReportChoices(QuestController.QuestProgress currentQuest)
+    {
         foreach ((EProblemKind? kind, string label) in QuestReporter.Choices())
         {
             if (!ImGui.MenuItem(label))
@@ -132,22 +164,6 @@ internal sealed partial class ActiveQuestComponent
                     : _L("This quest can't be reported: its path isn't from Questionable's published path data."),
                 CommandHandler.MessageTag, CommandHandler.TagColor);
         }
-    }
-
-    private void DrawCommunityChip(Quest quest)
-    {
-        ReportStatus status = questReporter.StatusFor(quest);
-        if (status.State == EReportState.Unknown)
-            return;
-
-        if (NextChip(ReportUi.Label(status), ReportUi.Color(status)))
-            QstWidgets.Tooltip(ReportUi.Description(status));
-    }
-
-    private static bool NextChip(string text, Vector4 color)
-    {
-        QstWidgets.SameLineIfFits(Genesis.Widgets.ChipWidth(text));
-        return QstWidgets.Chip(text, color);
     }
 
     private void DrawCharacterRun()
@@ -162,8 +178,7 @@ internal sealed partial class ActiveQuestComponent
 
             if (ImGui.IsItemHovered())
                 QstWidgets.Tooltip(_L("Cancel what is left after the run: travel, commands, logging out or the next character."));
-            ImGui.SameLine();
-            ImGui.TextColored(QstTheme.Amber, ending);
+            DrawStatusText(ending, QstTheme.Amber);
         }
 
         if (retainerPass.Status is { } pass)
@@ -172,8 +187,7 @@ internal sealed partial class ActiveQuestComponent
                 retainerPass.Cancel();
             if (ImGui.IsItemHovered())
                 QstWidgets.Tooltip(_L("Don't log back in to this character or resume questing after AutoRetainer's pass. The pass itself keeps going."));
-            ImGui.SameLine();
-            ImGui.TextColored(QstTheme.Accent, pass);
+            DrawStatusText(pass, QstTheme.Accent);
         }
 
         if (characterRun.Status is not { } status)
@@ -183,76 +197,40 @@ internal sealed partial class ActiveQuestComponent
             characterRun.Cancel();
         if (ImGui.IsItemHovered())
             QstWidgets.Tooltip(_L("Cancel the character list. Questing on the current character keeps going."));
+        DrawStatusText(status, QstTheme.Accent);
+    }
+
+    private static void DrawStatusText(string text, Vector4 color)
+    {
         ImGui.SameLine();
-        ImGui.TextColored(QstTheme.Accent, status);
+        using ImRaii.TextWrapDisposable wrap = ImRaii.TextWrapPos(0);
+        ImGui.TextColored(color, text);
     }
 
     private void DrawCurrentQuest(QuestController.QuestProgress currentQuest, QuestController.ECurrentQuestType? currentQuestType, bool isMinimized)
     {
-        DrawQuestNames(currentQuest, currentQuestType);
-        QuestProgressInfo? questWork = DrawQuestWork(currentQuest, isMinimized);
-
-        if (combatController.IsRunning)
-            ImGui.TextColored(QstTheme.Accent, _L("In combat"));
-        else if (questController.CurrentTaskState is { } currentTaskState)
-        {
-            ImGui.TextColored(QstTheme.Accent, currentTaskState);
-        }
-        else if (questController.DebugState is { Length: > 0 } debugState)
-            ImGui.TextColored(QstTheme.TextMuted, debugState);
+        DrawQuestNames(currentQuest, currentQuestType, isMinimized);
+        QuestProgressInfo? questWork = questFunctions.GetQuestProgressInfo(currentQuest.Quest.Id);
 
         try
         {
-            QuestSequence? currentSequence = currentQuest.FindSequence();
-            QuestStep? currentStep = currentSequence?.FindStep(currentQuest.Step);
-            string comment = currentStep?.Comment ??
-                             currentSequence?.Comment ??
-                             currentQuest.Quest.Root.Comment ?? string.Empty;
-            if (!string.IsNullOrWhiteSpace(comment))
+            QuestStep? currentStep = currentQuest.FindSequence()?.FindStep(currentQuest.Step);
+            DrawRunRow(currentQuest, currentStep, questWork);
+            if (isMinimized)
+                DrawStopIcons();
+            else
             {
-                bool manualStep = currentStep is
-                {
-                    InteractionType:
-                    EInteractionType.Instruction or
-                    EInteractionType.WaitForManualProgress or
-                    EInteractionType.Snipe
-                };
-                using ImRaii.ColorDisposable color =
-                    ImRaii.PushColor(ImGuiCol.Text, manualStep ? QstTheme.Accent : QstTheme.TextMuted);
-
-                const int maxInlineLines = 5;
-                float wrapWidth = Genesis.Widgets.Available;
-                float lineHeight = ImGui.GetTextLineHeight();
-                Vector2 textSize = ImGui.CalcTextSize(comment, hideTextAfterDoubleHash: false, wrapWidth);
-                int lineCount = Math.Max(1, (int)MathF.Round(textSize.Y / lineHeight, MidpointRounding.ToEven));
-
-                if (lineCount > maxInlineLines)
-                {
-                    float childHeight = ImGui.GetTextLineHeightWithSpacing() * maxInlineLines;
-                    using ImRaii.ChildDisposable child =
-                        ImRaii.Child("##questComment", new Vector2(wrapWidth, childHeight), border: true);
-                    if (child)
-                    {
-                        using ImRaii.TextWrapDisposable wrap = ImRaii.TextWrapPos(0);
-                        ImGui.TextUnformatted(comment);
-                    }
-                }
-                else
-                    ImGui.TextUnformatted(comment);
+                DrawDebugButtons(currentQuest);
+                questStepsComponent.Draw(currentQuest);
+                ImGui.Spacing();
             }
 
-            if (!isMinimized && configuration.Advanced.Debug)
+            DrawStep(currentQuest, currentStep, isMinimized);
+            if (!isMinimized)
             {
-                string stats = questController.ToStatString();
-                float lineHeight = ImGui.GetTextLineHeightWithSpacing();
-                if (!string.IsNullOrWhiteSpace(stats))
-                {
-                    using ImRaii.DisabledDisposable _ = ImRaii.Disabled();
-                    ImGui.TextUnformatted(stats);
-                }
+                DrawDebugInfo(currentQuest, questWork);
+                DrawStopRows();
             }
-
-            DrawQuestButtons(currentQuest, currentStep, questWork, isMinimized);
         }
         catch (Exception e)
         {
@@ -261,6 +239,88 @@ internal sealed partial class ActiveQuestComponent
         }
 
         DrawSimulationControls();
+    }
+
+    private void DrawStep(QuestController.QuestProgress currentQuest, QuestStep? currentStep, bool isMinimized)
+    {
+        bool needsPlayer = questController.IsWaitingOnPlayer;
+        string comment = currentStep?.Comment ?? currentQuest.FindSequence()?.Comment ?? currentQuest.Quest.Root.Comment ?? string.Empty;
+        (string state, bool busy) = StepState(currentStep);
+        if (isMinimized && !needsPlayer)
+        {
+            Genesis.Widgets.TextWrapped(state, busy ? QstTheme.Accent : QstTheme.TextMuted);
+            return;
+        }
+
+        using Genesis.Widgets.CardScope card = QstWidgets.Card(highlighted: needsPlayer);
+        if (needsPlayer)
+            ImGui.TextColored(QstTheme.Accent, _L("Questionable needs you here"));
+
+        string journal = questStepsComponent.JournalText(currentQuest);
+        if (journal.Length > 0 && !(needsPlayer && comment.Length > 0))
+            ImGui.TextUnformatted(journal);
+        if (!string.IsNullOrWhiteSpace(comment))
+            DrawComment(comment, needsPlayer ? QstTheme.Text : QstTheme.TextMuted);
+
+        if (needsPlayer)
+        {
+            ImGui.TextColored(QstTheme.TextMuted, currentStep?.InteractionType == EInteractionType.Instruction && questController.CanSkipStep()
+                ? _L("Press Done when you've finished it.")
+                : _L("Questionable goes on by itself once it's done."));
+        }
+        else
+            ImGui.TextColored(busy ? QstTheme.Accent : QstTheme.TextMuted, busy ? _LF("Now: {0}", state) : state);
+    }
+
+    private static void DrawComment(string comment, Vector4 textColor)
+    {
+        const int maxInlineLines = 5;
+        using ImRaii.ColorDisposable color = ImRaii.PushColor(ImGuiCol.Text, textColor);
+        float width = Genesis.Widgets.Available;
+        float height = ImGui.GetTextLineHeight() * maxInlineLines;
+        if (ImGui.CalcTextSize(comment, hideTextAfterDoubleHash: false, width).Y <= height + 1f)
+        {
+            ImGui.TextUnformatted(comment);
+            return;
+        }
+
+        using ImRaii.ChildDisposable child = ImRaii.Child("##questComment", new Vector2(width, height), border: false);
+        if (!child)
+            return;
+
+        using ImRaii.TextWrapDisposable wrap = ImRaii.TextWrapPos(0);
+        ImGui.TextUnformatted(comment);
+    }
+
+    private (string Text, bool Busy) StepState(QuestStep? step)
+    {
+        if (movementController.IsPathRunning && mappingTheRealm.WaitsForOthers())
+            return (MappingTheRealmIpc.WaitingText, true);
+        if (combatController.IsRunning)
+            return (_L("In combat"), true);
+        if (questController.CurrentTaskState is { Length: > 0 } taskState)
+            return (taskState, true);
+        if (!questController.IsRunning)
+            return questController.DebugState is { Length: > 0 } idleState ? (idleState, false)
+                : IsActive ? (_L("Busy"), true)
+                : (_L("Not started yet"), false);
+        if (movementController.IsPathRunning && step != null && questStepsComponent.Where(step) is { Length: > 0 } where)
+            return (_LF("Walking to {0}", where), true);
+        if (questController.DebugState is { Length: > 0 } debugState)
+            return (debugState, true);
+        return (step == null ? _L("Waiting for the game") : StepLabel(step.InteractionType), true);
+    }
+
+    private void DrawDebugInfo(QuestController.QuestProgress currentQuest, QuestProgressInfo? questWork)
+    {
+        if (!configuration.Advanced.Debug)
+            return;
+
+        using ImRaii.TextWrapDisposable wrap = ImRaii.TextWrapPos(ImGui.GetCursorPosX() + Genesis.Widgets.Available);
+        DrawQuestWork(currentQuest, questWork);
+        string stats = questController.ToStatString();
+        if (!string.IsNullOrWhiteSpace(stats))
+            ImGui.TextColored(QstTheme.TextMuted, stats);
     }
 
     private void DrawSetAside()
@@ -272,121 +332,111 @@ internal sealed partial class ActiveQuestComponent
             return;
 
         ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-        IEnumerable<string> names = SetAsideQuests.All.Keys
-            .Select(x => questRegistry.TryGetQuest(x, out Quest? quest) ? quest.Info.Name : x.ToString());
+        IEnumerable<string> names = SetAsideQuests.All
+            .Select(x => $"{(questRegistry.TryGetQuest(x.Key, out Quest? quest) ? quest.Info.Name : x.Key.ToString())}: {x.Value.WaitsFor}");
         QstWidgets.Tooltip(string.Join("\n", names) + "\n\n" +
-                         _L("These wait on a dungeon, trial or raid AutoDuty won't run. Run it yourself, or click to bring them back."));
+                         _L("These wait on a duty AutoDuty won't run, or on something you have to get first. Click to bring them back."));
         if (ImGui.IsItemClicked())
             SetAsideQuests.Clear();
     }
 
     private void DrawNoQuest(bool isMinimized)
     {
-        if (pathDataUpdater.Status != _L("Idle") && (DateTime.Now - pathDataUpdater.StatusLastChanged).TotalSeconds < 30)
+        float marksAt = ImGui.GetCursorPosX() + Genesis.Widgets.Available - ImGui.CalcTextSize(SeIconChar.Hydaelyn.ToIconString()).X;
+        Genesis.Widgets.Title(_L("Nothing to do"), Genesis.Theme.Colors.Accent.Heading);
+        ImGui.SameLine();
+        ImGui.SetCursorPosX(marksAt);
+        DrawPriorityCrystal(sameLine: false);
+
+        bool canStart = storyCatchUp.Enabled && questFunctions.LevelLockedMainScenario() != null;
+        if (IsActive || canStart)
         {
-            ImGui.Text(pathDataUpdater.Status);
+            DrawNoQuestReason(Genesis.Widgets.Available);
+            ImGui.Spacing();
+            if (IsActive)
+            {
+                _lastActive = Environment.TickCount64;
+                DrawStop();
+            }
+            else if (DrawStart())
+                StartRun();
+        }
+        else
+        {
+            float buttons = StuckWidth() + (quickAccessComponent.ShowsValidation ? ImGui.GetFrameHeight() : 0f) + ImGui.GetStyle().ItemSpacing.X * 2f;
+            ImGui.AlignTextToFramePadding();
+            DrawNoQuestReason(Genesis.Widgets.Available - buttons);
+        }
+
+        DrawStuckButton(currentQuest: null);
+        DrawMapBuild();
+        if (isMinimized)
+            return;
+
+        DrawDebugButtons(currentQuest: null);
+        DrawTrackedQuests(GetTrackedQuests());
+        if (questRegistry.Loading.IsCompleted)
+            ImGui.TextColored(questRegistry.Count < 500 ? QstTheme.Danger : QstTheme.TextMuted, _LF("{0} quests loaded", questRegistry.Count));
+        else
+            ImGui.TextColored(QstTheme.TextMuted, _L("Quest paths are still loading."));
+        if (ImGui.IsItemClicked())
+        {
+            configuration.PathData.InstalledDataVersion = 0;
+            pathDataUpdater.CheckForUpdatesManually();
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            QstWidgets.Tooltip(_L("Click to reload quest path data from server"));
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        }
+    }
+
+    private void DrawNoQuestReason(float width)
+    {
+        using ImRaii.TextWrapDisposable wrap = ImRaii.TextWrapPos(ImGui.GetCursorPosX() + width);
+        if (!string.Equals(pathDataUpdater.Status, _L("Idle"), StringComparison.Ordinal) && (DateTime.Now - pathDataUpdater.StatusLastChanged).TotalSeconds < 30)
+        {
+            ImGui.TextColored(QstTheme.TextMuted, pathDataUpdater.Status);
             if (ImGui.IsItemHovered())
                 QstWidgets.Tooltip(_LF("Data version {0}", configuration.PathData.InstalledDataVersion));
         }
         else if (questFunctions.LevelLockedMainScenario() is var (lockedMsq, _))
             ImGui.TextColored(QstTheme.Amber, _LF("Next story quest '{0}' needs level {1}", lockedMsq.Name, lockedMsq.Level));
         else
-            ImGui.Text(_L("No supported quests"));
-        DrawPriorityCrystal();
-        if (!isMinimized)
-        {
-            var color = QstTheme.TextMuted;
-            if (questRegistry.Count < 500)
-                color = QstTheme.Danger;
-            ImGui.TextColored(color, _LF("{0} quests loaded", questRegistry.Count));
-            if (ImGui.IsItemClicked())
-            {
-                configuration.PathData.InstalledDataVersion = 0;
-                pathDataUpdater.CheckForUpdatesManually();
-            }
-            if (ImGui.IsItemHovered())
-            {
-                QstWidgets.Tooltip(_L("Click to reload quest path data from server"));
-                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            }
-
-            const int maxRows = 10;
-            var trackedQuests = GetTrackedQuests();
-            if (trackedQuests.Count > maxRows)
-            {
-                float rowHeight = ImGui.GetTextLineHeightWithSpacing() + ImGui.GetStyle().ItemSpacing.Y;
-                using ImRaii.ChildDisposable child = ImRaii.Child("##trackedQuests",
-                    new Vector2(Genesis.Widgets.Available, rowHeight * maxRows), border: true);
-                if (child)
-                    DrawTrackedQuests(trackedQuests);
-            }
-            else
-                DrawTrackedQuests(trackedQuests);
-        }
-
-        if (QstWidgets.RailButton(FontAwesomeIcon.Stop, _L("Stop"), _L("Stop all actions now.")))
-        {
-            if (!questController.HasExternalOperation)
-                movementController.Stop();
-            questController.Stop(_L("Manual (no active quest)"));
-            gatheringController.Stop();
-        }
-
-        ImGui.SameLine();
-        quickAccessComponent.DrawTroubleshootingButton(showLabel: true);
-        DrawDebugButtons(currentQuest: null);
-
-        if (isMinimized)
-            DrawMinimizedTools(withReload: false);
+            ImGui.TextColored(QstTheme.TextMuted, _L("No supported quests"));
     }
 
-    private unsafe void DrawTrackedQuests(ImmutableList<IQuestInfo> trackedQuests)
+    private void DrawTrackedQuests(ImmutableList<IQuestInfo> trackedQuests)
     {
-        foreach (IQuestInfo info in trackedQuests)
-        {
-            if (!questFunctions.prereqCache.ContainsKey(info.QuestId.Value))
-                questFunctions.PopulatePrereqCache(info.QuestId.Value, info);
-            (bool isLocked, string[]? reasons) = questFunctions.IsQuestLocked(info.QuestId);
-            QuestManager* questManager = QuestManager.Instance();
-            (var questColor, var icon, string status) = uiUtils.GetQuestStyle(info.QuestId);
-            bool acceptedButHidden = questFunctions.IsQuestAccepted(info.QuestId) && questManager->GetQuestById(info.QuestId.Value)->IsHidden;
-            if (uiUtils.ChecklistItem(
-                $"{info.Name} ({info.QuestId})",
-                questColor,
-                icon,
-                iconOverride: QuestJournalUtils.GetIconOverride((QuestInfo)info, icon),
-                onClick: () =>
-                {
-                    AgentQuestJournal.Instance()->OpenForQuest(info.QuestId.Value, type: 1);
-                }))
-            {
-                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                if (reasons != null && reasons.Length > 0)
-                    QstWidgets.Tooltip(status + "\n  " + string.Join("\n  ", reasons));
-                else if (acceptedButHidden)
-                    QstWidgets.Tooltip(_L("This quest is accepted, but is hidden in your Journal."));
-                else
-                    QstWidgets.Tooltip(status);
-            }
-        }
-    }
-
-    private void DrawMinimizedTools(bool withReload)
-    {
-        quickAccessComponent.DrawPriorityQuestsButton();
-        ImGui.SameLine();
-        quickAccessComponent.DrawJournalProgressButton();
-        ImGui.SameLine();
-        quickAccessComponent.DrawRedeemButton();
-        ImGui.SameLine();
-        quickAccessComponent.DrawDeliveriesButton();
-        ImGui.SameLine();
-        quickAccessComponent.DrawDailiesButton();
-        if (!withReload)
+        if (trackedQuests.Count == 0)
             return;
 
-        ImGui.SameLine();
-        quickAccessComponent.DrawReloadDataButton();
+        const int maxRows = 10;
+        if (!QstWidgets.SavedSection(_L("In your journal"), "TrackedQuests"))
+            return;
+
+        using ImRaii.StyleDisposable spacing = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, ImGui.GetStyle().ItemSpacing with { Y = QstWidgets.ListRowGap });
+        using ImRaii.ChildDisposable child = ImRaii.Child("##trackedQuests",
+            new Vector2(Genesis.Widgets.Available, QstWidgets.ListHeight(Math.Min(trackedQuests.Count, maxRows))), border: false);
+        if (!child)
+            return;
+
+        foreach (IQuestInfo info in trackedQuests)
+            DrawTrackedQuest(info);
+    }
+
+    private unsafe void DrawTrackedQuest(IQuestInfo info)
+    {
+        if (!questFunctions.prereqCache.ContainsKey(info.QuestId.Value))
+            questFunctions.PopulatePrereqCache(info.QuestId.Value, info);
+        (_, string[]? reasons) = questFunctions.IsQuestLocked(info.QuestId);
+        (_, _, string status) = uiUtils.GetQuestStyle(info.QuestId);
+        string tooltip = $"{info.Name} ({info.QuestId})\n" +
+                         (reasons is { Length: > 0 } ? status + "\n  " + string.Join("\n  ", reasons) : status);
+        if (QstWidgets.ListRow($"Tracked{info.QuestId}", _LF("Lv {0}", info.Level), info.Name,
+                status.Split('\n')[0].TrimEnd(':'), 50f * ImGuiHelpers.GlobalScale, tooltip: tooltip))
+            AgentQuestJournal.Instance()->OpenForQuest(info.QuestId.Value, type: 1);
     }
 
     internal unsafe ImmutableList<IQuestInfo> GetTrackedQuests()
@@ -399,63 +449,48 @@ internal sealed partial class ActiveQuestComponent
         for (int i = questManager->TrackedQuests.Length - 1; i >= 0; --i)
             if (questManager->TrackedQuests[i].QuestType == 1 &&
                     questData.TryGetQuestInfo(
-                        QuestId.FromRowId(questManager->NormalQuests[questManager->TrackedQuests[i].Index].QuestId), out var info))
+                        QuestId.FromRowId(questManager->NormalQuests[questManager->TrackedQuests[i].Index].QuestId), out var info) && !quests.Contains(info))
                 quests = quests.Append(info);
         for (int i = questManager->NormalQuests.Length - 1; i >= 0; --i)
             if (questData.TryGetQuestInfo(QuestId.FromRowId(questManager->NormalQuests[i].QuestId), out var info) && !quests.Contains(info))
                 quests = quests.Append(info);
-        return quests.ToImmutableList();
+        return quests.Where(x => !questFunctions.IsQuestHidden(x.QuestId)).ToImmutableList();
     }
 
     private void DrawQuestNames(QuestController.QuestProgress currentQuest,
-        QuestController.ECurrentQuestType? currentQuestType)
+        QuestController.ECurrentQuestType? currentQuestType, bool isMinimized)
     {
         if (currentQuestType == QuestController.ECurrentQuestType.Simulated)
         {
-            using ImRaii.ColorDisposable _ = ImRaii.PushColor(ImGuiCol.Text, QstTheme.Danger);
-            ImGui.TextUnformatted(_L("Simulated quest: ") +
-                _LF("{0} ({1}) / {2} / {3}",
-                    currentQuest.Quest.Info.Name,
-                    currentQuest.Quest.Id,
-                    currentQuest.Sequence,
-                    currentQuest.Step));
-            DrawPriorityCrystal();
+            Genesis.Widgets.TextWrapped(_L("Simulated quest: ") + ProgressText(currentQuest), QstTheme.Danger);
+            return;
         }
-        else
-        {
-            QuestController.QuestProgress? startedQuest = questController.StartedQuest;
-            if (startedQuest != null)
-                DrawStartedQuest(currentQuest, startedQuest);
 
-            QuestController.QuestProgress? nextQuest = questController.NextQuest;
-            if (nextQuest != null)
-            {
-                using ImRaii.ColorDisposable _ = ImRaii.PushColor(ImGuiCol.Text, QstTheme.Amber);
-                ImGui.TextUnformatted(
-                    _L("Next quest: ") +
-                    _LF("{0} ({1}) / {2} / {3}",
-                        nextQuest.Quest.Info.Name,
-                        nextQuest.Quest.Id,
-                        nextQuest.Sequence,
-                        nextQuest.Step));
-            }
-        }
+        DrawQuestHead(currentQuest);
+        if (isMinimized)
+            ImGui.TextColored(QstTheme.TextMuted, QuestStepsComponent.Count(currentQuest));
+        else
+            DrawQuestMeta(currentQuest);
+
+        if (questController.NextQuest is { } nextQuest && nextQuest.Quest.Id != currentQuest.Quest.Id)
+            Genesis.Widgets.TextWrapped(_L("Next quest: ") + ProgressText(nextQuest), QstTheme.Amber);
+        ImGui.Spacing();
     }
 
-    private void DrawStartedQuest(QuestController.QuestProgress currentQuest, QuestController.QuestProgress startedQuest)
-    {
-        QuestSequence? metaSequence = currentQuest.FindSequence();
-        uint? iconOverride = currentQuest.Quest.Info is QuestInfo startedInfo
-            ? QuestJournalUtils.GetIconOverride(startedInfo, FontAwesomeIcon.PersonWalkingArrowRight)
-            : null;
+    private string ProgressText(QuestController.QuestProgress progress) =>
+        configuration.Advanced.Debug
+            ? _LF("{0} ({1}) / {2} / {3}", progress.Quest.Info.Name, progress.Quest.Id, progress.Sequence, progress.Step)
+            : progress.Quest.Info.Name;
 
+    private void DrawQuestHead(QuestController.QuestProgress currentQuest)
+    {
         bool hasLevelCondition = configuration.Stop.Enabled && configuration.Stop.LevelToStopAfter;
         bool hasCompleteConditions = configuration.Stop.Enabled &&
-                                          configuration.Stop.QuestsToStopAfter.Any(x =>
+                                          configuration.Stop.QuestsToStopAfter.Exists(x =>
                                               !questFunctions.IsQuestComplete(x) &&
                                               !questFunctions.IsQuestUnobtainable(x));
         bool hasAcceptConditions = configuration.Stop.Enabled &&
-                                        configuration.Stop.QuestsToStopWhenAccepted.Any(x =>
+                                        configuration.Stop.QuestsToStopWhenAccepted.Exists(x =>
                                             !questFunctions.IsQuestAcceptedOrComplete(x) &&
                                             !questFunctions.IsQuestUnobtainable(x));
         bool preventQuestCompletion = configuration.Advanced.PreventQuestCompletion;
@@ -467,59 +502,96 @@ internal sealed partial class ActiveQuestComponent
         if (showStopClock)
             marks += ImGui.CalcTextSize(SeIconChar.Clock.ToIconString()).X + spacing;
         float marksAt = ImGui.GetCursorPosX() + Genesis.Widgets.Available - marks;
+        if (currentQuest.Quest.Source == Quest.ESource.UserDirectory)
+        {
+            using (ImRaii.PushFont(UiBuilder.IconFont))
+                ImGui.TextColored(QstTheme.Danger, FontAwesomeIcon.FilePen.ToIconString());
+            if (ImGui.IsItemHovered())
+                QstWidgets.Tooltip(
+                    _L("Loaded from your own Quests folder (pluginConfigs\\Questionable\\Quests), even if Questionable has a newer version."));
+            ImGui.SameLine();
+        }
+
         using (ImRaii.TextWrapPos(marksAt - spacing))
-            DrawQuestTitle(currentQuest, startedQuest, iconOverride);
+            Genesis.Widgets.Title(currentQuest.Quest.Info.Name, Genesis.Theme.Colors.Accent.Heading);
 
         ImGui.SameLine();
         ImGui.SetCursorPosX(marksAt);
         if (showStopClock)
             DrawStopClock(hasLevelCondition, hasCompleteConditions, hasAcceptConditions, preventQuestCompletion);
         DrawPriorityCrystal(sameLine: showStopClock);
-
-        DrawStepChips(metaSequence, currentQuest.Step);
-        DrawCommunityChip(currentQuest.Quest);
-        if (startedQuest.Quest.Root.Disabled)
-            NextChip(_L("Disabled"), QstTheme.Danger);
-        if (configuration.Advanced.Debug)
-            NextChip(questController.AutomationType.ToString(), QstTheme.Accent);
-        DrawStartedJobChip(currentQuest);
-        DrawPatchChip(currentQuest);
-
-        QstWidgets.ThinProgressBar(CalculateQuestProgress(currentQuest),
-            questController.IsRunning ? QstTheme.Success : QstTheme.Amber);
-
-        using (ImRaii.Disabled())
-        {
-            ImGui.TextUnformatted(_LF("Seq {0} · Step {1}/{2}",
-                currentQuest.Sequence,
-                currentQuest.Step != 255 ? currentQuest.Step + 1 : 255,
-                metaSequence?.Steps.Count ?? 0));
-        }
     }
 
-    private void DrawQuestTitle(QuestController.QuestProgress currentQuest, QuestController.QuestProgress startedQuest,
-        uint? iconOverride)
+    private void DrawQuestMeta(QuestController.QuestProgress currentQuest)
     {
-        if (startedQuest.Quest.Source == Quest.ESource.UserDirectory)
+        Quest quest = currentQuest.Quest;
+        ImGui.TextColored(QstTheme.TextMuted, _LF("Level {0}", quest.Info.Level));
+        if (quest.Info.ClassJobs.Count == 1)
+            DrawMeta($"{quest.Info.ClassJobs[0]}");
+
+        if (QuestPatchMapper.GetPatch(quest.Id.Value) is { } patch)
         {
-            using (ImRaii.PushFont(UiBuilder.IconFont))
-            {
-                ImGui.TextColored(QstTheme.Danger, FontAwesomeIcon.FilePen.ToIconString());
-            }
-
-            ImGui.SameLine(0);
-
-            if (ImGui.IsItemHovered())
-            {
-                QstWidgets.Tooltip(
-                    _L("Loaded from your own Quests folder (pluginConfigs\\Questionable\\Quests), even if Questionable has a newer version."));
-            }
+            if (DrawMeta(_LF("Patch {0}", patch),
+                    tooltip: _LF("This quest was added to the game in Patch {0}.\nClick here to view the changelog from this patch.", patch), clickable: true))
+                MoreInfoUtils.SearchConsoleGamesWiki($"Patch {patch}");
         }
 
-        if (iconOverride is { } iconId && gameIcons.DrawInline(iconId))
-            ImGui.TextUnformatted(currentQuest.Quest.Info.Name);
-        else
-            ImGui.TextUnformatted(_L("Quest: ") + currentQuest.Quest.Info.Name);
+        DrawQuestId(quest);
+        ReportStatus status = questReporter.StatusFor(quest);
+        if (status.State != EReportState.Unknown)
+            DrawMeta(ReportUi.Label(status), status.State == EReportState.Problems ? ReportUi.Color(status) : null, ReportUi.Description(status));
+        if (quest.Root.Disabled)
+            DrawMeta(_L("Disabled"), QstTheme.Danger);
+
+        Job acceptedJob = classJobUtils.LookupQuestStartJob(quest.Id);
+        if (acceptedJob is not Job.ADV && DrawMeta($"{acceptedJob}", QstTheme.Accent, _L("Click to switch to this job."), clickable: true))
+            classJobUtils.SwitchJob(acceptedJob);
+
+        if (!configuration.Advanced.Debug)
+            return;
+
+        DrawMeta(questController.AutomationType.ToString());
+        DrawMeta(_LF("Seq {0} · Step {1}/{2}", currentQuest.Sequence,
+            currentQuest.Step != 255 ? currentQuest.Step + 1 : 255, currentQuest.FindSequence()?.Steps.Count ?? 0));
+        if (currentQuest.FindStep()?.DataId is { } dataId)
+            DrawMeta(dataId.ToString(CultureInfo.InvariantCulture));
+    }
+
+    private void DrawQuestId(Quest quest)
+    {
+        bool hasMap = commandManager.Commands.ContainsKey("/questinfo");
+        bool hasGraph = commandManager.Commands.ContainsKey("/questgraph");
+        string? tooltip = !hasMap ? null
+            : hasGraph ? _LF("Left click: Show information about '{0}' in Quest Map plugin.\nRight click: Show its quest graph.", quest.Info.Name)
+            : _LF("Show information about '{0}' in Quest Map plugin.", quest.Info.Name);
+        if (DrawMeta($"#{quest.Id}", tooltip: tooltip, clickable: hasMap))
+            commandManager.ProcessCommand($"/questinfo {quest.Id}");
+        if (hasMap && hasGraph && ImGui.IsItemClicked(ImGuiMouseButton.Right))
+            commandManager.ProcessCommand($"/questgraph {quest.Id}");
+    }
+
+    private static bool DrawMeta(string text, Vector4? color = null, string? tooltip = null, bool clickable = false)
+    {
+        const string separator = "·";
+        float gap = ImGui.GetStyle().ItemSpacing.X;
+        float end = ImGui.GetItemRectMax().X + ImGui.CalcTextSize(separator).X + ImGui.CalcTextSize(text).X + gap * 2f;
+        if (end <= ImGui.GetCursorScreenPos().X + Genesis.Widgets.Available)
+        {
+            ImGui.SameLine();
+            ImGui.TextColored(QstTheme.TextMuted, separator);
+            ImGui.SameLine();
+        }
+
+        ImGui.TextColored(color ?? QstTheme.TextMuted, text);
+        if (ImGui.IsItemHovered())
+        {
+            if (tooltip != null)
+                QstWidgets.Tooltip(tooltip);
+            if (clickable)
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        }
+
+        return clickable && ImGui.IsItemClicked();
     }
 
     private void DrawStopClock(bool hasLevelCondition, bool hasCompleteConditions, bool hasAcceptConditions,
@@ -543,92 +615,60 @@ internal sealed partial class ActiveQuestComponent
         if (ImGui.IsItemHovered())
         {
             using ImRaii.TooltipDisposable tooltip = ImRaii.Tooltip();
-            ImGui.Text(_L("Stop conditions:"));
-            ImGui.Separator();
-
+            using var wrap = ImRaii.TextWrapPos(ImGui.GetFontSize() * 35);
+            List<string> stops = [], presets = [];
             if (hasLevelCondition)
             {
                 unsafe
                 {
                     int currentLevel = PlayerState.Instance()->CurrentLevel;
-                    ImGui.BulletText(_LF("Stop at level {0}", configuration.Stop.TargetLevel));
-                    if (currentLevel > 0)
-                    {
-                        ImGui.SameLine();
-                        if (currentLevel >= configuration.Stop.TargetLevel)
-                            ImGui.TextColored(QstTheme.Success, _LF("(Current: {0} - Reached!)", currentLevel));
-                        else
-                            ImGui.TextColored(QstTheme.Info, _LF("(Current: {0})", currentLevel));
-                    }
+                    stops.Add(currentLevel > 0
+                        ? _LF("You reach level {0} (now {1})", configuration.Stop.TargetLevel, currentLevel)
+                        : _LF("You reach level {0}", configuration.Stop.TargetLevel));
                 }
             }
 
             if (hasCompleteConditions)
             {
-                if (hasLevelCondition)
-                    ImGui.Spacing();
-
-                ImGui.BulletText(_L("Stop after completing any of these quests:"));
-                DrawStopQuests(configuration.Stop.QuestsToStopAfter);
+                foreach (ElementId questId in configuration.Stop.QuestsToStopAfter.Where(x => !questFunctions.IsQuestComplete(x) && !questFunctions.IsQuestUnobtainable(x)))
+                    (configuration.Stop.GetPreset(questId) == null ? stops : presets).Add(_LF("You finish '{0}'", QuestName(questId)));
             }
 
             if (hasAcceptConditions)
             {
-                if (hasLevelCondition || hasCompleteConditions)
-                    ImGui.Spacing();
-
-                ImGui.BulletText(_L("Stop after accepting any of these quests:"));
-                DrawStopQuests(configuration.Stop.QuestsToStopWhenAccepted);
+                stops.AddRange(configuration.Stop.QuestsToStopWhenAccepted
+                    .Where(x => !questFunctions.IsQuestAcceptedOrComplete(x) && !questFunctions.IsQuestUnobtainable(x))
+                    .Select(x => _LF("You accept '{0}'", QuestName(x))));
             }
 
             if (preventQuestCompletion)
-            {
-                if (hasLevelCondition || hasCompleteConditions || hasAcceptConditions)
-                    ImGui.Spacing();
+                stops.Add(_L("A quest is ready to hand in, so you can do that yourself"));
 
-                ImGui.BulletText(_L("Prevent quest completion"));
+            DrawBullets(_L("Questing stops when:"), stops);
+            DrawBullets(_L("Continues with a quest preset when:"), presets);
+
+            if (hasLevelCondition || hasCompleteConditions || hasAcceptConditions)
+            {
+                ImGui.Separator();
+                using ImRaii.ColorDisposable muted = ImRaii.PushColor(ImGuiCol.Text, QstTheme.TextMuted);
+                ImGui.TextUnformatted(_L("You can change this in Settings > Stopping."));
             }
         }
     }
 
-    private void DrawStopQuests(IEnumerable<ElementId> questIds)
+    private string QuestName(ElementId questId) =>
+        questRegistry.TryGetQuest(questId, out Quest? quest) ? quest.Info.Name : questId.ToString();
+
+    private static void DrawBullets(string title, List<string> lines)
     {
-        ImGui.Indent();
-        foreach (ElementId questId in questIds)
+        if (lines.Count == 0)
+            return;
+
+        ImGui.TextUnformatted(title);
+        foreach (string line in lines)
         {
-            if (questRegistry.TryGetQuest(questId, out Quest? quest))
-            {
-                (Vector4 color, FontAwesomeIcon icon, string _) = uiUtils.GetQuestStyle(questId);
-                uiUtils.ChecklistItem($"{quest.Info.Name} ({questId})", color, icon, iconOverride: quest.Info is QuestInfo stopInfo ? QuestJournalUtils.GetIconOverride(stopInfo, icon) : null);
-            }
-        }
-
-        ImGui.Unindent();
-    }
-
-    private static void DrawPatchChip(QuestController.QuestProgress currentQuest)
-    {
-        var patch = QuestPatchMapper.GetPatch(currentQuest.Quest.Id.Value);
-        Job? classQuestJob = currentQuest.Quest.Info.ClassJobs.Count == 1 ? currentQuest.Quest.Info.ClassJobs[0] : null;
-        var parts = new List<string> { $"#{currentQuest.Quest.Id}" };
-
-        if (classQuestJob != null)
-            parts.Add($"{classQuestJob}");
-        if (patch != null)
-            parts.Add(patch);
-        parts.Add(SeIconChar.LevelEn.ToIconString() + currentQuest.Quest.GetQuestInfo().Level);
-
-        string levelPatchText = string.Join(' ', parts);
-        NextChip(levelPatchText, QstTheme.Info);
-        if (patch != null)
-        {
-            if (ImGui.IsItemHovered())
-            {
-                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                QstWidgets.Tooltip(_LF("This quest was added to the game in Patch {0}.\nClick here to view the changelog from this patch.", patch));
-            }
-            if (ImGui.IsItemClicked())
-                MoreInfoUtils.SearchConsoleGamesWiki($"Patch {patch}");
+            ImGui.Bullet();
+            ImGui.TextUnformatted(line);
         }
     }
 
@@ -640,7 +680,7 @@ internal sealed partial class ActiveQuestComponent
         EInteractionType.AttuneAetheryte => _L("Attune aetheryte"),
         EInteractionType.RegisterFreeOrFavoredAetheryte => _L("Favored destination"),
         EInteractionType.AttuneAetherCurrent => _L("Aether current"),
-        EInteractionType.Combat => _L("Combat"),
+        EInteractionType.Combat => _L("Fight"),
         EInteractionType.UseItem => _L("Use item"),
         EInteractionType.EquipItem => _L("Equip item"),
         EInteractionType.UnequipItem => _L("Unequip item"),
@@ -668,57 +708,11 @@ internal sealed partial class ActiveQuestComponent
         _ => Regex.Replace(type.ToString(), "(?<=[a-z])(?=[A-Z])", " "),
     };
 
-    private void DrawStepChips(QuestSequence? metaSequence, int step)
+    private void DrawQuestWork(QuestController.QuestProgress currentQuest, QuestProgressInfo? questWork)
     {
-        if (metaSequence?.FindStep(step) is { } metaStep)
-        {
-            QstWidgets.Chip(StepLabel(metaStep.InteractionType), QstTheme.Accent);
-            if (metaStep.DataId is { } metaDataId && configuration.Advanced.Debug)
-            {
-                NextChip(metaDataId.ToString(CultureInfo.InvariantCulture), QstTheme.TextMuted);
-            }
-        }
-        else
-        {
-            QstWidgets.Chip(_L("Pending"), QstTheme.Accent);
-        }
-    }
-
-    private void DrawStartedJobChip(QuestController.QuestProgress currentQuest)
-    {
-        var acceptedJob = classJobUtils.LookupQuestStartJob(currentQuest.Quest.Id);
-        if (acceptedJob is not Job.ADV)
-        {
-            NextChip($"{acceptedJob}", QstTheme.Accent);
-            if (ImGui.IsItemClicked())
-                classJobUtils.SwitchJob(acceptedJob);
-            if (ImGui.IsItemHovered())
-                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-        }
-    }
-
-    private QuestProgressInfo? DrawQuestWork(QuestController.QuestProgress currentQuest, bool isMinimized)
-    {
-        QuestProgressInfo? questWork = questFunctions.GetQuestProgressInfo(currentQuest.Quest.Id);
-
         if (questWork != null)
         {
-            if (isMinimized || !configuration.Advanced.Debug)
-                return questWork;
-
-
-            Vector4 color;
-            unsafe
-            {
-                Vector4* ptr = ImGui.GetStyleColorVec4(ImGuiCol.TextDisabled);
-                if (ptr != null)
-                    color = *ptr;
-                else
-                    color = QstTheme.Accent;
-            }
-
-            using ImRaii.ColorDisposable styleColor = ImRaii.PushColor(ImGuiCol.Text, color);
-            ImGui.TextUnformatted($"{questWork}");
+            ImGui.TextColored(QstTheme.TextMuted, $"{questWork}");
 
             if (ImGui.IsItemClicked())
             {
@@ -731,30 +725,17 @@ internal sealed partial class ActiveQuestComponent
             {
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
                 QstWidgets.Tooltip(questWork.Tooltip);
-                ImGui.SameLine();
-                using (ImRaii.PushFont(UiBuilder.IconFont))
-                {
-                    ImGui.Text(FontAwesomeIcon.Copy.ToIconString());
-                }
             }
 
             if (currentQuest.Quest.Info.AlliedSociety != EAlliedSociety.None)
-            {
-                ImGui.SameLine();
-                ImGui.Text($"/ {questWork.ClassJob} {UiUtils.SocietyName(currentQuest.Quest.Info.AlliedSociety)}");
-            }
+                ImGui.TextColored(QstTheme.TextMuted, $"{questWork.ClassJob} {UiUtils.SocietyName(currentQuest.Quest.Info.AlliedSociety)}");
         }
         else if (currentQuest.Quest.Id is QuestId)
         {
-            using ImRaii.DisabledDisposable disabled = ImRaii.Disabled();
-
-            if (currentQuest.Quest.Id == questController.NextQuest?.Quest.Id)
-                ImGui.TextUnformatted(_L("(Next quest in story line not accepted)"));
-            else
-                ImGui.TextUnformatted(_L("(Not accepted)"));
+            ImGui.TextColored(QstTheme.TextMuted, currentQuest.Quest.Id == questController.NextQuest?.Quest.Id
+                ? _L("(Next quest in story line not accepted)")
+                : _L("(Not accepted)"));
         }
-
-        return questWork;
     }
 
     private void DrawOperations()
@@ -794,80 +775,48 @@ internal sealed partial class ActiveQuestComponent
             return ImGui.Button(label);
     }
 
-    private void DrawQuestButtons(QuestController.QuestProgress currentQuest, QuestStep? currentStep,
-        QuestProgressInfo? questProgressInfo, bool isMinimized)
+    private void DrawRunRow(QuestController.QuestProgress currentQuest, QuestStep? currentStep, QuestProgressInfo? questProgressInfo)
     {
-        DrawRunRow(currentQuest, currentStep, questProgressInfo, isMinimized);
-        if (isMinimized)
-            DrawMinimizedTools(withReload: true);
-        DrawStopRow(currentQuest, isMinimized);
-        DrawEndActionMenu();
-    }
-
-    private void DrawRunRow(QuestController.QuestProgress currentQuest, QuestStep? currentStep,
-        QuestProgressInfo? questProgressInfo, bool isMinimized)
-    {
-        bool active = IsActive;
-        if (active)
-            _lastActive = Environment.TickCount64;
-
-        bool debug = configuration.Advanced.Debug;
-        bool canSkip = !isMinimized && questController.CanSkipStep();
-        string label = active ? _L("Stop") : _L("Start");
-        float spacing = ImGui.GetStyle().ItemSpacing.X;
-        float icon = ImGui.GetFrameHeight() + spacing;
-        float width = Math.Max(110f * ImGuiHelpers.GlobalScale, ImGuiComponents.GetIconButtonWithTextWidth(FontAwesomeIcon.Play, label));
-
-        float labelled = width + icon + (debug ? icon : 0f)
-                         + ImGuiComponents.GetIconButtonWithTextWidth(FontAwesomeIcon.LifeRing, _L("Stuck?")) + spacing;
-        if (canSkip)
-            labelled += ImGuiComponents.GetIconButtonWithTextWidth(FontAwesomeIcon.ArrowCircleRight, _L("Skip")) + spacing;
-        bool showLabels = labelled <= Genesis.Widgets.Available;
-
-        if (active)
+        if (IsActive)
         {
-            if (QstWidgets.BigButton(FontAwesomeIcon.Stop, label, width, stop: true))
-                StopAll();
-            if (ImGui.IsItemHovered())
-                QstWidgets.Tooltip(_L("Stop all actions now."));
+            _lastActive = Environment.TickCount64;
+            DrawStop();
         }
         else
         {
-            // The button swaps in place, so a late or double click on Stop would start the next run.
-            using (ImRaii.Disabled(Environment.TickCount64 - _lastActive < 500))
-            {
-                if (QstWidgets.BigButton(FontAwesomeIcon.Play, label, width))
-                    StartRun(currentQuest, questProgressInfo);
-            }
-
+            if (DrawStart())
+                StartRun(currentQuest, questProgressInfo);
             if (!questStarter.ResumesSingle && characterRun.StartsList && ImGui.IsItemHovered())
                 QstWidgets.Tooltip(_L("On the character list: when this run ends, Questionable switches to the next ticked character."));
-
-            ImGui.SameLine();
-            if (QstWidgets.RailButton(FontAwesomeIcon.Stop, _L("Stop"), _L("Stop all actions now.")))
-                StopAll();
         }
 
-        if (debug)
+        if (questController.CanSkipStep())
         {
+            bool done = currentStep is { InteractionType: EInteractionType.Instruction } && questController.IsWaitingOnPlayer;
             ImGui.SameLine();
-            if (QstWidgets.RailButton(FontAwesomeIcon.StepForward, _L("Step"), _L("Do the next step, then stop."),
-                    enabled: !questController.IsRunning && !questController.HasExternalOperation))
-                questStarter.StartSingleStep("UI step");
-        }
-
-        if (canSkip)
-        {
-            bool done = currentStep is { InteractionType: EInteractionType.Instruction }
-                        && questController.HasCurrentTaskMatching(out WaitAtEnd.StepOrSequence? _);
-            ImGui.SameLine();
-            if (QstWidgets.RailButton(FontAwesomeIcon.ArrowCircleRight, _L("Skip"), _L("Skip the current step of the quest path."),
-                    tint: done ? QstTheme.SuccessButton : null, showLabel: showLabels))
+            if (done ? Genesis.Widgets.PrimaryButton(_L("Done")) : ImGui.Button(_L("Skip step")))
                 questController.SkipStep();
+            if (ImGui.IsItemHovered())
+                QstWidgets.Tooltip(_L("Skip the current step of the quest path."));
         }
 
-        ImGui.SameLine();
-        quickAccessComponent.DrawTroubleshootingButton(showLabels);
+        DrawStuckButton(currentQuest);
+        DrawMapBuild();
+    }
+
+    // The button swaps in place, so a late or double click on Stop would start the next run.
+    private bool DrawStart()
+    {
+        using (ImRaii.Disabled(Environment.TickCount64 - _lastActive < 500))
+            return Genesis.Widgets.PrimaryButton(_L("Start"));
+    }
+
+    private void DrawStop()
+    {
+        if (Genesis.Widgets.DangerButton(_L("Stop")))
+            StopAll();
+        if (ImGui.IsItemHovered())
+            QstWidgets.Tooltip(_L("Stop all actions now."));
     }
 
     private void StartRun(QuestController.QuestProgress currentQuest, QuestProgressInfo? questProgressInfo)
@@ -875,6 +824,11 @@ internal sealed partial class ActiveQuestComponent
         if (questProgressInfo == null)
             questController.SetNextQuest(currentQuest.Quest);
 
+        StartRun();
+    }
+
+    private void StartRun()
+    {
         if (questStarter.TryResume("UI start"))
             return;
 
@@ -895,91 +849,81 @@ internal sealed partial class ActiveQuestComponent
         stopPolicy.CancelEnding();
     }
 
-    private void DrawStopRow(QuestController.QuestProgress currentQuest, bool isMinimized)
+    private readonly record struct StopOption(FontAwesomeIcon Icon, string Label, string Arm, string Cancel, bool On, Action<bool> Set);
+
+    private StopOption[] StopOptions() =>
+    [
+        new(FontAwesomeIcon.FlagCheckered, _L("After this quest"),
+            _L("Stop after the current quest completes."), _L("Cancel scheduled stop after current quest."),
+            questController.StopAfterCurrentQuest, x => questController.StopAfterCurrentQuest = x),
+        new(FontAwesomeIcon.Exclamation, _L("After accepting the next quest"),
+            _L("Stop after accepting the next quest."), _L("Cancel scheduled stop after accepting the next quest."),
+            questController.StopAfterNextAccept, x => questController.StopAfterNextAccept = x),
+        new(FontAwesomeIcon.Gem, _L("Before going to another zone"),
+            _L("Stop before the next trip to another zone."), _L("Cancel the stop before the next zone trip."),
+            questController.StopBeforeTeleport, x => questController.StopBeforeTeleport = x),
+        new(FontAwesomeIcon.MapMarkerAlt, _L("After the next aetheryte"),
+            _L("Stop after attuning to the next aetheryte."), _L("Cancel scheduled stop after attuning."),
+            questController.StopAfterAttune, x => questController.StopAfterAttune = x),
+    ];
+
+    private void DrawStopIcons()
     {
-        DrawStopToggles();
-        if (!isMinimized)
-            DrawQuestMapButton(currentQuest);
-        DrawDebugButtons(currentQuest);
-        DrawReportButton(currentQuest);
+        StopOption[] stops = StopOptions();
+        using (ImRaii.Disabled(!questController.IsRunning))
+        using (QstWidgets.SegmentGroup(stops.Any(x => x.On), stops.Length + 1))
+        {
+            foreach (StopOption stop in stops)
+            {
+                using ImRaii.IdDisposable id = ImRaii.PushId(stop.Label);
+                if (QstWidgets.SegmentToggle(stop.Icon, stop.On, stop.Cancel, stop.Arm))
+                    stop.Set(!stop.On);
+                ImGui.SameLine();
+            }
+
+            string tooltip = _LF("When this run ends: {0}. Click to change it for this run only.",
+                QuestStopPolicy.GetName(questController.EndActionOnce ?? configuration.Stop.EndAction));
+            if (QstWidgets.SegmentToggle(FontAwesomeIcon.PowerOff, questController.EndActionOnce != null, tooltip, tooltip))
+                ImGui.OpenPopup("##EndAction");
+        }
+
+        using ImRaii.PopupDisposable popup = ImRaii.Popup("##EndAction");
+        if (popup)
+            DrawEndActions();
     }
 
-    private void DrawQuestMapButton(QuestController.QuestProgress currentQuest)
+    private void DrawStopRows()
     {
-        if (!commandManager.Commands.ContainsKey("/questinfo"))
+        StopOption[] stops = StopOptions();
+        string[] on = [.. stops.Where(x => x.On).Select(x => x.Label)];
+        int chosen = on.Length + (questController.EndActionOnce != null ? 1 : 0);
+        if (!QstWidgets.SavedSection(_L("When to stop"), "Stopping", chosen > 0 ? chosen : null, defaultOpen: false))
             return;
 
-        ImGui.SameLine();
-        if (ImGuiComponentsLocal.IconButton(FontAwesomeIcon.Atlas))
-            commandManager.ProcessCommand($"/questinfo {currentQuest.Quest.Id}");
-        if (ImGui.IsItemClicked(ImGuiMouseButton.Right) && commandManager.Commands.ContainsKey("/questgraph"))
-            commandManager.ProcessCommand($"/questgraph {currentQuest.Quest.Id}");
-
-        if (ImGui.IsItemHovered())
-            QstWidgets.Tooltip(commandManager.Commands.ContainsKey("/questgraph")
-                ? _LF("Left click: Show information about '{0}' in Quest Map plugin.\nRight click: Show its quest graph.", currentQuest.Quest.Info.Name)
-                : _LF("Show information about '{0}' in Quest Map plugin.", currentQuest.Quest.Info.Name));
-    }
-
-    private void DrawStopToggles()
-    {
-        bool anyStopArmed = questController.StopAfterCurrentQuest
-                            || questController.StopAfterNextAccept
-                            || questController.StopBeforeTeleport
-                            || questController.StopAfterAttune;
         using ImRaii.DisabledDisposable disabled = ImRaii.Disabled(!questController.IsRunning);
-        using QstWidgets.SegmentGroupScope group = QstWidgets.SegmentGroup(anyStopArmed, 5);
-
-        if (QstWidgets.SegmentToggle(FontAwesomeIcon.FlagCheckered, questController.StopAfterCurrentQuest,
-                _L("Cancel scheduled stop after current quest."),
-                _L("Stop after the current quest completes.")))
-            questController.StopAfterCurrentQuest = !questController.StopAfterCurrentQuest;
-
-        ImGui.SameLine();
-
-        if (QstWidgets.SegmentToggle(FontAwesomeIcon.Exclamation, questController.StopAfterNextAccept,
-                _L("Cancel scheduled stop after accepting the next quest."),
-                _L("Stop after accepting the next quest.")))
-            questController.StopAfterNextAccept = !questController.StopAfterNextAccept;
-
-        ImGui.SameLine();
-
-        if (QstWidgets.SegmentToggle(FontAwesomeIcon.Gem, questController.StopBeforeTeleport,
-                _L("Cancel the stop before the next zone trip."),
-                _L("Stop before the next trip to another zone.")))
-            questController.StopBeforeTeleport = !questController.StopBeforeTeleport;
-
-        ImGui.SameLine();
-
-        if (QstWidgets.SegmentToggle(FontAwesomeIcon.MapMarkerAlt, questController.StopAfterAttune,
-                _L("Cancel scheduled stop after attuning."),
-                _L("Stop after attuning to the next aetheryte.")))
-            questController.StopAfterAttune = !questController.StopAfterAttune;
-
-        ImGui.SameLine();
+        Genesis.Widgets.ComboRow(_L("Stop early"), on.Length switch { 0 => _L("No"), 1 => on[0], _ => _LF("{0} chosen", on.Length) }, () =>
+        {
+            foreach (StopOption stop in stops)
+            {
+                bool value = stop.On;
+                if (Genesis.Widgets.Check(stop.Label, ref value))
+                    stop.Set(value);
+            }
+        });
 
         Configuration.EEndAction endAction = questController.EndActionOnce ?? configuration.Stop.EndAction;
-        string endTooltip = _LF("When this run ends: {0}. Click to change it for this run only.",
-            QuestStopPolicy.GetName(endAction));
-        if (QstWidgets.SegmentToggle(FontAwesomeIcon.PowerOff, questController.EndActionOnce != null,
-                endTooltip, endTooltip))
-            ImGui.OpenPopup("##EndAction");
+        Genesis.Widgets.ComboRow(_L("When it ends"), QuestStopPolicy.GetName(endAction), DrawEndActions,
+            _L("Only for this run. The Stopping page in settings has the one for every run."));
     }
 
-    private void DrawEndActionMenu()
+    private void DrawEndActions()
     {
-        using ImRaii.PopupDisposable popup = ImRaii.Popup("##EndAction");
-        if (!popup)
-            return;
-
-        ImGui.TextDisabled(_L("When this run ends"));
-        if (ImGui.MenuItem(_LF("Stopping page setting ({0})", QuestStopPolicy.GetName(configuration.Stop.EndAction)),
-                string.Empty, questController.EndActionOnce == null))
+        if (ImGui.Selectable(_LF("Stopping page setting ({0})", QuestStopPolicy.GetName(configuration.Stop.EndAction)), questController.EndActionOnce == null))
             questController.EndActionOnce = null;
 
         foreach (Configuration.EEndAction action in Enum.GetValues<Configuration.EEndAction>())
         {
-            if (ImGui.MenuItem(QuestStopPolicy.GetName(action), string.Empty, questController.EndActionOnce == action))
+            if (ImGui.Selectable(QuestStopPolicy.GetName(action), questController.EndActionOnce == action))
                 questController.EndActionOnce = action;
         }
     }
@@ -1065,66 +1009,77 @@ internal sealed partial class ActiveQuestComponent
             (text, color) = (_L("Stopping"), QstTheme.Amber);
         else if (questController.IsRunning)
             (text, color) = (_L("Running"), QstTheme.Success);
+        else if (IsActive)
+            (text, color) = (_L("Busy"), QstTheme.Accent);
         else
             (text, color) = (_L("Idle"), QstTheme.TextMuted);
 
         QstWidgets.TitleBarPill(text, color, windowTitle, alignCenter: configuration.General.TitleBarPillCenter);
     }
 
-    private static float CalculateQuestProgress(QuestController.QuestProgress progress)
-    {
-        List<QuestSequence> sequences = progress.Quest.Root.QuestSequence;
-        int totalSteps = sequences.Sum(x => x.Steps.Count);
-        if (totalSteps == 0)
-            return 0f;
-
-        int currentSequenceSteps = sequences.FirstOrDefault(x => x.Sequence == progress.Sequence)?.Steps.Count ?? 0;
-        int doneSteps = sequences.Where(x => x.Sequence < progress.Sequence).Sum(x => x.Steps.Count)
-                        + Math.Min(progress.Step, currentSequenceSteps);
-        return Math.Clamp(doneSteps / (float)totalSteps, 0f, 1f);
-    }
-
     private void DrawPriorityCrystal(bool sameLine = true)
     {
         if (sameLine)
             ImGui.SameLine();
-        ImGui.TextColored(anyAvailable || anyUnavailable ? QstTheme.Amber : QstTheme.Text, SeIconChar.Hydaelyn.ToIconString());
+        List<ElementId> started = questFunctions.StartedPriorityQuests;
+        ImGui.TextColored(anyAvailable || anyUnavailable || started.Count > 0 ? QstTheme.Amber : QstTheme.Text, SeIconChar.Hydaelyn.ToIconString());
         if (ImGui.IsItemHovered())
         {
-            List<ElementId> availablePriorityQuests = PriorityQuests
-                .Where(x => x.IsAvailable)
-                .Select(x => x.QuestId)
-                .ToList();
-            List<PriorityQuestInfo> unavailablePriorityQuests = PriorityQuests
-                .Where(x => !x.IsAvailable)
-                .ToList();
+            List<PriorityQuestInfo> quests = [.. PriorityQuests.Where(x => !SetAsideQuests.Contains(x.QuestId, questFunctions.GetQuestSequence(x.QuestId)))];
+            List<ElementId> classQuests = questFunctions.GetPriorityQuests(onlyClassAndRoleQuests: true);
             using ImRaii.TooltipDisposable tooltip = ImRaii.Tooltip();
-            using (ImRaii.TextWrapPos(ImGui.GetFontSize() * 35))
-                ImGui.TextUnformatted(
-                    _L("Some quests (e.g. class quests) may be done first, usually when the story moves to another zone."));
+            using var wrap = ImRaii.TextWrapPos(ImGui.GetFontSize() * 35);
+            ImGui.TextUnformatted(_L("During the story, Questionable also does your class quests and other useful quests by itself. You don't have to do anything."));
             ImGui.Separator();
-            ImGui.Text(_L("Available Priority Quests:"));
-            if (availablePriorityQuests.Count > 0)
-            {
-                foreach (ElementId questId in availablePriorityQuests)
-                {
-                    if (questRegistry.TryGetQuest(questId, out Quest? quest))
-                        ImGui.BulletText($"{quest.Info.Name} ({questId})");
-                }
-            }
-            else
-                ImGui.BulletText(_L("(none)"));
+            if (quests.Count == 0 && started.Count == 0)
+                ImGui.TextUnformatted(_L("None are ready right now."));
 
-            if (unavailablePriorityQuests.Count > 0)
-            {
-                ImGui.Text(_L("Unavailable Priority Quests:"));
-                foreach ((ElementId questId, string? reason) in unavailablePriorityQuests)
-                {
-                    if (questRegistry.TryGetQuest(questId, out Quest? quest))
-                        ImGui.BulletText($"{quest.Info.Name} ({questId}) - {reason}");
-                }
-            }
+            DrawPriorityQuests(_L("Already started:"), started.Select(x => new PriorityQuestInfo(x)), x => StartedQuestTime(x.QuestId, classQuests.Contains(x.QuestId)), QstTheme.TextMuted);
+            DrawPriorityQuests(_L("Up next:"), quests.Where(x => x.IsAvailable), x => PriorityQuestTime(x.QuestId, classQuests.Contains(x.QuestId)), QstTheme.TextMuted);
+            DrawPriorityQuests(_L("Can't start yet:"), quests.Where(x => !x.IsAvailable), x => x.UnavailableReason, QstTheme.Amber);
+
+            ImGui.Separator();
+            using ImRaii.ColorDisposable muted = ImRaii.PushColor(ImGuiCol.Text, QstTheme.TextMuted);
+            ImGui.TextUnformatted(_L("You can change this in Settings > Questing."));
         }
-
     }
+
+    private void DrawPriorityQuests(string title, IEnumerable<PriorityQuestInfo> quests, Func<PriorityQuestInfo, string?> detail, Vector4 detailColor)
+    {
+        bool first = true;
+        foreach (PriorityQuestInfo info in quests)
+        {
+            if (!questRegistry.TryGetQuest(info.QuestId, out Quest? quest))
+                continue;
+            if (first)
+                ImGui.TextUnformatted(title);
+            first = false;
+
+            ImGui.Bullet();
+            ImGui.TextUnformatted($"{quest.Info.Name} {SeIconChar.LevelEn.ToIconString()}{quest.Info.Level}");
+            using (ImRaii.PushIndent())
+            using (ImRaii.PushColor(ImGuiCol.Text, detailColor))
+                ImGui.TextUnformatted(detail(info) ?? string.Empty);
+        }
+    }
+
+    private string StartedQuestTime(ElementId questId, bool classQuest)
+    {
+        if (IsCurrent(questId))
+            return _L("This is the current quest");
+        return classQuest && questFunctions.CanContinue(questId)
+            ? _L("Continues before the next story quest")
+            : _L("Continues when it's at the top of your duty list");
+    }
+
+    private string PriorityQuestTime(ElementId questId, bool classQuest)
+    {
+        if (IsCurrent(questId))
+            return _L("This is the current quest");
+        return classQuest
+            ? _L("The next time the story moves to another zone, or before the next story quest")
+            : _L("The next time the story moves to another zone");
+    }
+
+    private bool IsCurrent(ElementId questId) => (questController.StartedQuest ?? questController.CurrentQuest)?.Quest.Id == questId;
 }

@@ -1,6 +1,5 @@
 using Dalamud.Game.Text.SeStringHandling;
 using I18N.DotNet;
-using Lumina.Excel.Sheets;
 namespace Questionable;
 
 [RegisterSingleton]
@@ -16,6 +15,7 @@ internal sealed class DalamudInitializer : IDisposable
     private readonly PartyWatchDog _partyWatchDog;
     private readonly IDalamudPluginInterface _pluginInterface;
     private readonly QuestController _questController;
+    private readonly QuestRegistry _questRegistry;
     private readonly QuestWindow _questWindow;
     private readonly IChatGui _chatGui;
     private readonly IToastGui _toastGui;
@@ -23,12 +23,12 @@ internal sealed class DalamudInitializer : IDisposable
     private bool _disposed;
     private string? _lastToast;
     private DateTime _lastToastAt;
-    internal bool FlagGearUnequippable;
 
     public DalamudInitializer(
         IDalamudPluginInterface pluginInterface,
         IFramework framework,
         QuestController questController,
+        QuestRegistry questRegistry,
         MovementController movementController,
         WindowSystem windowSystem,
         OneTimeSetupWindow oneTimeSetupWindow,
@@ -51,6 +51,7 @@ internal sealed class DalamudInitializer : IDisposable
         _pluginInterface = pluginInterface;
         _framework = framework;
         _questController = questController;
+        _questRegistry = questRegistry;
         _movementController = movementController;
         _windowSystem = windowSystem;
         _oneTimeSetupWindow = oneTimeSetupWindow;
@@ -106,6 +107,7 @@ internal sealed class DalamudInitializer : IDisposable
 
     private void FrameworkUpdate(IFramework framework)
     {
+        _questRegistry.Update();
         _partyWatchDog.Update();
         _questController.Update();
 
@@ -116,6 +118,13 @@ internal sealed class DalamudInitializer : IDisposable
         catch (MovementController.PathfindingException e)
         {
             _questController.RecordNavigationFailure(e);
+            if (_questController.SurvivesFailedWalk(e.Reason))
+            {
+                _logger.LogWarning(e, "Navigation failed ({Reason}), carrying on with quest {Quest}",
+                    e.Reason, _questController.CurrentQuest?.ToString());
+                return;
+            }
+
             _logger.LogError(e, "Navigation failed ({Reason}), quest {Quest}, NeverFly:{NeverFly}",
                 e.Reason, _questController.CurrentQuest?.ToString(), _configuration.Advanced.NeverFly);
             string text = GetPathfindingError(e.Reason);
@@ -148,22 +157,10 @@ internal sealed class DalamudInitializer : IDisposable
             _logger.LogDebug("Error toast: {Message}", message.TextValue);
         _lastToast = message.TextValue;
         _lastToastAt = now;
-        if (DialogueReferenceResolver.IsMatch(
-                message.ToString(),
-                new(Svc.Data.GetExcelSheet<LogMessage>().GetRow(1951).Text.ToRegex())) // 'contains gear unequippable'
-            && _questController.IsRunning)
-        {
-            FlagGearUnequippable = true;
-            _logger.LogDebug("Toast: Gear Unequippable");
-        }
-        else if (FlagGearUnequippable)
-        {
-            FlagGearUnequippable = false;
-        }
     }
 
     // Rotation plugins can raise the same toast many times a second.
-    internal static bool Repeats(string text, string? last, TimeSpan quiet) => text == last && quiet < TimeSpan.FromSeconds(5);
+    internal static bool Repeats(string text, string? last, TimeSpan quiet) => string.Equals(text, last, StringComparison.Ordinal) && quiet < TimeSpan.FromSeconds(5);
 
     private void ToggleQuestWindow()
     {

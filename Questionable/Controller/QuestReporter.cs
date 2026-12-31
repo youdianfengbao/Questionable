@@ -20,7 +20,7 @@ internal sealed class QuestReporter
     private static readonly TimeSpan FreshWindow = TimeSpan.FromMinutes(15);
 
     internal static readonly string[] TrackedPlugins =
-        ["BossMod", "vnavmesh", "TextAdvance", "Lifestream", "AutoDuty", "WrathCombo", "RotationSolver", "GatherChill",
+        ["BossMod", "TextAdvance", "Lifestream", "AutoDuty", "WrathCombo", "GatherChill",
             "Knightshopper", "WahTools", "MappingTheRealm"];
 
     private readonly Configuration _configuration;
@@ -254,7 +254,7 @@ internal sealed class QuestReporter
         {
             if (await _send(body).ConfigureAwait(false))
             {
-                if (body.Outcome == "problem" && body.Kind != "playerStopped")
+                if (string.Equals(body.Outcome, "problem", StringComparison.Ordinal) && !string.Equals(body.Kind, "playerStopped", StringComparison.Ordinal))
                     Invalidate();
                 _logger.LogInformation("Sent quest report for {Quest}: {Outcome} {Kind}", body.Quest, body.Outcome, body.Kind);
             }

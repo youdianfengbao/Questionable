@@ -21,7 +21,6 @@
         },
         {
           "DataId": 1001447,
-          "Position": [-32.6391, -1.0332576, -148.51611],
           "InteractionType": "Interact"
         }
       ]
@@ -30,6 +29,9 @@
       "Sequence": 255,
       "TerritoryId": 141,
       "Steps": [
+        {
+          "InteractionType": "EquipRecommended"
+        },
         {
           "InteractionType": "PurchaseItem",
           "ItemId": 2653,
@@ -51,7 +53,6 @@
         },
         {
           "DataId": 1001447,
-          "Position": [-32.6391, -1.0332576, -148.51611],
           "InteractionType": "CompleteQuest"
         }
       ]

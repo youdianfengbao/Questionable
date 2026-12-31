@@ -27,11 +27,9 @@ public sealed class QuestionablePlugin(
 {
     private readonly PluginLifetime _lifetime = new();
     private readonly CancellationTokenSource _buildCancel = new();
-#pragma warning disable CA2213 // PluginLifetime disposes these.
-    private DalamudInitializer? _initializer;
-    private QuestController? _questController;
-    private PathDataUpdater? _pathDataUpdater;
-#pragma warning restore CA2213
+    private Action? _detachEvents;
+    private Action? _shutDownQuesting;
+    private Action? _stopPathUpdates;
     private Configuration? _runtimeConfiguration;
     private bool _ecommonsInitialized;
     private readonly Stopwatch _loadClock = new();
@@ -80,44 +78,43 @@ public sealed class QuestionablePlugin(
 
     private async ValueTask StopEventSourcesAsync()
     {
-        var initializer = Interlocked.Exchange(ref _initializer, null);
-        var questController = Interlocked.Exchange(ref _questController, null);
+        Action? detachEvents = Interlocked.Exchange(ref _detachEvents, null);
+        Action? shutDownQuesting = Interlocked.Exchange(ref _shutDownQuesting, null);
         try
         {
             // Stop background work before its dependencies are disposed.
-#pragma warning disable CA1849 // Only cancel here; it is disposed once events have stopped.
-            Interlocked.Exchange(ref _pathDataUpdater, null)?.Dispose();
-#pragma warning restore CA1849
+            Interlocked.Exchange(ref _stopPathUpdates, null)?.Invoke();
         }
-        finally
+        catch (AggregateException e)
         {
-            if (!framework.IsFrameworkUnloading && (initializer != null || questController != null))
+            pluginLog.Error(e, "Unable to stop the path update");
+        }
+
+        if (framework.IsFrameworkUnloading || (detachEvents == null && shutDownQuesting == null))
+        {
+            detachEvents?.Invoke();
+            return;
+        }
+
+        try
+        {
+            await framework.RunOnFrameworkThread(() =>
             {
                 try
                 {
-                    await framework.RunOnFrameworkThread(() =>
-                    {
-                        try
-                        {
-                            initializer?.Dispose();
-                        }
-                        finally
-                        {
-                            questController?.Shutdown();
-                        }
-                    }).ConfigureAwait(false);
+                    detachEvents?.Invoke();
                 }
-                catch
+                finally
                 {
-                    // Dispatch can fail during shutdown; still detach the events.
-                    initializer?.Dispose();
-#pragma warning disable CA2219 // PluginLifetime logs this and still cleans up.
-                    throw;
-#pragma warning restore CA2219
+                    shutDownQuesting?.Invoke();
                 }
-            }
-            else
-                initializer?.Dispose();
+            }).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Dispatch can fail during shutdown; still detach the events.
+            detachEvents?.Invoke();
+            throw;
         }
     }
 
@@ -149,7 +146,6 @@ public sealed class QuestionablePlugin(
         {
             Developer = "alydev and Kagekazu",
         });
-        Genesis.Theme.SetLook(Genesis.Puni.Look);
         LoadStage("ECommons");
 
         HashSet<string> namespaces = typeof(QuestionablePlugin).Assembly.GetTypes()
@@ -192,7 +188,7 @@ public sealed class QuestionablePlugin(
         }
 
         var configuration = savedConfig ?? new Configuration();
-       
+
         if (savedConfig == null)
             configuration.WhatsNewVersion = WhatsNew.Current;
 
@@ -200,13 +196,6 @@ public sealed class QuestionablePlugin(
         {
             configuration.ResetAutoRedeem();
             configuration.AutoRedeemOffResetApplied = true;
-            pluginInterface.SavePluginConfig(configuration);
-        }
-
-        if (!configuration.StepRefreshResetApplied)
-        {
-            configuration.ResetAutoStepRefresh();
-            configuration.StepRefreshResetApplied = true;
             pluginInterface.SavePluginConfig(configuration);
         }
 
@@ -227,7 +216,9 @@ public sealed class QuestionablePlugin(
         serviceCollection.AddSingleton(configuration);
         _runtimeConfiguration = configuration;
         Configuration.InitializeRuntime(configuration);
-        Genesis.Theme.UseDalamudTheme = configuration.General.UseDalamudTheme;
+        Genesis.Theme.Choice = configuration.General.SelectedTheme
+            ?? (configuration.General.UseDalamudTheme ? Genesis.ThemeChoice.Dalamud : Genesis.ThemeChoice.Punish);
+        Genesis.Theme.LoadTitleFont(pluginInterface.UiBuilder);
         LocalizeShortcut.Initialize(configuration, dataManager, clientState);
 
         serviceCollection.AddQuestionable();
@@ -277,13 +268,13 @@ public sealed class QuestionablePlugin(
         serviceProvider.GetRequiredService<QuestValidator>();
         LoadStage("validators");
         // Before the registry loads: it discards a bundle from an older version.
-        _pathDataUpdater = serviceProvider.GetRequiredService<PathDataUpdater>();
+        PathDataUpdater pathDataUpdater = serviceProvider.GetRequiredService<PathDataUpdater>();
+        _stopPathUpdates = pathDataUpdater.Stop;
         LoadStage("path updater");
-        serviceProvider.GetRequiredService<QuestRegistry>().Reload(projectInBackground: true);
+        serviceProvider.GetRequiredService<QuestRegistry>().Reload();
         LoadStage("quest paths");
-        serviceProvider.GetRequiredService<QuestBattleConfigComponent>().Reload();
         serviceProvider.GetRequiredService<ProfileController>();
-        _questController = serviceProvider.GetRequiredService<QuestController>();
+        _shutDownQuesting = serviceProvider.GetRequiredService<QuestController>().Shutdown;
         serviceProvider.GetRequiredService<CharacterRun>();
         serviceProvider.GetRequiredService<RetainerPass>();
         serviceProvider.GetRequiredService<PluginSwitch>();
@@ -304,13 +295,14 @@ public sealed class QuestionablePlugin(
         serviceProvider.GetRequiredService<ChocoboNamingController>();
         serviceProvider.GetRequiredService<ActiveTimeManeuver>();
         serviceProvider.GetRequiredService<QuestionableIpc>();
-        _initializer = serviceProvider.GetRequiredService<DalamudInitializer>();
+        _detachEvents = serviceProvider.GetRequiredService<DalamudInitializer>().Dispose;
         serviceProvider.GetRequiredService<TextAdvanceIpc>();
         serviceProvider.GetRequiredService<YesAlreadyIpc>();
         serviceProvider.GetRequiredService<DailyRoutinesIpc>();
         serviceProvider.GetRequiredService<PandorasBoxIpc>();
+        serviceProvider.GetRequiredService<GatherChillAssist>();
 
-        _pathDataUpdater.CheckForUpdates();
+        pathDataUpdater.CheckForUpdates();
     }
 
     // Categories use dots for nested types too, so cut only the namespace: Craft.Executor, not Executor.

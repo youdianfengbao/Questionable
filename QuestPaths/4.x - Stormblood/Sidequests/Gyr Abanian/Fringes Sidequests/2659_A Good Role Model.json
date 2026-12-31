@@ -5,77 +5,32 @@
   "QuestSequence": [
     {
       "Sequence": 0,
-      "TerritoryId": 612,
-      "Steps": [
-        {
-          "DataId": 1019519,
-          "Position": [-613.092, 129.992, -529.839],
-          "InteractionType": "AcceptQuest",
-          "$": "auto: issuer 1019519 (Serpent Marshal Brookstone)"
-        }
-      ]
+      "Steps": []
     },
     {
       "Sequence": 1,
-      "TerritoryId": 612,
-      "Steps": [
-        {
-          "DataId": 1019519,
-          "Position": [-283.642, 65.5611, 91.8643],
-          "InteractionType": "Combat",
-          "EnemySpawnType": "OverworldEnemies",
-          "KillEnemyDataIds": [
-            6590
-          ],
-          "$": "auto: lua overworld enemies -> 6590"
-        }
-      ]
+      "Position": [-283.642, 41.4, 91.8643],
+      "Steps": []
     },
     {
       "Sequence": 2,
-      "TerritoryId": 612,
-      "Steps": [
+      "DialogueChoices": [
         {
-          "DataId": 1022754,
-          "Position": [-281.70657, 40.309155, 201.19339],
-          "InteractionType": "Interact",
-          "DialogueChoices": [
-            {
-              "Prompt": "TEXT_STMBDZ109_02659_CHOICE1Q1_000_011",
-              "Answer": "TEXT_STMBDZ109_02659_CHOICE1A1_000_012",
-              "Type": "List"
-            }
-          ],
-          "CompletionQuestVariablesFlags": [null,null,null,null,null,{"High": 8}],
-          "$": "auto: todo area 8y from lua ACTOR1 -> 1022754 (serpent recruit)"
+          "Prompt": "TEXT_STMBDZ109_02659_CHOICE1Q1_000_011",
+          "Answer": "TEXT_STMBDZ109_02659_CHOICE1A1_000_012",
+          "Type": "List"
         },
         {
-          "DataId": 1022755,
-          "Position": [-289.90027, 44.038303, -21.669342],
-          "InteractionType": "Interact",
-          "DialogueChoices": [
-            {
-              "Prompt": "TEXT_STMBDZ109_02659_CHOICE1Q1_000_017",
-              "Answer": "TEXT_STMBDZ109_02659_CHOICE1A1_000_018",
-              "Type": "List"
-            }
-          ],
-          "CompletionQuestVariablesFlags": [null,null,null,null,null,{"High": 4}],
-          "$": "auto: todo area 9y from lua ACTOR2 -> 1022755 (serpent recruit)"
+          "Prompt": "TEXT_STMBDZ109_02659_CHOICE1Q1_000_017",
+          "Answer": "TEXT_STMBDZ109_02659_CHOICE1A1_000_018",
+          "Type": "List"
         }
-      ]
+      ],
+      "Steps": []
     },
     {
       "Sequence": 255,
-      "TerritoryId": 612,
-      "Steps": [
-        {
-          "DataId": 1019519,
-          "Position": [-613.092, 129.992, -529.839],
-          "InteractionType": "CompleteQuest",
-          "$": "auto: todo turn-in -> 1019519 (Serpent Marshal Brookstone)"
-        }
-      ]
+      "Steps": []
     }
   ]
 }

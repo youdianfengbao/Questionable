@@ -18,6 +18,13 @@ internal sealed class TaskCreator
     private readonly IServiceProvider _serviceProvider = serviceProvider;
     private readonly TerritoryData _territoryData = territoryData;
 
+    // Answering an entry question that is already open enters before the queue gets to its own entry task (1060).
+    internal bool EnteredEarly(IEnumerable<ITask> remaining) => EnteredEarly(remaining,
+        cfcId => _territoryData.TryGetCfc(cfcId, out TerritoryData.CfcData? cfc) && _clientState.TerritoryType == cfc.TerritoryId);
+
+    internal static bool EnteredEarly(IEnumerable<ITask> remaining, Func<uint, bool> isInside) =>
+        remaining.OfType<QuestBattle.Start>().FirstOrDefault() is { } start && isInside(start.CfcId);
+
     public IReadOnlyList<ITask> CreateTasks(Quest quest, byte sequenceNumber, QuestSequence? sequence, QuestStep? step)
     {
         List<ITask> newTasks;
@@ -44,7 +51,7 @@ internal sealed class TaskCreator
             newTasks = [new WaitAtEnd.StepOrSequence()];
         }
         else if (step == null)
-            newTasks = [new WaitAtEnd.StepOrSequence()];
+            newTasks = [sequence.Unfilled ? new WaitAtEnd.Unfilled(quest.Info.Name, sequence.Sequence) : new WaitAtEnd.StepOrSequence()];
         else
         {
             using IServiceScope scope = _serviceProvider.CreateScope();
@@ -103,11 +110,10 @@ internal sealed class TaskCreator
                     newTasks.InsertRange(0, switchTasks);
                 }
             }
-            else if (sequence.Sequence > 0 && SwitchClassJob.AcceptedJob(quest.Id, quest.Info.ClassJobs, quest.Info.Level,
-                         sequence.Steps.Any(x => x.InteractionType is EInteractionType.Combat or EInteractionType.SinglePlayerDuty or EInteractionType.Duty)) is { } acceptedJob)
+            else if (SwitchClassJob.ReturnJob(quest, sequence, step) is { } acceptedJob)
             {
                 _logger.LogInformation("{QuestId} was accepted as {Job}, switching back", quest.Id, acceptedJob);
-                newTasks.Insert(0, new SwitchClassJob.Task(acceptedJob));
+                newTasks.Insert(Math.Max(0, newTasks.FindIndex(x => x is Craft.Task)), new SwitchClassJob.Task(acceptedJob));
             }
         }
 
@@ -115,8 +121,9 @@ internal sealed class TaskCreator
             _logger.LogInformation("Nothing to execute for step?");
         else
         {
-            _logger.LogInformation("Tasks for {QuestId}, {Sequence}, {Step}: {Tasks}",
+            _logger.LogInformation("Tasks for {QuestId}, {Sequence}, {Step} (from {Source}): {Tasks}",
                 quest.Id, sequenceNumber, step != null ? sequence?.Steps.IndexOf(step) : null,
+                sequence?.FromGameData == true ? "game data" : "path file",
                 string.Join(", ", newTasks.Select(x => x.ToString())));
         }
 

@@ -50,6 +50,7 @@ export const DASHBOARD = `<!doctype html>
   <div class="muted" id="summary">Loading…</div>
   <div class="bar">
     <button class="chip red" data-show="problems" aria-pressed="true">Has issues <b id="n-problems">0</b></button>
+    <button class="chip" data-show="stops" aria-pressed="true">Players stop here <b id="n-stops">0</b></button>
     <button class="chip amber" data-show="review" aria-pressed="true">Needs verification <b id="n-review">0</b></button>
     <button class="chip green" data-show="working" aria-pressed="true">Verified <b id="n-working">0</b></button>
     <input id="search" type="search" placeholder="Search quest name or ID" aria-label="Search quests">
@@ -78,8 +79,10 @@ export const DASHBOARD = `<!doctype html>
           <option value="gatherchill">Gather &amp; Chill</option>
           <option value="knightshopper">Knightshopper</option>
           <option value="vnavmesh">vnavmesh</option>
+          <option value="notmtr">All except MTR</option>
           <option value="none">Not set</option>
         </select>
+        <input id="zip-mtr" type="search" placeholder="MTR version or newer" aria-label="MTR version or newer">
         <button class="chip" type="submit">Show</button>
         <button class="chip" type="button" id="zip-by-error" aria-pressed="false">Group by error</button>
         <button class="chip" type="button" id="zip-group" hidden></button>
@@ -93,8 +96,9 @@ export const DASHBOARD = `<!doctype html>
 <script>
 const DAY = 86400000, RECENT_DAYS = 30;
 const GROUPS = [
-  { key: "problems", title: "Has issues", cls: "red", note: "Unresolved problem, or 3+ players stopping at the same step, in the last 30 days" },
-  { key: "review", title: "Needs verification", cls: "amber", note: "Fewer than 5 recent successful runs and no recent verification" },
+  { key: "problems", title: "Has issues", cls: "red", note: "Unresolved problem in the last 30 days" },
+  { key: "stops", title: "Players stop here", cls: "", note: "3+ players stopped by hand at the same sequence in the last 30 days, without an unresolved problem. Can also be players logging off" },
+  { key: "review", title: "Needs verification", cls: "amber", note: "No reports yet, or fewer than 5 recent successful runs and no recent verification" },
   { key: "working", title: "Verified", cls: "green", note: "Verified by an admin or 5 players' runs worked in the last 30 days" },
 ];
 const shown = new Set(GROUPS.map(g => g.key));
@@ -104,7 +108,7 @@ function evaluate(s, cutoff) {
   const recent = at => at != null && at >= cutoff;
   if (s.lastReportAt == null && s.verifiedAt == null && s.repeatStopAt == null) return null;
   if (recent(s.lastProblemAt)) return ["problems", "Problems"];
-  if (recent(s.repeatStopAt)) return ["problems", "Players stop here"];
+  if (recent(s.repeatStopAt)) return ["stops", "3+ players"];
   if (recent(s.verifiedAt)) return ["working", "Verified by admin"];
   if (recent(s.fifthWorkedAt)) return ["working", "5 players"];
   return ["review", recent(s.lastReportAt) ? "Few reports" : "Old reports"];
@@ -241,7 +245,7 @@ function renderZips() {
   }
   const table = document.createElement("table");
   const head = table.createTHead().insertRow();
-  for (const label of ["Code", "Quest", "ID", "Step", "Problem", "Error", "QST version", "Size", "Uploaded", ""]) {
+  for (const label of ["Code", "Quest", "ID", "Step", "Problem", "Error", "QST version", "MTR", "Size", "Uploaded", ""]) {
     const th = document.createElement("th");
     th.textContent = label;
     head.append(th);
@@ -257,7 +261,9 @@ function renderZips() {
     const error = cell(tr, z.error ? (z.task ? z.task + ": " : "") + clip(z.error, 200) : "–", "error");
     if (z.error) error.title = (z.task ? z.task + " failed: " : "") + z.error;
     cell(tr, z.version || "–", "num");
-    cell(tr, Math.max(1, Math.round(z.size / 1024)) + " KB", "num");
+    cell(tr, [z.mtr_version, z.failure_code].filter(Boolean).join(" · ") || "–", "num");
+    const size = cell(tr, z.stored ? Math.max(1, Math.round(z.size / 1024)) + " KB" : "Shared", "num");
+    if (!z.stored) size.title = "Not kept: there are enough zips of this problem. Download gives one of those.";
     cell(tr, new Date(z.created_at).toLocaleString(undefined, { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }));
     const button = document.createElement("button");
     button.className = "chip";
@@ -289,7 +295,7 @@ function renderGroups() {
   }
   const table = document.createElement("table");
   const head = table.createTHead().insertRow();
-  for (const label of ["Zips", "Players", "Quests", "Problem", "Last seen", "Error", ""]) {
+  for (const label of ["Zips", "Players", "Quest", "Problem", "Last seen", "Error", ""]) {
     const th = document.createElement("th");
     th.textContent = label;
     head.append(th);
@@ -299,7 +305,8 @@ function renderGroups() {
     const tr = body.insertRow();
     cell(tr, String(g.zips), "num");
     cell(tr, String(g.players), "num");
-    cell(tr, String(g.quests), "num");
+    cell(tr, g.quest ? (names[g.quest] || "Quest") + " (" + g.quest + ")" + (g.step === null ? "" : " · " + g.sequence + "/" + g.step)
+      : g.quests ? g.quests + (g.quests === 1 ? " quest" : " quests") : "No quest", "name");
     cell(tr, g.kinds.map(k => KIND_LABELS[k] || k).join(", ") || "–");
     cell(tr, new Date(g.latest).toLocaleString());
     cell(tr, g.example, "error").title = g.group;
@@ -333,9 +340,11 @@ async function loadGroups() {
   const list = document.getElementById("zip-list");
   const quest = document.getElementById("zip-quest").value.trim();
   const kind = document.getElementById("zip-kind").value;
+  const mtr = document.getElementById("zip-mtr").value.trim();
   const params = new URLSearchParams();
   if (quest) params.set("quest", quest);
   if (kind) params.set("kind", kind);
+  if (mtr) params.set("mtr", mtr);
   list.className = "empty muted";
   list.textContent = "Loading…";
   document.getElementById("zip-more").hidden = true;
@@ -344,6 +353,7 @@ async function loadGroups() {
     zipTotal = null;
     showZipCount();
     renderGroups();
+    loadNames(groups.map(g => g.quest).filter(Boolean), () => { if (byError) renderGroups(); });
   } catch (e) {
     if (e.message !== "unauthorized") list.textContent = "Could not load the errors (" + e.message + ").";
   }
@@ -367,11 +377,13 @@ async function loadZips(more = false) {
   const quest = document.getElementById("zip-quest").value.trim();
   const code = document.getElementById("zip-code").value.trim().toUpperCase();
   const kind = document.getElementById("zip-kind").value;
+  const mtr = document.getElementById("zip-mtr").value.trim();
   const params = new URLSearchParams();
   if (code) params.set("code", code);
   else {
     if (quest) params.set("quest", quest);
     if (kind) params.set("kind", kind);
+    if (mtr) params.set("mtr", mtr);
     if (group) params.set("group", group);
     if (more && nextPage) params.set("before", nextPage);
   }
@@ -463,7 +475,8 @@ if (token) loadZips();
 async function load() {
   const summary = document.getElementById("summary");
   try {
-    const reply = await fetch("/v2/status");
+    const [reply, all] = await Promise.all([fetch("/v2/status"),
+      fetch("/v2/quests").then(async r => r.ok ? (await r.json()).quests : []).catch(() => [])]);
     if (!reply.ok) throw new Error(String(reply.status));
     const { at, quests } = await reply.json();
     const cutoff = Date.now() - RECENT_DAYS * DAY;
@@ -475,8 +488,12 @@ async function load() {
       if (result) rows.push({ quest, s, group: result[0], reason: result[1] });
     }
     rows.sort((a, b) => (b.s.lastProblemAt ?? b.s.lastReportAt ?? 0) - (a.s.lastProblemAt ?? a.s.lastReportAt ?? 0));
-    summary.textContent = rows.length + " quests with reports · data from " + new Date(at).toLocaleString() +
+    summary.textContent = rows.length + (all.length ? " of " + all.length : "") + " quests with reports · data from " + new Date(at).toLocaleString() +
       " (refreshes every 10 minutes)";
+    const none = { worked: 0, total: 0, recentProblems: 0, lastReportAt: null };
+    for (const quest of all.filter(q => !(q in quests)).sort((a, b) => a.localeCompare(b, "en", { numeric: true }))) {
+      rows.push({ quest, s: none, group: "review", reason: "No reports yet" });
+    }
     render();
     loadNames(rows.map(r => r.quest));
   } catch (e) {

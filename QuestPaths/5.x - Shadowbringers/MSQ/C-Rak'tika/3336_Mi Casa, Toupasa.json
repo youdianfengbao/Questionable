@@ -9,25 +9,11 @@
     },
     {
       "Sequence": 1,
-      "TerritoryId": 817,
-      "Steps": [
-        {
-          "DataId": 1029242,
-          "Position": [122.697754, -8.781986, -891.4168],
-          "InteractionType": "Interact"
-        }
-      ]
+      "Steps": []
     },
     {
       "Sequence": 2,
-      "TerritoryId": 817,
-      "Steps": [
-        {
-          "DataId": 2010218,
-          "Position": [220.17236, 12.436096, -711.9707],
-          "InteractionType": "Interact"
-        }
-      ]
+      "Steps": []
     },
     {
       "Sequence": 3,
@@ -35,7 +21,6 @@
       "Steps": [
         {
           "DataId": 2010218,
-          "Position": [220.17236, 12.436096, -711.9707],
           "InteractionType": "Interact",
           "Comment": "Retry point",
           "SkipConditions": {
@@ -45,75 +30,27 @@
           }
         },
         {
-          "Position": [182.27933, 1.2180231, -794.6802],
-          "InteractionType": "Jump",
-          "JumpDestination": {
-            "Position": [176.54279, 0.4118718, -831.1932]
-          },
-          "Comment": "vnav workaround: straight walk; From the 1.x path (straight walk); MappingTheRealm can't leave the navmesh",
-          "SkipConditions": {
-            "StepIf": {
-              "NewMappingTheRealm": true
-            }
-          }
+          "Position": [190.7, 1.2180231, -779],
+          "InteractionType": "WalkTo",
+          "Comment": "Stay clear of the statues, they make you drop the stone"
         },
         {
-          "Position": [176.54279, 0.4118718, -831.1932],
-          "InteractionType": "Jump",
-          "JumpDestination": {
-            "Position": [170.7773, -8.781983, -864.8363]
-          },
-          "Comment": "vnav workaround: straight walk; From the 1.x path (straight walk); MappingTheRealm can't leave the navmesh",
-          "SkipConditions": {
-            "StepIf": {
-              "NewMappingTheRealm": true
-            }
-          }
+          "Position": [180, 1.2180231, -800],
+          "InteractionType": "WalkTo"
         },
         {
-          "Position": [104.804436, -8.781986, -852.4725],
-          "InteractionType": "Jump",
-          "JumpDestination": {
-            "Position": [104.83191, -8.781986, -882.98535]
-          },
-          "Comment": "vnav workaround: straight walk; From the 1.x path (straight walk); MappingTheRealm can't leave the navmesh",
-          "SkipConditions": {
-            "StepIf": {
-              "NewMappingTheRealm": true
-            }
-          }
-        },
-        {
-          "Position": [104.83191, -8.781986, -882.98535],
-          "InteractionType": "Jump",
-          "JumpDestination": {
-            "Position": [115.43445, -7.400635, -895.4757],
-            "StopDistance": 2.5
-          },
-          "Comment": "vnav workaround: straight walk; From the 1.x path (straight walk); MappingTheRealm can't leave the navmesh",
-          "SkipConditions": {
-            "StepIf": {
-              "NewMappingTheRealm": true
-            }
-          }
+          "Position": [92, -8.781985, -852],
+          "InteractionType": "WalkTo"
         },
         {
           "DataId": 2010217,
-          "Position": [115.43445, -7.400635, -895.4757],
           "InteractionType": "Interact"
         }
       ]
     },
     {
       "Sequence": 255,
-      "TerritoryId": 817,
-      "Steps": [
-        {
-          "DataId": 1029242,
-          "Position": [122.697754, -8.781986, -891.4168],
-          "InteractionType": "CompleteQuest"
-        }
-      ]
+      "Steps": []
     }
   ]
 }

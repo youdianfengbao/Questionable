@@ -76,12 +76,15 @@ public sealed class QuestSelectionControllerTests
     }
 
     [Theory]
-    [InlineData((int)EAutomationType.SingleQuestB, true, false, 357)]
-    [InlineData((int)EAutomationType.SingleQuestB, true, true, 1121)]
-    [InlineData((int)EAutomationType.SingleQuestB, false, false, 1121)]
-    [InlineData((int)EAutomationType.Automatic, true, false, 1121)]
-    public void SingleQuest_StaysUntilTurnedIn(int automation, bool accepted, bool collecting, ushort expected)
+    [InlineData((int)EAutomationType.SingleQuestB, true, false, false, 357)]
+    [InlineData((int)EAutomationType.SingleQuestB, true, false, true, 357)]
+    [InlineData((int)EAutomationType.SingleQuestB, true, true, false, 1121)]
+    [InlineData((int)EAutomationType.SingleQuestB, false, false, false, 1121)]
+    [InlineData((int)EAutomationType.Automatic, true, false, false, 1121)]
+    public void SingleQuest_StaysUntilTurnedIn(int automation, bool accepted, bool collecting, bool hidden, ushort expected)
     {
+        if (hidden)
+            _state.Hidden.Add(new QuestId(357));
         if (collecting)
             _state.Collecting.Add(new QuestId(357));
         _state.Current = new QuestReference(new QuestId(1121), 7, MainScenarioQuestState.Available);
@@ -461,22 +464,6 @@ public sealed class QuestSelectionControllerTests
     [InlineData(50, true, true, false)]
     public void LevelStop_WaitsWhileBusy(int level, bool running, bool busy, bool expected) =>
         Assert.Equal(expected, QuestSelectionController.IsLevelStopDue(level, 50, running, busy));
-
-    private static QuestStep Start(uint territory) => new(EInteractionType.AcceptQuest, 1, null, territory);
-
-    [Theory]
-    [InlineData(145u, 140u, true)]
-    [InlineData(128u, 129u, true)]
-    [InlineData(140u, 140u, true)]
-    [InlineData(140u, 129u, false)]
-    [InlineData(140u, 145u, false)]
-    public void ClassQuestDetour_FreeWhenNoExtraTrip(uint classTerritory, uint nextTerritory, bool expected) =>
-        Assert.Equal(expected,
-            QuestSelectionController.IsFreeClassQuestDetour(Start(classTerritory), 145, Start(nextTerritory)));
-
-    [Fact]
-    public void ClassQuestDetour_FreeAnywhereInThisCity() =>
-        Assert.True(QuestSelectionController.IsFreeClassQuestDetour(Start(128), 129, null));
 
     [Theory]
     [InlineData(128u, 129u, true)]

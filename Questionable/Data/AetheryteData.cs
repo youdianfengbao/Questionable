@@ -1,5 +1,7 @@
 ﻿using System.Collections.ObjectModel;
 using Lumina.Excel.Sheets;
+using Questionable.Model.Common.Converter;
+using Questionable.Model.Questing.Converter;
 namespace Questionable.Data;
 
 [RegisterSingleton]
@@ -26,6 +28,12 @@ internal sealed class AetheryteData
     }
 
     public ReadOnlyDictionary<EAetheryteLocation, Vector3> Locations { get; } = OrderedLocations.AsReadOnly<EAetheryteLocation, Vector3>();
+    public static string NameOf(EAetheryteLocation location) =>
+        AetheryteConverter.Values.TryGetValue(location, out string? name) ||
+        AethernetShardConverter.Values.TryGetValue(location, out name)
+            ? name
+            : location.ToString();
+
     public static OrderedDictionary<EAetheryteLocation, Vector3> OrderedLocations { get; } =
         new OrderedDictionary<EAetheryteLocation, Vector3>
             {
@@ -285,7 +293,7 @@ internal sealed class AetheryteData
                 { EAetheryteLocation.HeritageFoundElectropeStrike, new(-219.53156f, 32.913696f, 120.77515f) },
                 { EAetheryteLocation.LivingMemoryLeynodeMnemo, new(-0.22894287f, 57.175537f, 796.9634f) },
                 { EAetheryteLocation.LivingMemoryLeynodePyro, new(657.98413f, 28.976807f, -284.01617f) },
-                { EAetheryteLocation.LivingMemoryLeynodeAero, new(-255.26825f, 59.433838f, -397.6654f) }
+                { EAetheryteLocation.LivingMemoryLeynodeAero, new(-255.26825f, 59.433838f, -397.6654f) },
             };
     public static List<EAetheryteLocation> Aetherytes
     {

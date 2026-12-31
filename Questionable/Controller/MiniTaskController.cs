@@ -172,7 +172,8 @@ internal abstract class MiniTaskController<T> : IDisposable
                 return;
 
             case ETaskResult.RetryStep:
-                _logger.LogInformation("{Task} → {Result}, clearing queue and retrying current step",
+            case ETaskResult.RestartSequence:
+                _logger.LogInformation("{Task} → {Result}, clearing queue",
                     _taskQueue.CurrentTaskExecutor.CurrentTask, result);
 
                 if (!CanStartNextTask())
@@ -186,7 +187,11 @@ internal abstract class MiniTaskController<T> : IDisposable
                     Stop("Task cancellation failed");
                     return;
                 }
-                if (CanStartNextTask())
+                if (!CanStartNextTask())
+                    return;
+                if (result == ETaskResult.RestartSequence)
+                    OnRestartSequence();
+                else
                     OnRetryStep();
                 return;
 
@@ -277,7 +282,8 @@ internal abstract class MiniTaskController<T> : IDisposable
             : _LF("Could not complete '{0}': {1}.", task, reason);
         _chatGui.PrintError(
             InChat(_LF("{0} Please check /xllog for more details.", msg)), CommandHandler.MessageTag, CommandHandler.TagColor);
-        OnErrorShown(new ProblemEventArgs(ErrorKinds.Of(e), e.Message, task.ToString()));
+        OnErrorShown(new ProblemEventArgs(ErrorKinds.FromMessage(e.Message), e.Message, task.ToString(),
+            MappingTheRealmIpc.FailureCode(e), (task as Steps.Movement.Travel.Task)?.TerritoryId));
         return msg;
     }
 
@@ -303,6 +309,11 @@ internal abstract class MiniTaskController<T> : IDisposable
 
     protected virtual void OnNextStep(ILastTask task)
     {
+    }
+
+    protected virtual void OnRestartSequence()
+    {
+        Stop("RestartSequence not supported");
     }
 
     protected virtual void OnRetryStep()
@@ -360,12 +371,10 @@ internal abstract class MiniTaskController<T> : IDisposable
         if (_taskQueue.AllTasksComplete)
             return;
 
+        // A redo here would cancel MappingTheRealm's route while it retries the teleport itself.
         if (_taskQueue.CurrentTaskExecutor is QuestBattle.WaitForExitExecutor
-            or Duty.StartAutoDutyExecutor)
-            return;
-
-        // A redo would cancel the route while MappingTheRealm 1.2.3.4 retries the teleport itself.
-        if (_taskQueue.CurrentTaskExecutor is Steps.Movement.Travel.Executor && MappingTheRealmIpc.ReplacesVnavmesh)
+            or Duty.StartAutoDutyExecutor
+            or Steps.Movement.Travel.Executor)
             return;
 
         if (!CanStartNextTask())

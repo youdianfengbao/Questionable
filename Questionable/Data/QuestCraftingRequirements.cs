@@ -8,6 +8,29 @@ internal static class QuestCraftingRequirements
             .Select(x => x.ItemId)
             .ToHashSet();
 
+    internal const uint GearItemLevel = 5;
+
+    // Equipped slot -> ItemUICategory (Head, Body, Hands, Legs, Feet).
+    private static readonly (int Slot, uint Category)[] GearSlots = [(2, 34), (3, 35), (4, 37), (6, 36), (7, 38)];
+
+    internal static IReadOnlyList<(uint ItemId, int Count)> GetCostItems(IEnumerable<(string Instruction, uint Value)> symbols)
+    {
+        List<(string Instruction, uint Value)> all = symbols.ToList();
+        int count = (int)all.FirstOrDefault(x => string.Equals(x.Instruction, "COST_USE_ATMA", StringComparison.Ordinal)).Value;
+        return count == 0
+            ? []
+            : [.. all.Where(x => x.Instruction.StartsWith("COST_ITEM_ATMA_", StringComparison.Ordinal)).Select(x => (x.Value, count))];
+    }
+
+    internal static bool ChecksWornGear(IEnumerable<(string Instruction, uint Value)> symbols) =>
+        symbols.Any(x => string.Equals(x.Instruction, "HOW_TO_EQUIP", StringComparison.Ordinal));
+
+    internal static IEnumerable<uint> LowGearSlots(Func<int, uint> itemLevel) =>
+        GearSlots.Where(x => itemLevel(x.Slot) < GearItemLevel).Select(x => x.Category);
+
+    internal static bool IsSlotFine(uint category, Func<int, uint> itemLevel) =>
+        GearSlots.Any(x => x.Category == category && itemLevel(x.Slot) >= GearItemLevel);
+
     internal static IReadOnlyList<CraftingItem> GetItems(ElementId questId) =>
         questId is QuestId && Items.TryGetValue(questId.Value, out var items) ? items : [];
 

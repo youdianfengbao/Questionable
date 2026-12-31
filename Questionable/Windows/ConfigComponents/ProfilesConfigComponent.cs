@@ -24,13 +24,13 @@ internal sealed class ProfilesConfigComponent
     {
         ImGui.TextWrapped(_L("A profile lets a character use different settings. It only stores what you change while editing it; everything else follows the default settings."));
 
-        using (QstWidgets.TitledCard(_L("Edit a profile")))
+        using (QstWidgets.Section(_L("Edit a profile")))
             DrawEditedProfile();
-        using (QstWidgets.TitledCard(_L("New profile")))
+        using (QstWidgets.Section(_L("New profile")))
             DrawCreateProfile();
-        using (QstWidgets.TitledCard(_L("Characters")))
+        using (QstWidgets.Section(_L("Characters")))
             DrawCharacters();
-        using (QstWidgets.TitledCard(_L("Shared settings")))
+        using (QstWidgets.Section(_L("Shared settings")))
             DrawShare();
     }
 
@@ -59,7 +59,7 @@ internal sealed class ProfilesConfigComponent
         {
             uint bit = 1u << i;
             bool ticked = (settings.ShareCategories & bit) != 0;
-            if (ImGui.Checkbox(labels[i] + "###ShareCategory" + i, ref ticked))
+            if (Widgets.Check(labels[i], ref ticked))
             {
                 settings.ShareCategories = ticked ? settings.ShareCategories | bit : settings.ShareCategories & ~bit;
                 Save();
@@ -87,7 +87,7 @@ internal sealed class ProfilesConfigComponent
             () => Configuration.ActiveProfileName ?? DefaultLabel,
             name =>
             {
-                if (name == DefaultLabel)
+                if (string.Equals(name, DefaultLabel, StringComparison.Ordinal))
                     Configuration.ClearActiveProfile();
                 else
                     Configuration.ActivateProfile(name);
@@ -146,12 +146,6 @@ internal sealed class ProfilesConfigComponent
 
     private void DrawCharacters()
     {
-        if (ProfileController.CurrentContentId is not { } currentId)
-        {
-            ImGui.TextDisabled(_L("Log in to pick a profile for your character."));
-            return;
-        }
-
         if (autoRetainer.IsReady() && DateTime.Now - _loadedAt > TimeSpan.FromSeconds(2))
         {
             _characters = autoRetainer.GetCharacters();
@@ -160,6 +154,12 @@ internal sealed class ProfilesConfigComponent
 
         if (!autoRetainer.IsReady() || _characters.Count == 0)
         {
+            if (ProfileController.CurrentContentId is not { } currentId)
+            {
+                ImGui.TextDisabled(_L("Log in to pick a profile for your character."));
+                return;
+            }
+
             ImGui.TextWrapped(!autoRetainer.IsReady()
                 ? _L("Install and enable AutoRetainer to see all your characters and quest on several in a row.")
                 : _L("AutoRetainer has no characters yet. Log in to each character once while AutoRetainer is enabled."));
@@ -170,12 +170,12 @@ internal sealed class ProfilesConfigComponent
         // Wrapping at the full width pushes the help marker past the card edge.
         using (ImRaii.TextWrapPos(ImGui.GetCursorPosX() + Widgets.Available - ImGui.GetFrameHeight() - ImGui.GetStyle().ItemSpacing.X))
             ImGui.TextUnformatted(_L("Tick characters to quest on them in a row. Start on a ticked one; when its run ends, Questionable moves to the next. Each uses its own profile and stop conditions."));
-        ImGuiComponents.HelpMarker(_L("The run-end commands on the Stopping page run for every character; logging out or closing the game only happens after the last one."));
-        DrawSwitch(_L("Stop at duties without Duty Support"),
+        Genesis.Widgets.HelpMarker(_L("The run-end commands on the Stopping page run for every character; logging out or closing the game only happens after the last one."));
+        DrawCheck(_L("Stop at duties without Duty Support"),
             () => Configuration.Characters.StopAtGroupDuties,
             value => Configuration.Characters.StopAtGroupDuties = value,
             _L("Only while questing through the character list. For duties such as Thornmarch: each character stops there and the list moves on to the next, so you can run them together later. Applies even if the duty could be run unsynced."));
-        DrawSwitch(_L("Quest window stop buttons end the whole list"),
+        DrawCheck(_L("Quest window stop buttons end the whole list"),
             () => Configuration.Characters.StopButtonsEndList,
             value => Configuration.Characters.StopButtonsEndList = value,
             _L("Only while questing through the character list. A stop you arm in the quest window (after this quest, after the next accept, before the next zone trip, after attuning) normally ends just this character and the list moves on. With this on, the list ends there."));
@@ -198,18 +198,23 @@ internal sealed class ProfilesConfigComponent
 
     private void DrawTable(List<(string ContentId, string Name)> characters, bool canTick)
     {
-        using var table = ImRaii.Table("Characters", canTick ? 3 : 2,
+        using var table = ImRaii.Table("Characters", canTick ? 4 : 2,
             ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.SizingStretchProp,
             new Vector2(Widgets.Available, 0));
         if (!table)
             return;
 
         if (canTick)
+        {
             ImGui.TableSetupColumn("##Ticked", ImGuiTableColumnFlags.WidthFixed, ImGui.GetFrameHeight());
+            ImGui.TableSetupColumn("##LogIn", ImGuiTableColumnFlags.WidthFixed, ImGui.GetFrameHeight());
+        }
+
         ImGui.TableSetupColumn(_L("Character"));
         ImGui.TableSetupColumn(_L("Profile"), ImGuiTableColumnFlags.WidthFixed, 170 * ImGuiHelpers.GlobalScale);
         ImGui.TableHeadersRow();
 
+        bool canLogIn = canTick && characterRun.CanLogIn;
         string[] profiles = ProfileNames();
         if (canTick && characters.Count > 1)
             DrawAllRow(characters, profiles);
@@ -224,7 +229,7 @@ internal sealed class ProfilesConfigComponent
                 ImGui.TableNextColumn();
                 ulong numericId = ulong.Parse(contentId, CultureInfo.InvariantCulture);
                 bool ticked = Configuration.Characters.EnabledIds.Contains(numericId);
-                if (ImGui.Checkbox("##Ticked", ref ticked))
+                if (QstWidgets.TickBox("Ticked", ref ticked))
                 {
                     if (ticked)
                         Configuration.Characters.EnabledIds.Add(numericId);
@@ -232,11 +237,15 @@ internal sealed class ProfilesConfigComponent
                         Configuration.Characters.EnabledIds.Remove(numericId);
                     Save();
                 }
+
+                ImGui.TableNextColumn();
+                if (!string.Equals(contentId, ProfileController.CurrentContentId, StringComparison.Ordinal))
+                    DrawLogIn(numericId, canLogIn);
             }
 
             ImGui.TableNextColumn();
             ImGui.AlignTextToFramePadding();
-            if (contentId == ProfileController.CurrentContentId)
+            if (string.Equals(contentId, ProfileController.CurrentContentId, StringComparison.Ordinal))
                 ImGui.TextColored(QstTheme.Accent, name);
             else
                 ImGui.TextUnformatted(name);
@@ -249,11 +258,25 @@ internal sealed class ProfilesConfigComponent
             if (ImGui.Combo("##Profile", ref index, profiles, profiles.Length))
             {
                 Configuration.AssignProfile(contentId, index == 0 ? null : profiles[index]);
-                if (contentId == ProfileController.CurrentContentId)
+                if (string.Equals(contentId, ProfileController.CurrentContentId, StringComparison.Ordinal))
                     Configuration.ActivateForCharacter(contentId);
                 Save();
             }
         }
+    }
+
+    private void DrawLogIn(ulong contentId, bool canLogIn)
+    {
+        using (ImRaii.Disabled(!canLogIn))
+        {
+            if (ImGuiComponentsLocal.IconButton(FontAwesomeIcon.SignInAlt, new Vector2(ImGui.GetFrameHeight())))
+                characterRun.LogIn(_characters.First(x => x.ContentId == contentId));
+        }
+
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            QstWidgets.Tooltip(canLogIn ? _L("Log in to this character.")
+                : !characterRun.HasLifestream ? _L("Lifestream is needed to switch characters.")
+                : _L("Only works at the title screen, or in game while you're not questing, fighting or in a duty."));
     }
 
     private void DrawResult(ulong contentId)
@@ -283,8 +306,8 @@ internal sealed class ProfilesConfigComponent
 
         ImGui.TableNextColumn();
         List<ulong> ids = [.. characters.Select(x => ulong.Parse(x.ContentId, CultureInfo.InvariantCulture))];
-        bool all = ids.All(Configuration.Characters.EnabledIds.Contains);
-        if (ImGui.Checkbox("##Ticked", ref all))
+        bool all = ids.TrueForAll(Configuration.Characters.EnabledIds.Contains);
+        if (QstWidgets.TickBox("Ticked", ref all))
         {
             Configuration.Characters.EnabledIds.RemoveAll(ids.Contains);
             if (all)
@@ -292,6 +315,7 @@ internal sealed class ProfilesConfigComponent
             Save();
         }
 
+        ImGui.TableNextColumn();
         ImGui.TableNextColumn();
         ImGui.AlignTextToFramePadding();
         ImGui.TextColored(QstTheme.TextMuted, _L("All characters"));
@@ -305,12 +329,12 @@ internal sealed class ProfilesConfigComponent
 
         foreach (string profile in profiles)
         {
-            if (!ImGui.Selectable(profile, picked.Length == 1 && picked[0] == profile))
+            if (!ImGui.Selectable(profile, picked.Length == 1 && string.Equals(picked[0], profile, StringComparison.Ordinal)))
                 continue;
 
             foreach ((string contentId, _) in characters)
-                Configuration.AssignProfile(contentId, profile == DefaultLabel ? null : profile);
-            if (ProfileController.CurrentContentId is { } current && characters.Any(x => x.ContentId == current))
+                Configuration.AssignProfile(contentId, string.Equals(profile, DefaultLabel, StringComparison.Ordinal) ? null : profile);
+            if (ProfileController.CurrentContentId is { } current && characters.Exists(x => string.Equals(x.ContentId, current, StringComparison.Ordinal)))
                 Configuration.ActivateForCharacter(current);
             Save();
         }
@@ -321,6 +345,6 @@ internal sealed class ProfilesConfigComponent
     private bool IsAvailableName(string name)
     {
         string trimmed = name.Trim();
-        return trimmed.Length > 0 && trimmed != DefaultLabel && !Configuration.Profiles.ContainsKey(trimmed);
+        return trimmed.Length > 0 && !string.Equals(trimmed, DefaultLabel, StringComparison.Ordinal) && !Configuration.Profiles.ContainsKey(trimmed);
     }
 }

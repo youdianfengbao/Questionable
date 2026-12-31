@@ -15,6 +15,18 @@ namespace Questionable.Controller.Steps.Interactions;
 
 internal static class Interact
 {
+    // Quest pick-ups here wait forever on the marker check; every path had to turn it off.
+    private static readonly HashSet<uint> NoOfferMarkerZones =
+    [
+        212, // The Waking Sands
+        351, // The Rising Stones
+    ];
+
+    internal static bool SkipsMarkerCheck(QuestStep step) =>
+        step.TargetTerritoryId != null ||
+        (step.InteractionType == EInteractionType.AcceptQuest && NoOfferMarkerZones.Contains(step.TerritoryId)) ||
+        step.SkipConditions is { StepIf.Never: true } || step.InteractionType == EInteractionType.PurchaseItem || step.DataId == 1052475;
+
     internal static Job SelectQuestJob(IReadOnlyList<Job> acceptableJobs, Configuration configuration,
         EAlliedSociety alliedSociety, bool isCrafter, bool isGatherer)
     {
@@ -52,6 +64,15 @@ internal static class Interact
         return back != Job.ADV && back != current && acceptableJobs.Contains(back) ? back : null;
     }
 
+    internal static Job? HandJob(IReadOnlyList<Job> questJobs, bool preferCraft, Configuration configuration)
+    {
+        if (!questJobs.All(x => x is >= Job.CRP and <= Job.FSH))
+            return null;
+
+        bool craft = questJobs.Any(x => IsKind(x, crafter: true)) && (preferCraft || !questJobs.Any(x => IsKind(x, crafter: false)));
+        return craft ? configuration.General.CraftingJob : configuration.General.GatheringJob;
+    }
+
     // The setting's default reads "Same as preferred combat job".
     internal static Job SocietyJob(bool lowest, Job setting, Func<Job> lowestJob, Func<Job> combatJob) =>
         lowest ? lowestJob() : setting == Job.ADV ? combatJob() : setting;
@@ -69,9 +90,6 @@ internal static class Interact
     internal static bool IsKind(Job job, bool crafter) =>
         crafter ? job is >= Job.CRP and <= Job.CUL : job is Job.MIN or Job.BTN or Job.FSH;
 
-    internal static Job LowestCombatJob(IEnumerable<Job> acceptableJobs, Func<Job, short> level, Func<Job, bool> canEquip) =>
-        acceptableJobs.Where(x => x is not (>= Job.CRP and <= Job.FSH) && canEquip(x)).OrderBy(level).FirstOrDefault();
-
     internal const int MaxUnmountTries = 3;
 
     internal static bool ShouldUnmount(bool mounted, bool isGatheringPoint, int tries) =>
@@ -83,6 +101,9 @@ internal static class Interact
     {
         public IEnumerable<ITask> CreateAllTasks(Quest quest, QuestSequence sequence, QuestStep step)
         {
+            if (FieldZone.IsEntrance(step))
+                yield break;
+
             if (step.InteractionType is EInteractionType.AcceptQuest or EInteractionType.CompleteQuest
                 or EInteractionType.SinglePlayerDuty)
             {
@@ -151,12 +172,12 @@ internal static class Interact
                 step.DataId.Value,
                 quest,
                 step.InteractionType,
-                step.TargetTerritoryId != null ||
-                step.SkipConditions is { StepIf.Never: true } || step.InteractionType == EInteractionType.PurchaseItem || step.DataId == 1052475,
+                SkipsMarkerCheck(step),
                 step.PickUpItemId,
                 step.TaxiStandId,
                 step.SkipConditions?.StepIf,
-                step.CompletionQuestVariablesFlags);
+                step.CompletionQuestVariablesFlags,
+                Travel.Leads(sequence, step) ? step.Position : null);
         }
     }
 
@@ -169,10 +190,11 @@ internal static class Interact
         uint? PickUpItemId = null,
         uint? TaxiStandId = null,
         SkipStepConditions? SkipConditions = null,
-        List<QuestWorkValue?>? CompletionFlags = null,
-        bool MovedCloser = false) : ITask
+        IList<QuestWorkValue?>? CompletionFlags = null,
+        Vector3? LeadsFrom = null,
+        bool WentBack = false) : ITask
     {
-        public List<QuestWorkValue?> CompletionFlags { get; } = CompletionFlags ?? [];
+        public IList<QuestWorkValue?> CompletionFlags { get; } = CompletionFlags ?? [];
 
         public bool HasCompletionFlags { get; } =
             Quest != null &&
@@ -195,17 +217,18 @@ internal static class Interact
         ILogger<Executor> logger,
         IQuestGameState gameState,
         TaskToastClassifier toastClassifier,
-        IClientState clientState,
-        IDataManager dataManager)
+        IDataManager dataManager,
+        IClientState clientState)
         : TaskExecutor<Task>, IConditionChangeAware, IToastAware, IExtraTaskCreator
     {
         private static readonly TimeSpan RefusalWindow = TimeSpan.FromSeconds(2);
-        private const float CloseRange = 2f;
         private const int MaxBusyTries = 15;
 
         private DateTime _continueAt = DateTime.MinValue;
         private DateTime? _triggeredAt;
+        private DateTime? _untargetableSince;
         private bool _tooFar;
+        private bool _walking;
         private bool _bagsFull;
         private int _busyTries;
         private string? _refused;
@@ -229,13 +252,10 @@ internal static class Interact
             if (_bagsFull)
                 throw new NeedsPlayerException(_LE("Your inventory is full, so the game cancelled the quest event. Make room, then start Questionable again."));
 
-            if (_tooFar && MappingTheRealmIpc.ReplacesVnavmesh)
-                throw new TaskException(_LE("Too far away to interact with {0}", Task.DataId));
-
-            // MappingTheRealm can stop at the edge of the game's range.
+            // The character can run on after the trip, mostly while it dismounts (801).
             if (_tooFar)
-                return Task.MovedCloser
-                    ? throw new TaskException(_LE("Still too far away to interact with {0}, even after moving within {1} yalms", Task.DataId, CloseRange))
+                return Task.WentBack
+                    ? throw new TaskException(_LE("Too far away to interact with {0}", Task.DataId))
                     : ETaskResult.CreateNewTasks;
 
             if (_refused != null)
@@ -252,6 +272,12 @@ internal static class Interact
             if (gameObject == null)
                 return ETaskResult.StillRunning;
 
+            if (_walking || HasLeft(Task.LeadsFrom, gameObject.Position))
+            {
+                logger.LogInformation("{DataId} is already walking", Task.DataId);
+                return ETaskResult.TaskComplete;
+            }
+
             if (SwitchToAcceptJob() is { } acceptResult)
                 return acceptResult;
 
@@ -259,6 +285,14 @@ internal static class Interact
                 return questJobResult;
 
             bool isTargetable = gameObject.IsTargetable;
+            _untargetableSince = isTargetable ? null : _untargetableSince ?? DateTime.Now;
+            if (_untargetableSince is { } since && AttuneNearby.GivesUpOn(Task, DateTime.Now - since))
+            {
+                logger.LogInformation("Can't talk to {DataId} right now, leaving it for later", Task.DataId);
+                AttuneNearby.SkipForNow(Task.DataId);
+                return ETaskResult.RetryStep;
+            }
+
             bool hasAnyMarker = HasAnyMarker(gameObject);
             if (!isTargetable || !hasAnyMarker)
             {
@@ -274,13 +308,7 @@ internal static class Interact
             if (mounted && !isGatheringPoint && condition[ConditionFlag.InFlight])
             {
                 if (_landingTries++ >= 20)
-                {
-                    if (MappingTheRealmIpc.ReplacesVnavmesh)
-                        throw new TaskException(_LE("Couldn't land next to {0}", Task.DataId));
-
-                    logger.LogWarning("Still flying near {DataId} after trying to land, travelling to it again", Task.DataId);
-                    return ETaskResult.RetryStep;
-                }
+                    throw new TaskException(_LE("Couldn't land next to {0}", Task.DataId));
 
                 gameFunctions.Unmount();
                 _continueAt = DateTime.Now.AddSeconds(0.5);
@@ -315,6 +343,12 @@ internal static class Interact
             TriggerInteraction(gameObject);
             return ETaskResult.StillRunning;
         }
+
+        public IEnumerable<ITask> CreateExtraTasks() => GoBack(Task, clientState.TerritoryType,
+            gameFunctions.FindObjectByDataId(Task.DataId)?.Position);
+
+        internal static ITask[] GoBack(Task task, uint territoryId, Vector3? target) =>
+            [new Travel.Task(territoryId, target, task.DataId), task with { WentBack = true }];
 
         // The fall after a mid-air dismount sets neither jumping condition.
         private static unsafe bool IsFalling()
@@ -433,7 +467,7 @@ internal static class Interact
                     .ThenByDescending(x => jobGearSets.Where(v => v.ClassJob.Equals(x)).Select(v => (int)v.Level).DefaultIfEmpty().Max())
                     .ThenByDescending(x => jobGearSets.Where(v => v.ClassJob.Equals(x)).Select(v => (int)v.ItemLevel).DefaultIfEmpty().Max())];
                 string acceptableJobsText = string.Join(',', acceptableJobs);
-                if (acceptableJobsText != _loggedAcceptableJobs)
+                if (!string.Equals(acceptableJobsText, _loggedAcceptableJobs, StringComparison.Ordinal))
                 {
                     _loggedAcceptableJobs = acceptableJobsText;
                     logger.LogInformation("{QuestId} acceptableJobs: {AcceptableJobs}", Task.Quest.Id, acceptableJobsText);
@@ -447,14 +481,16 @@ internal static class Interact
 
                 Job playerJob = (Job)player.ClassJob.Value.RowId;
                 bool lowest = configuration.General.SocietyLowestJob;
-                Func<Job> combatJob = () => classJobUtils.LookupConfiguredJob(EExtendedClassJob.ConfiguredCombatJob);
+                bool preferCraft = configuration.Advanced.NamazuPreferCraft;
+                Func<Job> combatJob = () => classJobUtils.LookupConfiguredJob(EExtendedClassJob.ConfiguredCombatJob, Task.Quest.Info.Level);
                 Job? societySwitch = SocietyJobSwitch(acceptableJobs, playerJob, Task.Quest.Info.AlliedSociety,
+                    HandJob(Task.Quest.Info.ClassJobs, preferCraft, configuration) ??
                     SocietyJob(lowest, configuration.General.SocietyCombatJob,
-                        () => LowestCombatJob(acceptableJobs, gameState.GetClassJobLevel, ClassJobUtils.CanEquip), combatJob),
+                        () => ClassJobUtils.LowestCombatJob(acceptableJobs, gameState.GetClassJobLevel, ClassJobUtils.CanEquip,
+                            configuration.General.SocietyDamageFirst), combatJob),
                     lowest, combatJob);
                 bool needsCombat = jobGearSets.Count > 0 &&
                     NeedsCombatJob(playerJob, acceptableJobs, Task.Quest.Info.AlliedSociety);
-                bool preferCraft = configuration.Advanced.NamazuPreferCraft;
                 bool namazuSwitch = WrongNamazuKind(playerJob, acceptableJobs, Task.Quest.Info.AlliedSociety, preferCraft);
                 if (!acceptableJobs.Contains(playerJob) || societySwitch != null || needsCombat || namazuSwitch)
                 {
@@ -463,8 +499,13 @@ internal static class Interact
                     if (namazuSwitch)
                         acceptableJobs = [.. acceptableJobs.Where(x => IsKind(x, preferCraft))];
                     Job firstJob = acceptableJobs[0];
-                    Job candidate = societySwitch ?? SelectQuestJob(acceptableJobs, configuration,
-                        Task.Quest.Info.AlliedSociety, firstJob.IsCrafter(), firstJob.IsGatherer());
+                    Job lowestJob = configuration.General.LowestCombatJob
+                        ? ClassJobUtils.LowestQuestJob(acceptableJobs, Task.Quest.Info.Level, gameState.GetClassJobLevel, ClassJobUtils.CanEquip)
+                        : Job.ADV;
+                    Job candidate = societySwitch ?? (lowestJob != Job.ADV
+                        ? lowestJob
+                        : SelectQuestJob(acceptableJobs, configuration,
+                            Task.Quest.Info.AlliedSociety, firstJob.IsCrafter(), firstJob.IsGatherer()));
                     if (ClassJobUtils.ClassToJobStone(candidate) is (Job job, ushort item))
                     {
                         _unequipItem = item;
@@ -525,7 +566,8 @@ internal static class Interact
 
         public void OnConditionChange(ConditionFlag flag, bool value)
         {
-            if (ProgressContext != null && (ProgressContext.WasInterrupted() || ProgressContext.WasSuccessful()))
+            // WasSuccessful can already be true here; returning on it lets a late toast undo a talk that started (3211).
+            if (ProgressContext != null && ProgressContext.WasInterrupted())
                 return;
 
             logger.LogDebug("Condition change: {Flag} = {Value}", flag, value);
@@ -551,6 +593,8 @@ internal static class Interact
                 logger.LogInformation("Too far away to interact with {DataId}", Task.DataId);
                 _tooFar = true;
             }
+            else if (Task.LeadsFrom != null && toastClassifier.IsWalking(message.TextValue))
+                _walking = true;
             // A refused interaction still reports success, so it passed for done (2902).
             else if (toastClassifier.IsBusy(message.TextValue))
             {
@@ -570,17 +614,19 @@ internal static class Interact
             return false;
         }
 
-        public IEnumerable<ITask> CreateExtraTasks() =>
-        [
-            new Travel.Task(clientState.TerritoryType, gameFunctions.FindObjectByDataId(Task.DataId)?.Position, Task.DataId,
-                CloseRange),
-            Task with { MovedCloser = true },
-        ];
+        // Other NPCs can stand up to 9 off their spot (4358, 5199).
+        internal static bool HasLeft(Vector3? spot, Vector3 npc) => spot is { } at && Vector3.Distance(at, npc) > 10;
 
         internal static bool IsRefusal(bool triggered, DateTime? triggeredAt, DateTime now) =>
             triggered && triggeredAt is { } at && now - at <= RefusalWindow;
 
         public override bool ShouldInterruptOnDamage() => true;
+
+        // A pull does no damage, so no hit starts the fight (848).
+        public override bool WasInterrupted() =>
+            FightsFirst(_tooFar, condition[ConditionFlag.InCombat]) || base.WasInterrupted();
+
+        internal static bool FightsFirst(bool tooFar, bool inCombat) => tooFar && inCombat;
 
         protected override bool Start()
         {
@@ -589,6 +635,8 @@ internal static class Interact
             _unmountTries = 0;
             _busyTries = 0;
             _refused = null;
+            _walking = false;
+            _untargetableSince = null;
             _landingTries = 0;
             _reportedStillMounted = false;
 
@@ -636,20 +684,14 @@ internal static class Interact
             _continueAt = DateTime.Now.AddSeconds(0.5);
         }
 
-        private unsafe bool HasAnyMarker(IGameObject gameObject)
-        {
-            if (Task.SkipMarkerCheck || gameObject.ObjectKind != ObjectKind.EventNpc)
-                return true;
-
-            GameObject* gameObjectStruct = (GameObject*)gameObject.Address;
-            return gameObjectStruct->NamePlateIconId != 0;
-        }
+        private bool HasAnyMarker(IGameObject gameObject) =>
+            Task.SkipMarkerCheck || gameObject.ObjectKind != ObjectKind.EventNpc || GameFunctions.HasIcon(gameObject);
 
         private enum EInteractionState
         {
             None,
             Triggered,
-            Confirmed
+            Confirmed,
         }
     }
 }

@@ -9,14 +9,7 @@
     },
     {
       "Sequence": 1,
-      "TerritoryId": 958,
-      "Steps": [
-        {
-          "DataId": 1040634,
-          "Position": [190.26465, 10.5, -630.2129],
-          "InteractionType": "Interact"
-        }
-      ]
+      "Steps": []
     },
     {
       "Sequence": 2,
@@ -24,75 +17,14 @@
       "Steps": [
         {
           "DataId": 2012377,
-          "Position": [189.10498, 10.482849, -668.9708],
-          "InteractionType": "Interact",
-          "DialogueChoices": [
-            {
-              "Type": "YesNo",
-              "Prompt": "TEXT_AKTKZD008_04232_SYSTEM04232_Q1_000_001",
-              "Yes": true,
-              "$": "This prompt is only shown if you fail the first attempt"
-            }
-          ]
-        },
-        {
-          "DataId": 1040635,
-          "Position": [148.87286, 10.5, -674.6158],
-          "StopDistance": 50,
-          "InteractionType": "WaitForNpcAtPosition",
-          "NpcWaitDistance": 3
-        },
-        {
-          "DataId": 1040635,
-          "Position": [100.27427, 10.5, -668.4484],
-          "StopDistance": 50,
-          "InteractionType": "WaitForNpcAtPosition",
-          "NpcWaitDistance": 3
-        },
-        {
-          "DataId": 1040635,
-          "Position": [55.128044, 10.799999, -632.78925],
-          "StopDistance": 50,
-          "Mount": false,
-          "InteractionType": "WaitForNpcAtPosition",
-          "NpcWaitDistance": 3
-        },
-        {
-          "DataId": 1040635,
-          "Position": [42.153065, 10.8, -625.0765],
-          "StopDistance": 50,
-          "Mount": false,
-          "InteractionType": "WaitForNpcAtPosition",
-          "NpcWaitDistance": 3
-        },
-        {
-          "DataId": 1040635,
-          "Position": [60.43399, 10.799999, -600.4008],
-          "StopDistance": 50,
-          "Mount": false,
-          "InteractionType": "WaitForNpcAtPosition",
-          "NpcWaitDistance": 3
-        },
-        {
-          "DataId": 1040635,
-          "Position": [55.30184, 10.8, -598.927],
-          "StopDistance": 50,
-          "Mount": false,
-          "InteractionType": "WaitForNpcAtPosition",
-          "NpcWaitDistance": 3
-        },
-        {
-          "Position": [43.088688, 10.8, -617.3753],
-          "Mount": false,
-          "InteractionType": "WalkTo",
-          "DelaySecondsAtStart": 8
+          "InteractionType": "Interact"
         },
         {
           "DataId": 1040635,
           "Position": [21.752983, 10.5, -589.2936],
-          "StopDistance": 50,
+          "StopDistance": 65,
           "Mount": false,
-          "InteractionType": "WaitForNpcAtPosition"
+          "InteractionType": "WalkTo"
         },
         {
           "DataId": 1040636,
@@ -105,35 +37,19 @@
     },
     {
       "Sequence": 3,
-      "TerritoryId": 958,
-      "Steps": [
-        {
-          "Position": [-18.56067, 10.5, -530.3922],
-          "InteractionType": "Combat",
-          "EnemySpawnType": "AutoOnEnterArea",
-          "KillEnemyDataIds": [
-            14101
-          ]
-        }
-      ]
+      "Position": [-18.56067, 10.5, -530.3922],
+      "Steps": []
     },
     {
       "Sequence": 4,
-      "TerritoryId": 958,
-      "Steps": [
+      "DialogueChoices": [
         {
-          "DataId": 1040637,
-          "Position": [-16.525574, 10.5, -532.15845],
-          "InteractionType": "Interact",
-          "DialogueChoices": [
-            {
-              "Type": "List",
-              "Prompt": "TEXT_AKTKZD008_04232_Q1_000_000",
-              "Answer": "TEXT_AKTKZD008_04232_A1_000_002"
-            }
-          ]
+          "Type": "List",
+          "Prompt": "TEXT_AKTKZD008_04232_Q1_000_000",
+          "Answer": "TEXT_AKTKZD008_04232_A1_000_002"
         }
-      ]
+      ],
+      "Steps": []
     },
     {
       "Sequence": 255,

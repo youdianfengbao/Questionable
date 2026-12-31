@@ -9,25 +9,11 @@
     },
     {
       "Sequence": 1,
-      "TerritoryId": 156,
-      "Steps": [
-        {
-          "DataId": 1006557,
-          "Position": [1.4190674, -158.5813, 1.3274536],
-          "InteractionType": "Interact"
-        }
-      ]
+      "Steps": []
     },
     {
       "Sequence": 2,
-      "TerritoryId": 131,
-      "Steps": [
-        {
-          "DataId": 1004093,
-          "Position": [-25.162231, 12.200003, 110.795654],
-          "InteractionType": "Interact"
-        }
-      ]
+      "Steps": []
     },
     {
       "Sequence": 3,
@@ -35,127 +21,48 @@
       "Steps": [
         {
           "DataId": 1006530,
-          "Position": [21.927185, 20.746975, -682.06305],
           "InteractionType": "Interact",
-          "TargetTerritoryId": 156,
-          "DialogueChoices": [
-            {
-              "Type": "YesNo",
-              "Prompt": "TEXT_GAIUSC605_01005_Q1_000_000",
-              "Yes": true
-            }
-          ]
+          "TargetTerritoryId": 156
         },
         {
           "DataId": 1006557,
-          "Position": [1.4190674, -158.5813, 1.3274536],
           "InteractionType": "Interact"
         }
       ]
     },
     {
       "Sequence": 4,
-      "TerritoryId": 156,
-      "Steps": [
-        {
-          "DataId": 1006559,
-          "Position": [-57.724915, 3.7940114, -636.68274],
-          "InteractionType": "Interact"
-        }
-      ]
+      "Steps": []
     },
     {
       "Sequence": 5,
-      "TerritoryId": 156,
-      "Steps": [
-        {
-          "Position": [-159.67096, 2.7818115, -634.4776],
-          "InteractionType": "Jump",
-          "JumpDestination": {
-            "Position": [-169.94295, 13.794385, -610.4647]
-          },
-          "Comment": "vnav workaround: straight walk; From the 1.x path (straight walk); MappingTheRealm can't leave the navmesh. Camp Revenant's Toll (top)",
-          "SkipConditions": {
-            "StepIf": {
-              "NewMappingTheRealm": true
-            }
-          }
-        },
-        {
-          "Position": [-169.3748, 13.709051, -610.729],
-          "InteractionType": "WalkTo"
-        }
-      ]
+      "Position": [-169.3748, 13.709051, -610.729],
+      "Steps": []
     },
     {
       "Sequence": 6,
-      "TerritoryId": 156,
-      "Steps": [
-        {
-          "Position": [-169.3748, 13.709051, -610.729],
-          "InteractionType": "Jump",
-          "JumpDestination": {
-            "Position": [-183.43071, -2.638534, -595.8602]
-          },
-          "Comment": "vnav workaround: straight walk; From the 1.x path (straight walk); MappingTheRealm can't leave the navmesh",
-          "SkipConditions": {
-            "StepIf": {
-              "NewMappingTheRealm": true
-            }
-          }
-        },
-        {
-          "Position": [-227.08566, 13.4605465, -670.02313],
-          "InteractionType": "WalkTo"
-        }
-      ]
+      "Position": [-227.08566, 13.4605465, -670.02313],
+      "Steps": []
     },
     {
       "Sequence": 7,
-      "TerritoryId": 156,
-      "Steps": [
-        {
-          "Position": [-65.40249, 2.9154358, -634.5249],
-          "InteractionType": "WalkTo"
-        }
-      ]
+      "Position": [-65.40249, 2.9154358, -634.5249],
+      "Steps": []
     },
     {
       "Sequence": 8,
-      "TerritoryId": 156,
-      "Steps": [
-        {
-          "DataId": 1006559,
-          "Position": [-57.724915, 3.7940114, -636.68274],
-          "InteractionType": "Interact"
-        }
-      ]
+      "Steps": []
     },
     {
       "Sequence": 9,
-      "TerritoryId": 156,
-      "Steps": [
-        {
-          "DataId": 1006561,
-          "Position": [-59.31189, 3.32667, -637.7814],
-          "InteractionType": "Emote",
-          "Emote": "welcome"
-        }
-      ]
+      "Steps": []
     },
     {
       "Sequence": 10,
-      "TerritoryId": 156,
-      "Steps": [
-        {
-          "DataId": 1006560,
-          "Position": [-60.135864, 3.1014364, -641.3519],
-          "InteractionType": "SinglePlayerDuty",
-          "SinglePlayerDutyOptions": {
-            "Enabled": true
-          }
-        }
-      ]
+      "SinglePlayerDutyOptions": {
+        "Enabled": true
+      },
+      "Steps": []
     },
     {
       "Sequence": 255,

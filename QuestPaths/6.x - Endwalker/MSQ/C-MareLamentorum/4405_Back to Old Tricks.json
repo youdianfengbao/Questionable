@@ -9,14 +9,7 @@
     },
     {
       "Sequence": 1,
-      "TerritoryId": 959,
-      "Steps": [
-        {
-          "DataId": 2012184,
-          "Position": [73.83838, -133.07397, -512.2606],
-          "InteractionType": "Interact"
-        }
-      ]
+      "Steps": []
     },
     {
       "Sequence": 2,
@@ -24,7 +17,6 @@
       "Steps": [
         {
           "DataId": 2012185,
-          "Position": [-5.416992, -49.05786, -269.24548],
           "InteractionType": "Interact",
           "Comment": "Follow Urianger"
         }
@@ -36,51 +28,20 @@
       "Steps": [
         {
           "DataId": 2012185,
-          "Position": [-5.416992, -49.05786, -269.24548],
           "InteractionType": "Interact",
           "SkipConditions": {
             "StepIf": {
               "NotTargetable": true
             }
           },
-          "DialogueChoices": [
-            {
-              "Type": "YesNo",
-              "Prompt": "TEXT_AKTKMC107_04405_Q1_000_043",
-              "Yes": true
-            }
-          ],
           "Comment": "retry point"
-        },
-        {
-          "Position": [-6.025082, -28.32315, -215.77702],
-          "Mount": false,
-          "InteractionType": "WalkTo",
-          "DelaySecondsAtStart": 2
-        },
-        {
-          "DataId": 1038933,
-          "Position": [15.536669, -7.1210613, -177.33519],
-          "StopDistance": 100,
-          "Mount": false,
-          "InteractionType": "WaitForNpcAtPosition",
-          "NpcWaitDistance": 3
-        },
-        {
-          "DataId": 1038933,
-          "Position": [-22.370995, 14.627041, -132.87657],
-          "StopDistance": 100,
-          "Mount": false,
-          "InteractionType": "WaitForNpcAtPosition",
-          "NpcWaitDistance": 3
         },
         {
           "DataId": 1038933,
           "Position": [1.7508065, 46.95068, -69.89246],
-          "StopDistance": 100,
+          "StopDistance": 65,
           "Mount": false,
-          "InteractionType": "WaitForNpcAtPosition",
-          "NpcWaitDistance": 3
+          "InteractionType": "WalkTo"
         },
         {
           "Position": [48.261765, 74.98867, -32.961533],
@@ -92,14 +53,7 @@
     },
     {
       "Sequence": 255,
-      "TerritoryId": 959,
-      "Steps": [
-        {
-          "DataId": 1038935,
-          "Position": [68.5282, 75.72459, -23.51416],
-          "InteractionType": "CompleteQuest"
-        }
-      ]
+      "Steps": []
     }
   ]
 }

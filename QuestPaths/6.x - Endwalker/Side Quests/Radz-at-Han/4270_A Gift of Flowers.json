@@ -8,51 +8,25 @@
     },
     {
       "Sequence": 1,
-      "TerritoryId": 963,
-      "Steps": [
-        {
-          "DataId": 1041152,
-          "Position": [-100.02289, 13.999934, 157.97656],
-          "InteractionType": "Interact"
-        }
-      ]
+      "Steps": []
     },
     {
       "Sequence": 2,
-      "TerritoryId": 963,
-      "Steps": [
+      "DialogueChoices": [
         {
           "DataId": 2012395,
-          "Position": [-108.20172, 14.877502, 156.20654],
-          "InteractionType": "Interact",
-          "DialogueChoices": [
-            {
-              "Type": "List",
-              "Prompt": "TEXT_AKTKZF015_04270_Q1_000_000",
-              "Answer": "TEXT_AKTKZF015_04270_A1_000_002"
-            }
-          ],
-          "CompletionQuestVariablesFlags": [null,64,null,null,null,null]
+          "Type": "List",
+          "Prompt": "TEXT_AKTKZF015_04270_Q1_000_000",
+          "Answer": "TEXT_AKTKZF015_04270_A1_000_002"
         },
         {
           "DataId": 2012396,
-          "Position": [-106.126526, 15.0911255, 154.49756],
-          "InteractionType": "Interact",
-          "DialogueChoices": [
-            {
-              "Type": "List",
-              "Prompt": "TEXT_AKTKZF015_04270_Q1_000_000",
-              "Answer": "TEXT_AKTKZF015_04270_A1_000_001"
-            }
-          ],
-          "CompletionQuestVariablesFlags": [null,32,null,null,null,null]
-        },
-        {
-          "DataId": 1041152,
-          "Position": [-100.02289, 13.999934, 157.97656],
-          "InteractionType": "Interact"
+          "Type": "List",
+          "Prompt": "TEXT_AKTKZF015_04270_Q1_000_000",
+          "Answer": "TEXT_AKTKZF015_04270_A1_000_001"
         }
-      ]
+      ],
+      "Steps": []
     },
     {
       "Sequence": 255,

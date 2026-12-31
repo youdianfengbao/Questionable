@@ -6,57 +6,17 @@
   "QuestSequence": [
     {
       "Sequence": 0,
-      "TerritoryId": 133,
-      "Steps": [
-        {
-          "InteractionType": "SwitchClass",
-          "TargetClass": "Conjurer"
-        },
-        {
-          "DataId": 1000692,
-          "Position": [-258.8083, -5.7735243, -27.267883],
-          "InteractionType": "AcceptQuest"
-        }
-      ]
+      "Steps": []
     },
     {
       "Sequence": 1,
-      "TerritoryId": 148,
-      "Steps": [
-        {
-          "DataId": 1007850,
-          "Position": [-271.87, 19.663366, 97.42883],
-          "InteractionType": "SinglePlayerDuty",
-          "SinglePlayerDutyOptions": { "Enabled": true }
-        }
-      ]
+      "SinglePlayerDutyOptions": { "Enabled": true },
+      "Steps": []
     },
     {
       "Sequence": 255,
-      "TerritoryId": 153,
-      "Steps": [
-        {
-          "Position": [-146.86935, 8.006159, 268.78055],
-          "InteractionType": "Jump",
-          "JumpDestination": {
-            "Position": [-137.77051, 7.7094107, 275.28036],
-            "DelaySeconds": 0.75
-          },
-          "Comment": "From the 1.x path (jump); MappingTheRealm can't jump",
-          "SkipConditions": {
-            "StepIf": {
-              "NewMappingTheRealm": true,
-              "Flying": "Unlocked"
-            }
-          }
-        },
-        {
-          "DataId": 1006751,
-          "Position": [-139.45221, 8.712891, 281.69678],
-          "InteractionType": "CompleteQuest",
-          "NextQuestId": 1080
-        }
-      ]
+      "NextQuestId": 1080,
+      "Steps": []
     }
   ]
 }

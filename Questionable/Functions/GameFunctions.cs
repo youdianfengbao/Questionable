@@ -1,7 +1,6 @@
 ﻿using System.Collections.ObjectModel;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
-using FFXIVClientStructs.FFXIV.Client.Game.Event;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using FFXIVClientStructs.FFXIV.Client.System.Input;
@@ -54,7 +53,10 @@ internal sealed unsafe partial class GameFunctions
     }
 
     public bool CanFly(ushort? mountId) =>
-        mountId is { } id && dataManager.GetExcelSheet<Mount>().GetRowOrDefault(id)?.IsFlying > 0;
+        mountId is { } id && dataManager.GetExcelSheet<Mount>().GetRowOrDefault(id) is { } mount && CanFly(mount);
+
+    // IsFlying is also set on the Sylph goobbue, which can't fly (1271).
+    internal static bool CanFly(Mount mount) => mount.FlyingCondition.RowId > 0;
 
     public bool IsQuestMount(ushort? mountId) =>
         mountId is { } id && dataManager.GetExcelSheet<Mount>().GetRowOrDefault(id)?.Order < 0;
@@ -141,12 +143,9 @@ internal sealed unsafe partial class GameFunctions
         return result != 7 && result > 0;
     }
 
-    public bool IsInInteractRange(IGameObject target) =>
-        objectTable[0] is { } player &&
-        EventFramework.Instance()->CheckInteractRange((GameObject*)player.Address, (GameObject*)target.Address, 1, false);
-
+    // The game aims a skill with range 0 at the player and never checks the target (3698).
     public bool IsOutOfSkillRange(IGameObject target, EAction action) =>
-        ((uint)action & 0x10000) == 0 && objectTable[0] is { } player &&
+        ((uint)action & 0x10000) == 0 && ActionManager.GetActionRange((uint)action) != 0 && objectTable[0] is { } player &&
         ActionManager.GetActionInRangeOrLoS(ActionManager.Instance()->GetAdjustedActionId((uint)action),
             (GameObject*)player.Address, (GameObject*)target.Address) is 562 or 566; // not in line of sight, not in range
 
@@ -473,6 +472,8 @@ internal sealed unsafe partial class GameFunctions
         return slots;
     }
 
+    internal static unsafe bool HasIcon(IGameObject npc) => ((GameObject*)npc.Address)->NamePlateIconId != 0;
+
     public static uint GetBaseId(IGameObject? obj)
     {
         if (obj == null)
@@ -501,6 +502,48 @@ internal sealed unsafe partial class GameFunctions
         return unlockedLinks;
     }
 
+    public string? MissingCostItems(ElementId questId)
+    {
+        if (questId is not QuestId id ||
+            dataManager.GetExcelSheet<Lumina.Excel.Sheets.Quest>().GetRowOrDefault(id.Value + 65536u) is not { } quest)
+            return null;
+
+        string missing = string.Join(", ", QuestCraftingRequirements.GetCostItems(Symbols(quest))
+            .Select(x => (x.ItemId, x.Count, Owned: Inventory.Count(x.ItemId)))
+            .Where(x => x.Owned < x.Count)
+            .Select(x => string.Create(CultureInfo.InvariantCulture,
+                $"{dataManager.GetExcelSheet<Item>().GetRowOrDefault(x.ItemId)?.Name.ExtractText()} ({x.Owned}/{x.Count})")));
+        return missing.Length > 0
+            ? _LF("'{0}' can't be turned in yet, you still need: {1}. Get them, then press Start.", quest.Name.ExtractText(), missing)
+            : null;
+    }
+
+    private static IEnumerable<(string Instruction, uint Value)> Symbols(Lumina.Excel.Sheets.Quest quest) =>
+        quest.QuestParams.Select(x => (x.ScriptInstruction.ExtractText(), x.ScriptArg));
+
+    private string LowGear(Lumina.Excel.Sheets.Quest quest)
+    {
+        if (InventoryManager.Instance() == null || !QuestCraftingRequirements.ChecksWornGear(Symbols(quest)))
+            return "";
+
+        return string.Join(", ", QuestCraftingRequirements.LowGearSlots(WornItemLevel)
+            .Select(x => dataManager.GetExcelSheet<ItemUICategory>().GetRowOrDefault(x)?.Name.ExtractText()));
+    }
+
+    private uint WornItemLevel(int slot)
+    {
+        InventoryManager* inventory = InventoryManager.Instance();
+        InventoryItem* item = inventory == null ? null : inventory->GetInventorySlot(InventoryType.EquippedItems, slot);
+        return item == null ? 0 : dataManager.GetExcelSheet<Item>().GetRowOrDefault(item->ItemId)?.LevelItem.RowId ?? 0;
+    }
+
+    public bool WearsEnough(ElementId questId, uint itemId) =>
+        questId is QuestId id &&
+        dataManager.GetExcelSheet<Lumina.Excel.Sheets.Quest>().GetRowOrDefault(id.Value + 65536u) is { } quest &&
+        QuestCraftingRequirements.ChecksWornGear(Symbols(quest)) &&
+        dataManager.GetExcelSheet<Item>().GetRowOrDefault(itemId) is { } item &&
+        QuestCraftingRequirements.IsSlotFine(item.ItemUICategory.RowId, WornItemLevel);
+
     // The game shows no event for a turn-in it won't take, so a retry only repeats it.
     public string? TurnInBlocker(ElementId questId)
     {
@@ -510,13 +553,16 @@ internal sealed unsafe partial class GameFunctions
 
         string name = quest.Name.ExtractText();
         // 100 is a placeholder in 101 dailies, and crafting materials are gone by the turn-in.
-        uint[] items = [.. QuestCraftingRequirements.GetRequiredItemIds(quest.QuestParams
-                .Select(x => (x.ScriptInstruction.ExtractText(), x.ScriptArg)))
+        uint[] items = [.. QuestCraftingRequirements.GetRequiredItemIds(Symbols(quest))
             .Where(x => x is > 100 and < 1_000_000)];
         if (items.Length > 0 && items.All(x => Inventory.Count(x, collectables: true, equipped: true) == 0))
             return _LF("'{0}' can't be turned in: you have no {1}. Get it, then press Start.", name,
                 string.Join(", ", items.Select(x => dataManager.GetExcelSheet<Item>().GetRowOrDefault(x)?.Name.ExtractText() ??
                                                     x.ToString(CultureInfo.InvariantCulture))));
+
+        if (LowGear(quest) is { Length: > 0 } low)
+            return _LF("'{0}' can't be turned in: it needs gear of item level {1} or higher here: {2}. Equip it, then press Start.",
+                name, QuestCraftingRequirements.GearItemLevel, low);
 
         bool givesItems = quest.Reward.Any(x => x.RowId > 0 && x.Is<Item>()) || quest.OptionalItemReward.Any(x => x.RowId > 0);
         InventoryManager* inventory = InventoryManager.Instance();

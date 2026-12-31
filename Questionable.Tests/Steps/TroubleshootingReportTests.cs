@@ -2,6 +2,7 @@
 using Microsoft.Extensions.Logging;
 using Questionable.Controller;
 using Questionable.Utils;
+using Questionable.Windows.QuestComponents;
 using Xunit;
 
 namespace Questionable.Tests.Steps;
@@ -192,9 +193,41 @@ public sealed class TroubleshootingReportTests
     }
 
     [Fact]
+    public void RecentLog_RepeatsKeepOneEntry()
+    {
+        using RecentLog log = new();
+        ILogger logger = log.CreateLogger("test");
+
+        logger.LogInformation("cause");
+        for (int i = 0; i < 50; ++i)
+        {
+            logger.LogWarning("lease cancelled");
+            logger.LogWarning("no next step");
+        }
+
+        logger.LogInformation("lease cancelled");
+
+        Assert.Equal([("cause", 1), ("lease cancelled", 50), ("no next step", 50), ("lease cancelled", 1)],
+            log.GetEntries().Select(x => (x.Message, x.Count)));
+    }
+
+    [Fact]
+    public void LongRepeat_ShowsCount()
+    {
+        string report = TroubleshootingReport.Build(new()
+        {
+            Log = [Line(5, new string('x', 500)) with { Count = 25 }, Line(1, "once")],
+            NowUtc = Now,
+        });
+
+        Assert.Contains("... (x25)\n", report, StringComparison.Ordinal);
+        Assert.EndsWith("INF once\n", report, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void DalamudLog_KeepsOnlyListedPlugins()
     {
-        const string log = "2026-11-25 22:00:00.000 +01:00 [INF] [vnavmesh] path a\n" +
+        const string log = "2026-11-25 22:00:00.000 +01:00 [INF] [Stylist] glamour\n" +
                            "2026-11-25 22:00:01.000 +01:00 [INF] [Wrath] other\n" +
                            "2026-11-25 22:00:02.000 +01:00 [ERR] [MappingTheRealm] failed\n" +
                            "   at Stack.Line()\n" +
@@ -208,14 +241,12 @@ public sealed class TroubleshootingReportTests
     [Fact]
     public void DalamudLog_DropsNoise()
     {
-        const string log = "2026-11-26 22:49:19.993 +01:00 [INF] [vnavmesh] Legacy mode is now enabled\n" +
-                           "2026-11-27 00:40:12.324 +01:00 [DBG] [vnavmesh] BGPart:\n" +
-                           "   part data\n" +
-                           "2026-11-27 00:40:13.000 +01:00 [DBG] [Questionable] [EzIPC Subscriber] Attempting to assign IPC method to X\n" +
-                           "2026-11-27 00:40:14.000 +01:00 [ERR] [vnavmesh] path failed\n";
+        const string log = "2026-11-27 00:40:13.000 +01:00 [DBG] [Questionable] [EzIPC Subscriber] Attempting to assign IPC method to X\n" +
+                           "   more\n" +
+                           "2026-11-27 00:40:14.000 +01:00 [ERR] [Questionable] path failed\n";
 
-        Assert.Equal(["2026-11-27 00:40:14.000 +01:00 [ERR] [vnavmesh] path failed"],
-            DalamudLog.Filter(log.Split('\n'), ["vnavmesh", "Questionable"]));
+        Assert.Equal(["2026-11-27 00:40:14.000 +01:00 [ERR] [Questionable] path failed"],
+            DalamudLog.Filter(log.Split('\n'), ["Questionable"]));
     }
 
     [Fact]
@@ -271,6 +302,35 @@ public sealed class TroubleshootingReportTests
     }
 
     [Fact]
+    public void DalamudLog_Since_DropsOlder()
+    {
+        string[] log =
+        [
+            "2026-12-28 09:59:59.000 +01:00 [ERR] [Questionable] old error",
+            "   at Old.Stack()",
+            "2026-12-28 09:59:59.000 +01:00 [INF] [LocalPlugin] Loading BossMod.dll",
+            "2026-12-28 10:00:00.000 +01:00 [INF] [Questionable] on time",
+            "2026-12-28 17:00:00.000 +08:00 [INF] [MappingTheRealm] same moment elsewhere",
+            "10:00:00.000 [INF] [Questionable] no date",
+        ];
+
+        List<string> kept = DalamudLog.Filter(log, ["Questionable", "MappingTheRealm"], null, ["BossMod"],
+            new(2026, 12, 28, 10, 0, 0, TimeSpan.FromHours(1)));
+
+        Assert.Equal([log[2], log[3], log[4], log[5]], kept);
+    }
+
+    [Fact]
+    public void Summary_HasMtrDetails()
+    {
+        string json = TroubleshootingReport.Json(new() { MtrVersion = "2.0.0.5", FailureCode = "NoRoute", TargetTerritory = 153 }, []);
+
+        Assert.Contains("\"mtrVersion\": \"2.0.0.5\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"failureCode\": \"NoRoute\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"targetTerritory\": 153", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void RecentLog_LinesKeepDebug()
     {
         using RecentLog log = new(x => x[(x.LastIndexOf('.') + 1)..]);
@@ -288,18 +348,39 @@ public sealed class TroubleshootingReportTests
     public void TravelSettings_OnlyListedRows()
     {
         const string json = """
-            {"$type": "X", "Version": 1, "UseMount": true, "MountId": 1, "MinRunDistance": 30,
-             "CharacterSettings": {"$type": "Y", "111": {"UseMount": false, "MaxWalkDistance": 9999}, "222": {"UseMount": true}}}
+            {"StayInZone": false, "UseMount": true, "MountId": 1, "MinRunDistance": 30, "ExcludedAetheryteIds": [222]}
             """;
 
-        string text = TroubleshootingReport.TravelSettings(json, "111");
+        string text = TroubleshootingReport.TravelSettings(json);
 
-        Assert.Contains("General:\n  UseMount: true\n  MountId: 1\n  MinRunDistance: 30\n", text, StringComparison.Ordinal);
-        Assert.Contains("This character:\n  UseMount: false\n  MaxWalkDistance: 9999\n", text, StringComparison.Ordinal);
+        Assert.Contains("settings\n  UseMount: true\n  MountId: 1\n  MinRunDistance: 30\n", text, StringComparison.Ordinal);
         Assert.DoesNotContain("222", text, StringComparison.Ordinal);
-        Assert.DoesNotContain("111", text, StringComparison.Ordinal);
-        Assert.DoesNotContain("Version", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("StayInZone", text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void FailedRoutes_NewestOwnTen()
+    {
+        IEnumerable<string> reports = Enumerable.Range(1, 12)
+            .Select(x => string.Create(CultureInfo.InvariantCulture, $"route report\nCaller: Questionable\nFrom: Alt Name {x};"))
+            .Prepend("route report\nCaller: AutoDuty\n");
+
+        string text = TroubleshootingReport.FailedRoutes(reports, ["Alt Name"])!;
+
+        Assert.DoesNotContain("AutoDuty", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Alt Name", text, StringComparison.Ordinal);
+        Assert.Contains("(hidden) 10;", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("(hidden) 11;", text, StringComparison.Ordinal);
+        Assert.Null(TroubleshootingReport.FailedRoutes([], []));
+    }
+
+    [Theory]
+    [InlineData("ABC123", true, "#mtr-reports")]
+    [InlineData(null, true, "#mtr-reports")]
+    [InlineData("ABC123", false, "#questionable-issues")]
+    [InlineData(null, false, "#questionable-issues")]
+    public void ErrorMessage_NamesForum(string? code, bool mtr, string forum) =>
+        Assert.Contains(forum, QuickAccessComponent.ErrorMessage(code, "file.zip", mtr), StringComparison.Ordinal);
 
     [Fact]
     public void ReportFile_HidesNames() =>

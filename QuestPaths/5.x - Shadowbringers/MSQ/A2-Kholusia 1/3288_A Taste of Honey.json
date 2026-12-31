@@ -9,171 +9,32 @@
     },
     {
       "Sequence": 1,
-      "TerritoryId": 820,
-      "Steps": [
-        {
-          "DataId": 1027575,
-          "Position": [59.128662, 83.00107, -70.08472],
-          "InteractionType": "Interact"
-        }
-      ]
+      "Steps": []
     },
     {
       "Sequence": 2,
-      "TerritoryId": 820,
-      "Steps": [
-        {
-          "DataId": 1027575,
-          "Position": [59.128662, 83.00107, -70.08472],
-          "InteractionType": "Interact",
-          "DialogueChoices": [
-            {
-              "Type": "List",
-              "Prompt": "TEXT_LUCKMA207_03288_Q1_000_041",
-              "Answer": "TEXT_LUCKMA207_03288_A1_000_042"
-            },
-            {
-              "Type": "List",
-              "Prompt": "TEXT_LUCKMA207_03288_Q2_000_052",
-              "Answer": "TEXT_LUCKMA207_03288_A2_000_054"
-            },
-            {
-              "Type": "YesNo",
-              "Prompt": "TEXT_LUCKMA207_03288_TISTABIE_000_060",
-              "Yes": true
-            }
-          ]
-        }
-      ]
+      "Steps": []
     },
     {
       "Sequence": 3,
-      "TerritoryId": 820,
-      "Steps": [
-        {
-          "DataId": 1027575,
-          "Position": [59.128662, 83.00107, -70.08472],
-          "InteractionType": "Interact",
-          "DialogueChoices": [
-            {
-              "Type": "List",
-              "Prompt": "TEXT_LUCKMA207_03288_Q1_000_041",
-              "Answer": "TEXT_LUCKMA207_03288_A1_000_042"
-            },
-            {
-              "Type": "List",
-              "Prompt": "TEXT_LUCKMA207_03288_Q2_000_052",
-              "Answer": "TEXT_LUCKMA207_03288_A2_000_054"
-            },
-            {
-              "Type": "YesNo",
-              "Prompt": "TEXT_LUCKMA207_03288_TISTABIE_000_060",
-              "Yes": true
-            }
-          ]
-        }
-      ]
+      "Steps": []
     },
     {
       "Sequence": 4,
-      "TerritoryId": 820,
-      "Steps": [
-        {
-          "DataId": 1027574,
-          "Position": [54.154175, 82.00165, -50.888855],
-          "InteractionType": "Interact"
-        }
-      ]
+      "Steps": []
     },
     {
       "Sequence": 5,
-      "TerritoryId": 820,
-      "Steps": [
-        {
-          "Position": [60.480736, 82.909546, -37.52441],
-          "InteractionType": "Jump",
-          "JumpDestination": {
-            "Position": [63.647987, 84.80449, -36.65881],
-            "DelaySeconds": 1.5
-          },
-          "Comment": "vnav workaround: straight walk; From the 1.x path (straight walk); MappingTheRealm can't leave the navmesh",
-          "SkipConditions": {
-            "StepIf": {
-              "NewMappingTheRealm": true
-            }
-          }
-        },
-        {
-          "Position": [63.647987, 84.80449, -36.65881],
-          "InteractionType": "Jump",
-          "JumpDestination": {
-            "Position": [65.76068, 86.70241, -39.688606],
-            "DelaySeconds": 1.5
-          },
-          "Comment": "vnav workaround: straight walk; From the 1.x path (straight walk); MappingTheRealm can't leave the navmesh",
-          "SkipConditions": {
-            "StepIf": {
-              "NewMappingTheRealm": true
-            }
-          }
-        },
-        {
-          "Position": [65.76068, 86.70241, -39.688606],
-          "InteractionType": "Jump",
-          "JumpDestination": {
-            "Position": [64.27692, 86.7024, -40.825073],
-            "DelaySeconds": 1.5
-          },
-          "Comment": "vnav workaround: straight walk; From the 1.x path (straight walk); MappingTheRealm can't leave the navmesh",
-          "SkipConditions": {
-            "StepIf": {
-              "NewMappingTheRealm": true
-            }
-          }
-        },
-        {
-          "Position": [64.27692, 86.7024, -40.825073],
-          "InteractionType": "Jump",
-          "JumpDestination": {
-            "Position": [61.212788, 86.7, -40.65704],
-            "StopDistance": 0.5,
-            "DelaySeconds": 1.5
-          },
-          "Comment": "vnav workaround: straight walk; From the 1.x path (straight walk); MappingTheRealm can't leave the navmesh",
-          "SkipConditions": {
-            "StepIf": {
-              "NewMappingTheRealm": true
-            }
-          }
-        },
-        {
-          "Position": [61.212788, 86.7, -40.65704],
-          "InteractionType": "Emote",
-          "Emote": "dance"
-        }
-      ]
+      "Position": [61.212788, 86.7, -40.65704],
+      "Steps": []
     },
     {
       "Sequence": 6,
-      "TerritoryId": 820,
-      "Steps": [
-        {
-          "DataId": 1027574,
-          "Position": [54.154175, 82.00165, -50.888855],
-          "InteractionType": "Interact"
-        }
-      ]
+      "Steps": []
     },
     {
       "Sequence": 255,
-      "TerritoryId": 820,
-      "Steps": [
-        {
-          "DataId": 1029830,
-          "Position": [28.396973, 82.78207, 26.5354],
-          "InteractionType": "CompleteQuest"
-        }
-      ]
+      "Steps": []
     }
   ]
 }

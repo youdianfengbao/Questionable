@@ -20,13 +20,13 @@ internal sealed class PluginConfigComponent
 
     private static readonly string[] NightmareXivMirrors =
     [
-        "https://raw.githubusercontent.com/NightmareXIV/MyDalamudPlugins/main/pluginmaster.json"
+        "https://raw.githubusercontent.com/NightmareXIV/MyDalamudPlugins/main/pluginmaster.json",
     ];
 
     private const string PunishRepositoryUrl = "https://love.puni.sh/ment.json";
     private static readonly string[] PunishMirrors =
     [
-        "https://puni.sh/api/plugins"
+        "https://puni.sh/api/plugins",
     ];
     private const string DalamudOfficialRepo = "https://kamori.goats.dev/Plugin/PluginMaster";
 
@@ -55,21 +55,11 @@ internal sealed class PluginConfigComponent
                 ECombatModule.WrathCombo,
                 new("Wrath Combo",
                     "WrathCombo",
-                    _L("Combat rotations (compatibility)"),
+                    _L("Combat rotations, instead of Boss Mod's"),
                     new("https://github.com/PunishXIV/WrathCombo"),
                     new(PunishRepositoryUrl),
                     "/wrath",
                     MirrorUrls: PunishMirrors)
-            },
-            {
-                ECombatModule.RotationSolverReborn,
-                new("Rotation Solver Reborn",
-                    "RotationSolver",
-                    _L("Combat rotations (compatibility)"),
-                    new("https://github.com/FFXIV-CombatReborn/RotationSolverReborn"),
-                    new(
-                        "https://raw.githubusercontent.com/FFXIV-CombatReborn/CombatRebornRepo/main/pluginmaster.json"),
-                    "/rsr")
             },
             {
                 ECombatModule.AEAssist,
@@ -78,23 +68,17 @@ internal sealed class PluginConfigComponent
                     "如果你希望使用 AEAssist，请自行寻找安装方式",
                     new("https://github.com/FFXIV-CombatReborn/AEAssist"),
                     null)
-            }
-
+            },
         }.AsReadOnly();
 
     private static readonly IReadOnlyList<PluginInfo> RequiredPlugins =
     [
-        new("vnavmesh",
-            "vnavmesh",
-            _L("vnavmesh 处理寻路、导航，负责将你的角色移动到下一个与任务相关的目的地。"),
-            new("https://github.com/awgil/ffxiv_navmesh/"),
-            new("https://puni.sh/api/repository/veyn"),
-            "/vnav"),
         new("MappingTheRealm",
             "MappingTheRealm",
             _L("Moving to quest objectives, in any zone"),
-            new("https://github.com/Knightmore/MappingTheRealm"),
-            new("https://puni.sh/api/repository/knightmore")),
+            new("https://github.com/PunishXIV/MappingTheRealm"),
+            new(PunishRepositoryUrl),
+            MirrorUrls: PunishMirrors),
         new("TextAdvance",
             "TextAdvance",
             _L("自动接受并交付任务，跳过过场动画和对话。"),
@@ -191,33 +175,31 @@ internal sealed class PluginConfigComponent
 
     public void DrawPage()
     {
-        using Genesis.Widgets.CardScope card = QstWidgets.TitledCard(_L("Plugins"));
+        using IDisposable section = QstWidgets.Section(_L("Plugins"));
         Draw(out bool allRequiredInstalled);
 
         ImGui.Spacing();
         if (allRequiredInstalled)
-            ImGui.TextColored(QstTheme.Success, _L("所有需要的插件都已安装"));
+            ImGui.TextColored(QstTheme.Accent, _L("All required plugins are installed."));
         else
             ImGui.TextColored(QstTheme.Danger, _L("缺少必需的插件，Questionable 可能无法正常工作。"));
     }
 
     public void Draw(out bool allRequiredInstalled, bool combatPicker = false)
     {
-        allRequiredInstalled = !HasMissingRequiredPlugins() && IsCombatPluginReady();
+        allRequiredInstalled = !HasMissingRequiredPlugins();
         if (combatPicker)
         {
             DrawCombatPicker();
             ImGui.Separator();
         }
 
-        DrawTable(CombatPlugins.GetValueOrDefault(_configuration.General.CombatModule),
-            Genesis.Widgets.Available);
+        DrawTable(Genesis.Widgets.Available);
     }
 
     internal void DrawCombatPicker()
     {
-        ECombatModule[] modules =
-            [ECombatModule.None, ECombatModule.BossMod, ECombatModule.WrathCombo, ECombatModule.RotationSolverReborn];
+        ECombatModule[] modules = [ECombatModule.None, ECombatModule.BossMod, ECombatModule.WrathCombo];
         string[] labels =
             [.. modules.Select(x => x == ECombatModule.None ? _L("None (fight yourself)") : CombatPlugins[x].DisplayName)];
         using (ImRaii.Disabled(_combatController.IsRunning))
@@ -233,7 +215,7 @@ internal sealed class PluginConfigComponent
                     _configuration.General.CombatModule = modules[i];
                     _pluginInterface.SavePluginConfig(_configuration);
                 }
-            }, _L("Questionable is built and tested with Boss Mod. Wrath Combo and Rotation Solver Reborn are there for compatibility and testing."));
+            }, _L("Questionable is built and tested with Boss Mod. Wrath Combo is there for compatibility and testing."));
         }
 
         if (!IsCombatPluginReady())
@@ -241,7 +223,7 @@ internal sealed class PluginConfigComponent
                 CombatPlugins[_configuration.General.CombatModule].DisplayName));
     }
 
-    private void DrawTable(PluginInfo? pickedCombat, float width)
+    private void DrawTable(float width)
     {
         using ImRaii.TableDisposable table = ImRaii.Table("Plugins", 3,
             ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.SizingStretchProp,
@@ -253,12 +235,12 @@ internal sealed class PluginConfigComponent
         ImGui.TableSetupColumn("##Plugin", ImGuiTableColumnFlags.WidthStretch);
         ImGui.TableSetupColumn("##Actions", ImGuiTableColumnFlags.WidthFixed);
 
-        DrawGroup(_L("Required"), RequiredPlugins, installAll: true);
-        DrawGroup(_L("Combat"), [.. CombatPlugins.Values.Where(x => !RequiredPlugins.Contains(x))], installAll: false, pickedCombat);
-        DrawGroup(_L("Optional"), _recommendedPlugins, installAll: false);
+        List<PluginInfo> required = RequiredWithCombat();
+        DrawGroup(_L("Required"), required, installAll: true);
+        DrawGroup(_L("Optional"), [.. CombatPlugins.Values.Except(required), .. _recommendedPlugins], installAll: false);
     }
 
-    private void DrawGroup(string label, IReadOnlyList<PluginInfo> plugins, bool installAll, PluginInfo? picked = null)
+    private void DrawGroup(string label, IReadOnlyList<PluginInfo> plugins, bool installAll)
     {
         ImGui.TableNextRow();
         ImGui.TableNextColumn();
@@ -275,24 +257,14 @@ internal sealed class PluginConfigComponent
         }
 
         foreach (PluginInfo plugin in plugins)
-            DrawRow(plugin, ReferenceEquals(plugin, picked));
+            DrawRow(plugin);
     }
 
-    private void DrawRow(PluginInfo plugin, bool picked = false)
+    private void DrawRow(PluginInfo plugin)
     {
         using ImRaii.IdDisposable id = ImRaii.PushId("plugin_" + plugin.DisplayName);
         IExposedPlugin? installedPlugin = FindInstalledPlugin(plugin, requireLoaded: false);
         bool isLoaded = installedPlugin is { IsLoaded: true };
-        if (installedPlugin != null && installedPlugin.InternalName.Equals("vnavmesh", StringComparison.Ordinal) &&
-            installedPlugin.Manifest.Author.Contains("AtmoOmen", StringComparison.Ordinal))
-            plugin = new(
-                plugin.DisplayName,
-                plugin.InternalName,
-                plugin.Details,
-                new("https://github.com/AtmoOmen/ffxiv_navmesh-cn"),
-                new("https://gh.atmoomen.top/DalamudPlugins/main/pluginmaster.json"),
-                plugin.ConfigCommand
-            );
 
         // CN: Boss Mod Reborn 顶替 Boss Mod 时，显示名与配置命令随之切换
         bool viaReborn = plugin.InternalName == "BossMod"
@@ -311,11 +283,6 @@ internal sealed class PluginConfigComponent
         ImGui.TextUnformatted(installedPlugin != null
             ? $"{displayName} v{installedPlugin.Version}"
             : displayName);
-        if (picked)
-        {
-            ImGui.SameLine();
-            QstWidgets.Chip(_L("In use"), QstTheme.Accent);
-        }
 
         if (installedPlugin != null && !isLoaded)
             ImGui.TextColored(QstTheme.Amber, _L("Installed but not loaded"));
@@ -341,7 +308,7 @@ internal sealed class PluginConfigComponent
         using (_pluginInterface.UiBuilder.IconFontFixedWidthHandle.Push())
         {
             ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(ok ? QstTheme.Success : QstTheme.Danger,
+            ImGui.TextColored(ok ? QstTheme.Accent : QstTheme.Danger,
                 (ok ? FontAwesomeIcon.Check : FontAwesomeIcon.Times).ToIconString());
         }
     }
@@ -369,24 +336,24 @@ internal sealed class PluginConfigComponent
         }
         else if (installedPlugin != null)
         {
-            if (ImGuiComponentsLocal.IconButtonWithText(FontAwesomeIcon.Plug, _L("Open installer")))
-                _pluginInterface.OpenPluginInstallerTo(PluginInstallerOpenKind.InstalledPlugins, plugin.DisplayName);
+            if (ImGuiComponentsLocal.IconButtonWithText(FontAwesomeIcon.Plug, _L("Enable")))
+                Enable(plugin);
         }
         else
             DrawInstallButtons(plugin);
     }
+
+    private void Enable(PluginInfo plugin)
+        => _ = Svc.Framework.RunOnFrameworkThread(() =>
+            _commandManager.ProcessCommand($"/xlenableplugin \"{plugin.InternalName}\""));
 
     public void InstallMissingPlugins()
         => _ = InstallMissingAsync();
 
     private async Task InstallMissingAsync()
     {
-        foreach (PluginInfo plugin in RequiredPlugins)
+        foreach (PluginInfo plugin in RequiredWithCombat())
             await TryInstallIfMissingAsync(plugin).ConfigureAwait(false);
-
-        ECombatModule combatModule = _configuration.General.CombatModule;
-        if (combatModule != ECombatModule.None)
-            await TryInstallIfMissingAsync(CombatPlugins[combatModule]).ConfigureAwait(false);
     }
 
     private async Task TryInstallIfMissingAsync(PluginInfo plugin)
@@ -397,7 +364,7 @@ internal sealed class PluginConfigComponent
 
         if (installed != null || IsPluginPresent(plugin.InternalName))
         {
-            _pluginInterface.OpenPluginInstallerTo(PluginInstallerOpenKind.InstalledPlugins, plugin.DisplayName);
+            Enable(plugin);
             return;
         }
 
@@ -411,30 +378,26 @@ internal sealed class PluginConfigComponent
         if (!EzThrottler.Throttle("MissingRequiredPlugins", 1000))
             return _missingRequired;
 
-        ECombatModule combatModule = _configuration.General.CombatModule;
-        IEnumerable<PluginInfo> required = combatModule == ECombatModule.None
-            ? RequiredPlugins
-            : RequiredPlugins.Append(CombatPlugins[combatModule]);
-        _missingRequired = string.Join(", ", required
-            .Distinct()
-            .Where(plugin => !IsLoadedOrStandIn(plugin))
+        _missingRequired = string.Join(", ", RequiredWithCombat()
+            .Where(plugin => FindInstalledPlugin(plugin, requireLoaded: true) == null)
             .Select(plugin => plugin.DisplayName));
         return _missingRequired;
     }
 
+    private List<PluginInfo> RequiredWithCombat()
+        => CombatPlugins.TryGetValue(_configuration.General.CombatModule, out PluginInfo? combat)
+            ? [.. RequiredPlugins.Union([combat])]
+            : [.. RequiredPlugins];
+
     private bool HasMissingRequiredPlugins()
-        => RequiredPlugins.Any(plugin => FindInstalledPlugin(plugin, requireLoaded: true) == null);
+        => RequiredWithCombat().Exists(plugin => FindInstalledPlugin(plugin, requireLoaded: true) == null);
 
     private bool IsCombatPluginReady()
     {
         ECombatModule combatModule = _configuration.General.CombatModule;
-        return combatModule == ECombatModule.None || IsLoadedOrStandIn(CombatPlugins[combatModule]);
+        return combatModule == ECombatModule.None ||
+               FindInstalledPlugin(CombatPlugins[combatModule], requireLoaded: true) != null;
     }
-
-    // Boss Mod Reborn answers Boss Mod's calls, so it stands in for Boss Mod.
-    private bool IsLoadedOrStandIn(PluginInfo plugin) =>
-        FindInstalledPlugin(plugin, requireLoaded: true) != null ||
-        plugin.InternalName == "BossMod" && Ipc.IsPluginLoaded("BossModReborn");
 
     private void DrawInstallButtons(PluginInfo plugin)
     {
@@ -497,7 +460,7 @@ internal sealed class PluginConfigComponent
             _chatGui.Print(_LF("{0} is already installed.", plugin.DisplayName), CommandHandler.MessageTag,
                 CommandHandler.TagColor);
             if (FindInstalledPlugin(plugin, requireLoaded: true) == null)
-                _pluginInterface.OpenPluginInstallerTo(PluginInstallerOpenKind.InstalledPlugins, plugin.DisplayName);
+                Enable(plugin);
             return;
         }
 
@@ -611,7 +574,7 @@ internal sealed class PluginConfigComponent
         object pluginManager = DalamudReflector.GetPluginManager();
         MethodInfo? installMethod = pluginManager.GetType()
             .GetMethods(BindingFlags.Instance | BindingFlags.Public)
-            .Where(method => method.Name == "InstallPluginAsync")
+            .Where(method => string.Equals(method.Name, "InstallPluginAsync", StringComparison.Ordinal))
             .OrderBy(method => method.GetParameters().Length)
             .FirstOrDefault();
         if (installMethod == null)
@@ -648,7 +611,7 @@ internal sealed class PluginConfigComponent
                     ? parameters[i].DefaultValue
                     : parameters[i].ParameterType.IsValueType
                         ? Activator.CreateInstance(parameters[i].ParameterType)
-                        : null
+                        : null,
             };
         }
 
@@ -734,7 +697,12 @@ internal sealed class PluginConfigComponent
             _logger.LogInformation("Removed leftover {Plugin} files at {Path}", internalName, pluginDir);
             return !Directory.Exists(pluginDir);
         }
-        catch (Exception e)
+        catch (IOException e)
+        {
+            _logger.LogWarning(e, "Could not remove leftover {Plugin} files at {Path}", internalName, pluginDir);
+            return false;
+        }
+        catch (UnauthorizedAccessException e)
         {
             _logger.LogWarning(e, "Could not remove leftover {Plugin} files at {Path}", internalName, pluginDir);
             return false;
@@ -752,7 +720,7 @@ internal sealed class PluginConfigComponent
                 DirectoryInfo info => info.FullName,
                 string path => path,
                 null => null,
-                _ => directory.GetFoP("FullName") as string
+                _ => directory.GetFoP("FullName") as string,
             };
             if (string.IsNullOrEmpty(root))
                 return null;

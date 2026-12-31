@@ -8,73 +8,21 @@
   "QuestSequence": [
     {
       "Sequence": 0,
-      "TerritoryId": 956,
-      "Steps": [
-        {
-          "DataId": 1041315,
-          "Position": [32.7555, -17.5304, -118.944],
-          "InteractionType": "AcceptQuest",
-          "DialogueChoices": [
-            {
-              "Type": "List",
-              "Prompt": "TEXT_AKTKZI006_04321_Q1_000_000",
-              "Answer": "TEXT_AKTKZI006_04321_A1_000_001"
-            }
-          ]
-        }
-      ]
+      "Steps": []
     },
     {
       "Sequence": 1,
-      "TerritoryId": 956,
-      "Steps": [
-        {
-          "DataId": 1041512,
-          "Position": [93.4661, -29.5304, 7.7484],
-          "InteractionType": "Interact"
-        }
-      ]
+      "Steps": []
     },
     {
       "Sequence": 2,
-      "TerritoryId": 956,
-      "Steps": [
-        {
-          "DataId": 2012497,
-          "Position": [-636.71326, -19.150085, -32.028687],
-          "Mount": false,
-          "InteractionType": "UseItem",
-          "ItemId": 2003310,
-          "DelaySecondsAtStart": 1
-        },
-        {
-          "DataId": 2012495,
-          "Position": [-613.3059, -19.150085, -56.717834],
-          "Mount": false,
-          "InteractionType": "UseItem",
-          "ItemId": 2003310,
-          "DelaySecondsAtStart": 1
-        },
-        {
-          "DataId": 2012496,
-          "Position": [-636.4386, -19.150085, -57.02301],
-          "Mount": false,
-          "InteractionType": "UseItem",
-          "ItemId": 2003310,
-          "DelaySecondsAtStart": 1
-        }
-      ]
+      "DelaySecondsAtStart": 1,
+      "Mount": false,
+      "Steps": []
     },
     {
       "Sequence": 3,
-      "TerritoryId": 956,
-      "Steps": [
-        {
-          "DataId": 1041512,
-          "Position": [93.4661, -29.5304, 7.7484],
-          "InteractionType": "Interact"
-        }
-      ]
+      "Steps": []
     },
     {
       "Sequence": 255,

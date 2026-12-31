@@ -21,8 +21,8 @@ internal sealed class QuestJournalComponent
 
     internal FilterOptions Filter { get; } = FilterOptions.From(configuration.Journal);
 
-    private bool _allOpen;
-    private bool _applyOpenState = true;
+    private bool _searching;
+    private bool _openAll;
     private int _resultCount;
 
     public void Draw()
@@ -40,25 +40,19 @@ internal sealed class QuestJournalComponent
             {
                 Filter.SearchText = string.Empty;
                 UpdateFilter();
-                _allOpen = false;
-                _applyOpenState = true;
             }
         }
 
-        ImGuiComponents.HelpMarker(_L("任务可以通过右键菜单单独或按组添加到优先任务列表中。"));
+        Genesis.Widgets.HelpMarker(_L("Right-click a quest or a group to add it to Priority Quests."));
 
         ImGui.SameLine();
         ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize("9999").X - ImGui.GetStyle().ItemSpacing.X);
-        if (ImGui.InputTextWithHint("##QuestSearch", _L("搜索任务和分类"), ref Filter.SearchText, 256))
-        {
-            var openAll = Filter.SearchText.Length > 1;
-            if (openAll != _allOpen)
-            {
-                _allOpen = openAll;
-                _applyOpenState = true;
-            }
+        if (ImGui.InputTextWithHint("##QuestSearch", _L("Search quests and categories"), ref Filter.SearchText, 256))
             UpdateFilter();
-        }
+
+        bool searching = Filter.SearchText.Length > 1;
+        _openAll = searching && (_openAll || !_searching);
+        _searching = searching;
 
         ImGui.SameLine();
         ImGui.SetNextItemWidth(ImGui.CalcTextSize("9999").X);
@@ -71,13 +65,14 @@ internal sealed class QuestJournalComponent
             if (!table)
                 return;
 
+            // Own ids, or everything the search opened stays open after it.
+            using ImRaii.IdDisposable id = ImRaii.PushId(searching ? "Search" : "Browse");
             foreach (FilteredSection section in _filteredSections)
                 DrawSection(section);
+            _openAll = false;
         }
         else
-            ImGui.Text(_L("没有任务或类别匹配您的搜索"));
-
-        _applyOpenState = false;
+            ImGui.Text(_L("No quest or category matches your search."));
     }
 
     private void DrawSection(FilteredSection section)
@@ -89,8 +84,8 @@ internal sealed class QuestJournalComponent
 
         JournalTable.BeginRow();
 
-        if (_applyOpenState)
-            ImGui.SetNextItemOpen(_allOpen, ImGuiCond.Always);
+        if (_openAll)
+            ImGui.SetNextItemOpen(true, ImGuiCond.Always);
         bool open;
         using (journalTable.WideName())
             open = ImGui.TreeNodeEx(section.Section.Name, ImGuiTreeNodeFlags.SpanFullWidth);
@@ -115,8 +110,8 @@ internal sealed class QuestJournalComponent
 
         JournalTable.BeginRow();
 
-        if (_applyOpenState)
-            ImGui.SetNextItemOpen(_allOpen, ImGuiCond.Always);
+        if (_openAll)
+            ImGui.SetNextItemOpen(true, ImGuiCond.Always);
         bool open;
         using (journalTable.WideName())
             open = ImGui.TreeNodeEx(category.Category.Name, ImGuiTreeNodeFlags.SpanFullWidth);
@@ -149,8 +144,8 @@ internal sealed class QuestJournalComponent
                 genreName = string.Create(CultureInfo.CurrentCulture, $"{genre.Genre.Name} ({redoIndex.Chapter.ChapterName})");
         }
 
-        if (_applyOpenState)
-            ImGui.SetNextItemOpen(_allOpen, ImGuiCond.Always);
+        if (_openAll)
+            ImGui.SetNextItemOpen(true, ImGuiCond.Always);
         bool open;
         using (journalTable.WideName())
             open = ImGui.TreeNodeEx(genreName, ImGuiTreeNodeFlags.SpanFullWidth);
@@ -322,7 +317,7 @@ internal sealed class QuestJournalComponent
     private bool IsQuestMatch(FilterOptions filter, IQuestInfo questInfo)
     {
         if (!string.IsNullOrEmpty(filter.SearchText) &&
-            !(questInfo.Name.Contains(filter.SearchText, StringComparison.CurrentCultureIgnoreCase) || questInfo.QuestId.ToString() == filter.SearchText))
+            !(questInfo.Name.Contains(filter.SearchText, StringComparison.CurrentCultureIgnoreCase) || string.Equals(questInfo.QuestId.ToString(), filter.SearchText, StringComparison.Ordinal)))
         {
             return false;
         }
@@ -402,7 +397,7 @@ internal sealed class QuestJournalComponent
                 HideNoPaths = HideNoPaths,
                 HideCompleted = HideCompleted,
                 HideUnobtainable = HideUnobtainable,
-                HideRepeatable = HideRepeatable
+                HideRepeatable = HideRepeatable,
             };
         }
     }

@@ -18,13 +18,16 @@ internal sealed class CombatController : IDisposable
         NotStarted,
         InCombat,
         Moving,
-        Complete
+        Complete,
     }
 
     private const float MaxTargetRange = 55f;
     private const float MaxNameplateRange = 50f;
     private static readonly TimeSpan NoTargetGrace = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan AmbushWait = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan SpawnWait = TimeSpan.FromSeconds(4);
     private readonly ChatFunctions _chatFunctions;
+    private readonly GameFunctions _gameFunctions;
     private readonly IClientState _clientState;
 
     private readonly List<ICombatModule> _modules;
@@ -56,6 +59,7 @@ internal sealed class CombatController : IDisposable
         IClientState clientState,
         QuestFunctions questFunctions,
         ChatFunctions chatFunctions,
+        GameFunctions gameFunctions,
         IFramework framework,
         Configuration configuration,
         IDalamudPluginInterface pluginInterface,
@@ -71,6 +75,7 @@ internal sealed class CombatController : IDisposable
         _clientState = clientState;
         _questFunctions = questFunctions;
         _chatFunctions = chatFunctions;
+        _gameFunctions = gameFunctions;
         _framework = framework;
         _logger = logger;
 
@@ -83,7 +88,6 @@ internal sealed class CombatController : IDisposable
     {
         [ECombatModule.BossMod] = ("Boss Mod", "BossMod"),
         [ECombatModule.WrathCombo] = ("Wrath Combo", "WrathCombo"),
-        [ECombatModule.RotationSolverReborn] = ("Rotation Solver Reborn", "RotationSolver"),
     };
 
     internal static LocalText CantFightMessage =>
@@ -101,7 +105,7 @@ internal sealed class CombatController : IDisposable
         if (!CombatPlugins.TryGetValue(picked, out var plugin))
             return;
 
-        IExposedPlugin? installed = _pluginInterface.InstalledPlugins.FirstOrDefault(x => x.InternalName == plugin.InternalName);
+        IExposedPlugin? installed = _pluginInterface.InstalledPlugins.FirstOrDefault(x => string.Equals(x.InternalName, plugin.InternalName, StringComparison.Ordinal));
         _logger.LogWarning("Combat plugin {Plugin} didn't take the fight: installed {Installed}, loaded {Loaded}, version {Version}",
             plugin.Name, installed != null, installed?.IsLoaded == true, installed?.Version);
     }
@@ -128,6 +132,8 @@ internal sealed class CombatController : IDisposable
         ICombatModule? combatModule = null;
         if (combatData.CombatItemUse != null)
             combatModule = _modules.OfType<ItemUseModule>().FirstOrDefault(x => x.CanHandleFight(combatData));
+        // Combat plugins only use job skills, and those don't work from the armor (2639).
+        combatModule ??= _modules.OfType<MagitekArmorModule>().FirstOrDefault(x => x.CanHandleFight(combatData));
         combatModule ??= _modules.FirstOrDefault(x => x.CanHandleFight(combatData));
         if (combatModule == null)
         {
@@ -147,7 +153,8 @@ internal sealed class CombatController : IDisposable
             {
                 Module = combatModule,
                 Data = combatData,
-                LastDistanceCheck = DateTime.Now
+                StartedAt = DateTime.Now,
+                LastDistanceCheck = DateTime.Now,
             };
             _wasInCombat =
                 combatData.SpawnType is EEnemySpawnType.QuestInterruption or EEnemySpawnType.FinishCombatIfAny;
@@ -194,6 +201,14 @@ internal sealed class CombatController : IDisposable
         if (_movementController.IsPathRunning ||
             _movementController.StartedAt > DateTime.Now.AddSeconds(-1))
             return EStatus.Moving;
+
+        // Combat plugins never attack from a mount (1121).
+        if (_currentFight.Rode && _condition[ConditionFlag.Mounted])
+        {
+            if (EzThrottler.Throttle("Combat.GetOff", 1000))
+                _gameFunctions.Unmount();
+            return EStatus.Moving;
+        }
 
         if (_currentFight.Data.SpawnType is EEnemySpawnType.OverworldEnemies)
         {
@@ -276,8 +291,23 @@ internal sealed class CombatController : IDisposable
         if (_wasInCombat)
             return EStatus.Complete;
 
+        if (NobodyComes(_currentFight.Data.SpawnType, _targetManager.Target != null, DateTime.Now - _currentFight.StartedAt, IsCounted(_currentFight.Data)))
+        {
+            _logger.LogInformation("Nothing attacked here, so there is no fight");
+            return EStatus.Complete;
+        }
+
         return EStatus.InCombat;
     }
+
+    // An ambush that starts while still riding in is fought as an interruption and never comes back (939).
+    // Only some of the objects a quest lists bring an enemy (1235).
+    internal static bool NobodyComes(EEnemySpawnType spawnType, bool hasTarget, TimeSpan waited, bool counted) =>
+        !hasTarget && (counted ? waited >= SpawnWait : spawnType == EEnemySpawnType.AutoOnEnterArea && waited >= AmbushWait);
+
+    private bool IsCounted(CombatData data) =>
+        data.ElementId is { } id && _questFunctions.GetQuestProgressInfo(id) is { } progress &&
+        QuestWorkUtils.Matches(data.CompletionQuestVariablesFlags, progress);
 
     // A fight that never picks a target leaves no trace otherwise (5220).
     private void LogNoTarget()
@@ -358,7 +388,7 @@ internal sealed class CombatController : IDisposable
         {
             GameObject = x,
             GetKillPriority(x).Priority,
-            Distance = Vector3.Distance(x.Position, playerPosition.Value)
+            Distance = Vector3.Distance(x.Position, playerPosition.Value),
         })
             .Where(x => x.Priority > 0)
             .OrderBy(x => x.Distance)
@@ -526,10 +556,7 @@ internal sealed class CombatController : IDisposable
 
         float distance = Vector3.Distance(playerPosition.Value, target.Position);
         if (distance > MaxTargetRange)
-        {
-            _logger.LogInformation("Moving to target, distance: {Distance:N2}", distance);
             MoveToTarget(target);
-        }
         else
         {
             _logger.LogInformation("Setting target to {TargetName} ({TargetId:X8})", target.Name.ToString(),
@@ -556,44 +583,51 @@ internal sealed class CombatController : IDisposable
         return false;
     }
 
+    // Boss Mod only plans 30y around the player (1122), but all of a FATE, where a route of ours fights its movement and fails (1204).
+    internal static float ModuleRange(bool fate) => fate ? MaxTargetRange : 30f;
+
+    internal static bool ModuleWalks(bool movesPlayer, bool fate, float distance) => movesPlayer && distance <= ModuleRange(fate);
+
+    // Already mounted here means a quest's own mount, which must stay.
+    internal static bool MayRide(bool inCombat, bool mounted, bool mountBlocked) => !inCombat && !mounted && !mountBlocked;
+
     private void MoveToTarget(IGameObject gameObject)
     {
-        // A route of ours fights Boss Mod's movement and fails (1204).
         IGameObject? player = _objectTable[0];
-        if (player == null || _currentFight?.Module.MovesPlayer == true)
+        if (player == null)
             return;
 
         float hitboxOffset = player.HitboxRadius + gameObject.HitboxRadius;
         float actualDistance = Vector3.Distance(player.Position, gameObject.Position);
-        float maxDistance = ((IPlayerCharacter)player).ClassJob.ValueNullable?.Role is 3 or 4 ? 20f : 2.9f;
+        bool movesPlayer = _currentFight?.Module.MovesPlayer == true;
+        bool fate = _currentFight?.Data.SpawnType == EEnemySpawnType.FateEnemies;
+        if (ModuleWalks(movesPlayer, fate, actualDistance))
+            return;
+
+        bool inArmor = _currentFight?.Module is MagitekArmorModule;
+        float maxDistance = movesPlayer ? ModuleRange(fate) - 5f
+            : inArmor || ((IPlayerCharacter)player).ClassJob.ValueNullable?.Role is 3 or 4 ? 20f : 2.9f;
         bool outOfRange = actualDistance - hitboxOffset >= maxDistance;
         bool isInLineOfSight = IsInLineOfSight(gameObject);
         if (outOfRange || !isInLineOfSight)
         {
-            bool useNavmesh = actualDistance - hitboxOffset > 5f;
             if (!outOfRange && !isInLineOfSight)
-            {
                 maxDistance = Math.Min(maxDistance, actualDistance) / 2;
-                useNavmesh = true;
-            }
 
             MovementController.NavigationOptions options = new()
             {
                 StopDistance = maxDistance + hitboxOffset - 0.25f,
                 VerticalStopDistance = float.MaxValue,
+                MayRide = MayRide(_condition[ConditionFlag.InCombat], _condition[ConditionFlag.Mounted], _gameFunctions.IsMountOrSprintBlocked()),
+                MayLand = !_condition.Any(ConditionFlag.Swimming, ConditionFlag.Diving),
+                TargetId = inArmor ? null : gameObject.GameObjectId,
             };
-            if (!useNavmesh)
-            {
-                _logger.LogInformation("Moving to {TargetName} ({DataId}) to attack", gameObject.Name,
-                    GameFunctions.GetBaseId(gameObject));
-                _movementController.NavigateTo(EMovementType.Combat, dataId: null, [gameObject.Position], options);
-            }
-            else
-            {
-                _logger.LogInformation("Moving to {TargetName} ({DataId}) to attack (with navmesh)", gameObject.Name,
-                    GameFunctions.GetBaseId(gameObject));
-                _movementController.NavigateTo(EMovementType.Combat, dataId: null, gameObject.Position, options);
-            }
+            if (_currentFight != null)
+                _currentFight.Rode |= options.MayRide;
+            _logger.LogInformation("Moving to {TargetName} ({DataId}) to attack", gameObject.Name,
+                GameFunctions.GetBaseId(gameObject));
+            // A combat route gets off the armor.
+            _movementController.NavigateTo(inArmor ? EMovementType.Quest : EMovementType.Combat, dataId: null, gameObject.Position, options);
         }
     }
 
@@ -677,8 +711,10 @@ internal sealed class CombatController : IDisposable
     {
         public required ICombatModule Module { get; init; }
         public required CombatData Data { get; init; }
+        public required DateTime StartedAt { get; init; }
         public required DateTime LastDistanceCheck { get; set; }
         public ulong? LastTargetId { get; set; }
+        public bool Rode { get; set; }
         public HashSet<ulong> CountedKills { get; } = [];
         public Dictionary<int, int> KillCounts { get; } = [];
     }

@@ -9,7 +9,7 @@ public enum EExpansionVersion : byte
     Shadowbringers = 3,
     Endwalker = 4,
     Dawntrail = 5,
-    Evercold = 6
+    Evercold = 6,
 }
 
 public static class ExpansionData
@@ -23,7 +23,7 @@ public static class ExpansionData
             { EExpansionVersion.Shadowbringers, "5.x - Shadowbringers" },
             { EExpansionVersion.Endwalker, "6.x - Endwalker" },
             { EExpansionVersion.Dawntrail, "7.x - Dawntrail" },
-            { EExpansionVersion.Evercold, "8.x - Evercold" }
+            { EExpansionVersion.Evercold, "8.x - Evercold" },
         };
 
     public static string ToFriendlyString(this EExpansionVersion expansionVersion) => expansionVersion switch
@@ -34,6 +34,6 @@ public static class ExpansionData
         EExpansionVersion.Shadowbringers => "暗影之逆焰",
         EExpansionVersion.Endwalker => "晓月之终途",
         EExpansionVersion.Dawntrail => "金曦之遗辉",
-        var _ => expansionVersion.ToString()
+        var _ => expansionVersion.ToString(),
     };
 }

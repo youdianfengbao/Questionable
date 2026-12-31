@@ -5,7 +5,7 @@ internal static class WhatsNew
 {
     internal sealed record Entry(Version Version, Func<string> Title, Func<string> Text, Toggle? Toggle = null);
 
-    internal sealed record Toggle(Func<string> Label, Func<Configuration, bool> Get, Action<Configuration, bool> Set);
+    internal sealed record Toggle(Func<string> Label, Func<Configuration, bool> Get, Action<Configuration, bool> Set, bool Switch = true);
 
     private static readonly Version Rewrite = new(16, 0, 0, 0);
     private static readonly Version Added = new(16, 0, 0, 3);
@@ -25,15 +25,10 @@ internal static class WhatsNew
             new(() => _L("Automatically open redeemable items (coffers, minions, emotes, etc.)"),
                 x => x.Advanced.AutoRedeemRewardItems, (x, value) => x.Advanced.AutoRedeemRewardItems = value)),
         new(Rewrite,
-            () => _L("Step retry was turned off"),
-            () => _L("Some saved settings still had the old step refresh on, so it was turned off. Turn it on to retry movement and simple interactions when nothing has changed for a while."),
-            new(() => _L("Retry the current step when stuck"),
-                x => x.General.AutoStepRefreshEnabled, (x, value) => x.General.AutoStepRefreshEnabled = value)),
-        new(Rewrite,
             () => _L("Stop commands and problem stops"),
             () => _L("What Questionable does after it stops (travel, commands and the action after that) can now skip problem stops. Your earlier behaviour was kept."),
             new(() => _L("Do this after a problem stop too (stuck, too many deaths, missing path)"),
-                x => x.Stop.RunAfterProblemStop, (x, value) => x.Stop.RunAfterProblemStop = value)),
+                x => x.Stop.RunAfterProblemStop, (x, value) => x.Stop.RunAfterProblemStop = value, Switch: false)),
         new(Added,
             () => _L("Free job gear is collected for you"),
             () => _L("Between quests, Questionable fetches the free level 80, 89 and 99 job gear once its shop is unlocked and it beats what you wear, then equips your best gear."),
@@ -53,7 +48,7 @@ internal static class WhatsNew
             () => _L("Quests waiting on a duty AutoDuty won't run are set aside"),
             () => _L("When a quest needs a dungeon, trial or raid that AutoDuty won't run, Questionable puts it aside and carries on with other quests until you've run it."),
             new(() => _L("Set aside quests that wait on a duty AutoDuty won't run"),
-                x => x.Duties.SetAsideManualDuties, (x, value) => x.Duties.SetAsideManualDuties = value)),
+                x => x.Duties.SetAsideManualDuties, (x, value) => x.Duties.SetAsideManualDuties = value, Switch: false)),
         new(Added,
             () => _L("Failed quest battles are retried"),
             () => _L("When a quest battle run by Boss Mod fails, Questionable starts it again."),

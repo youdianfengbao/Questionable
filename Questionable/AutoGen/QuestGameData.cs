@@ -1,6 +1,7 @@
 // Authored with LLM assistance, changes must be reviewed and owned by a human.
 // Initial version reviewed and owned by @Deckerz
 
+using System.Collections.Concurrent;
 using Lumina;
 using Lumina.Data;
 using Lumina.Data.Files;
@@ -23,15 +24,15 @@ internal sealed class QuestGameData : IDisposable
     private readonly Lazy<ILookup<uint, Level>> _levelsByObject;
     private readonly Lazy<Dictionary<string, EEmote>> _emotesByCommand;
 
-    private readonly Dictionary<uint, Dictionary<uint, List<Vector3>>> _layerPlacements = [];
+    private readonly ConcurrentDictionary<uint, ZoneLayers> _layers = [];
 
-    private static readonly string[] LayerFiles = ["planevent", "planmap", "planlive"];
+    private static readonly string[] LayerFiles = ["planevent", "planmap", "planlive", "planner"];
 
     internal QuestGameData(string sqPackDirectory)
         : this(new GameData(sqPackDirectory, new LuminaOptions
         {
             PanicOnSheetChecksumMismatch = false,
-            DefaultExcelLanguage = Language.English
+            DefaultExcelLanguage = Language.English,
         }), disposeGameData: true)
     {
     }
@@ -50,6 +51,8 @@ internal sealed class QuestGameData : IDisposable
         _levelsByObject = new Lazy<ILookup<uint, Level>>(BuildLevelIndex);
         _emotesByCommand = new Lazy<Dictionary<string, EEmote>>(BuildEmoteIndex);
     }
+
+    internal GameData GameData => _gameData;
 
     internal ExcelSheet<Quest> Quests => _gameData.GetExcelSheet<Quest>()
                                        ?? throw new InvalidOperationException("Quest sheet unavailable.");
@@ -96,31 +99,49 @@ internal sealed class QuestGameData : IDisposable
         }
     }
 
+    private sealed record ZoneLayers(Dictionary<uint, List<Vector3>> Placements, Dictionary<uint, Vector3> PathPoints,
+        Dictionary<uint, (Vector3 Center, float Radius)> Areas);
+
     internal IEnumerable<Level> LevelsForObject(uint dataId) => _levelsByObject.Value[dataId];
 
     internal IReadOnlyList<Vector3> LayerPositions(uint dataId, uint territoryId) =>
-        LayerPlacements(territoryId).TryGetValue(dataId, out List<Vector3>? positions) ? positions : [];
+        Layers(territoryId).Placements.TryGetValue(dataId, out List<Vector3>? positions) ? positions : [];
 
-    private Dictionary<uint, List<Vector3>> LayerPlacements(uint territoryId)
+    internal Vector3? PathPoint(uint instanceId, uint territoryId) =>
+        Layers(territoryId).PathPoints.TryGetValue(instanceId, out Vector3 point) ? point : null;
+
+    internal (Vector3 Center, float Radius)? RoundArea(uint instanceId, uint territoryId) =>
+        Layers(territoryId).Areas.TryGetValue(instanceId, out (Vector3, float) area) ? area : null;
+
+    internal Vector3? LevelSpot(uint dataId, uint territoryId) =>
+        LevelsForObject(dataId).Where(x => x.Territory.RowId == territoryId).Select(x => new Vector3(x.X, x.Y, x.Z)).Distinct().Take(2).ToArray()
+            is [var spot] ? spot : null;
+
+    private ZoneLayers Layers(uint territoryId) => _layers.GetOrAdd(territoryId, ReadLayers);
+
+    private ZoneLayers ReadLayers(uint territoryId)
     {
-        if (_layerPlacements.TryGetValue(territoryId, out Dictionary<uint, List<Vector3>>? cached))
-            return cached;
-
         Dictionary<uint, List<Vector3>> placements = [];
-        _layerPlacements[territoryId] = placements;
+        Dictionary<uint, Vector3> pathPoints = [];
+        Dictionary<uint, (Vector3, float)> areas = [];
 
         TerritoryType? territory = _gameData.GetExcelSheet<TerritoryType>()?.GetRowOrDefault(territoryId);
         string bg = territory?.Bg.ExtractText() ?? string.Empty;
         int lastSlash = bg.LastIndexOf('/');
         if (lastSlash < 0)
-            return placements;
+            return new(placements, pathPoints, areas);
 
         foreach (string name in LayerFiles)
         {
             LgbFile? lgb;
             try
             {
-                lgb = _gameData.GetFile<LgbFile>($"bg/{bg[..lastSlash]}/{name}.lgb");
+                string path = $"bg/{bg[..lastSlash]}/{name}.lgb";
+                // Lumina misreads the 17 files with an older header and asks Windows for 87 GB of memory (w1t1).
+                if (_gameData.GetFile(path) is not { } raw || !raw.Data.AsSpan(12).StartsWith("LGP1"u8))
+                    continue;
+
+                lgb = _gameData.GetFile<LgbFile>(path);
             }
             catch (Exception)
             {
@@ -139,14 +160,29 @@ internal sealed class QuestGameData : IDisposable
                     {
                         LayerCommon.ENPCInstanceObject enpc => enpc.ParentData.ParentData.BaseId,
                         LayerCommon.EventInstanceObject eobj => eobj.ParentData.BaseId,
-                        _ => 0u
+                        _ => 0u,
                     };
 
-                    if (baseId == 0)
+                    bool pathPoint = instance.AssetType is LayerEntryType.ClientPath or LayerEntryType.TargetMarker;
+                    bool area = instance.AssetType == LayerEntryType.EventRange &&
+                        ((LayerCommon.EventRangeInstanceObject)instance.Object).ParentData.TriggerBoxShape == TriggerBoxShape.TriggerBoxShapeCylinder;
+                    if (baseId == 0 && !pathPoint && !area)
                         continue;
 
                     Vector3 position = new(instance.Transform.Translation.X, instance.Transform.Translation.Y,
                         instance.Transform.Translation.Z);
+                    if (area)
+                    {
+                        areas[instance.InstanceId] = (position, MathF.Min(instance.Transform.Scale.X, instance.Transform.Scale.Z));
+                        continue;
+                    }
+
+                    if (pathPoint)
+                    {
+                        pathPoints[instance.InstanceId] = position;
+                        continue;
+                    }
+
                     if (placements.TryGetValue(baseId, out List<Vector3>? existing))
                     {
                         if (!existing.Contains(position))
@@ -158,7 +194,7 @@ internal sealed class QuestGameData : IDisposable
             }
         }
 
-        return placements;
+        return new(placements, pathPoints, areas);
     }
 
     internal Level? FindLevel(uint levelRowId)
@@ -170,7 +206,20 @@ internal sealed class QuestGameData : IDisposable
         return level is { Territory.RowId: > 0 } ? level : null;
     }
 
-    internal IReadOnlyList<string> TodoTexts(Quest quest)
+    internal string JournalText(ushort questId, byte sequence)
+    {
+        if (FindByQuestId(questId) is not { } quest)
+            return string.Empty;
+
+        IReadOnlyList<string> texts = TodoTexts(quest, playerLanguage: true);
+        return string.Join('\n', Enumerable.Range(0, Math.Min(texts.Count, quest.TodoParams.Count))
+            .Where(x => quest.TodoParams[x].ToDoCompleteSeq == sequence)
+            .Select(x => texts[x].Trim())
+            .Where(x => x.Length > 0)
+            .Distinct(StringComparer.Ordinal));
+    }
+
+    internal IReadOnlyList<string> TodoTexts(Quest quest, bool playerLanguage = false)
     {
         if (QuestFolder(quest, out string id) is not { } folder)
             return [];
@@ -178,7 +227,8 @@ internal sealed class QuestGameData : IDisposable
         ExcelSheet<QuestDialogueText>? sheet;
         try
         {
-            sheet = TextSheet<QuestDialogueText>($"quest/{folder}/{id}");
+            string name = $"quest/{folder}/{id}";
+            sheet = playerLanguage ? _gameData.Excel.GetSheet<QuestDialogueText>(name: name) : TextSheet<QuestDialogueText>(name);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or NotSupportedException)
         {

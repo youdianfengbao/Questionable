@@ -1,5 +1,2 @@
-- Bug fix: "The Lawless Ones" comes down from the mushroom before going to Wolekdorf, and skips the climb when you already have the aether current. -Kage
-- Bug fix: "Spore Sweeper", "Into the Dark" and "The Merchant of Komra" climb or drop down to spots Questionable got stuck below or above. -Kage
-- Bug fix: "A Taste of Honey" walks up to the dance spot instead of jumping past it. -Kage
-- Bug fix: "Styled a Hero" steps down from the raised platforms with your outfit on, and fetches the outfit again when it's gone (needs the next Questionable update). -Kage
-- Bug fix: "The Queen's Tour" waits for Sphene to catch up at each stop, and it and "Shared Paths" no longer get stuck on the way to the far side of Solution Nine. -Kage
+- Bug fix: "Porxine Perfection" no longer gets stuck in the air at the plants. Questionable now stops next to each plant and uses Siphon Snout from there. -Kage
+- Bug fix: "Secrets in the Cinderfield" no longer falls behind at the end of the walk. Questionable now moves on 15 seconds sooner. -Kage

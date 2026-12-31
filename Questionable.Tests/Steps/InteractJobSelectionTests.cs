@@ -1,5 +1,6 @@
 using ECommons.ExcelServices;
 using Questionable.Controller.Steps.Interactions;
+using Questionable.Data;
 using Questionable.Model.Common;
 using Xunit;
 
@@ -103,6 +104,30 @@ public sealed class InteractJobSelectionTests
     public void Namazu_SwitchesToPreferredKind(Job current, bool preferCraft, EAlliedSociety society, bool expected) =>
         Assert.Equal(expected, Interact.WrongNamazuKind(current, [Job.CRP, Job.BSM, Job.MIN, Job.BTN], society, preferCraft));
 
+    [Theory]
+    [InlineData(new[] { Job.CRP, Job.BSM }, false, Job.BSM)]
+    [InlineData(new[] { Job.MIN, Job.BTN }, true, Job.BTN)]
+    [InlineData(new[] { Job.CRP, Job.BSM, Job.MIN, Job.BTN }, true, Job.BSM)]
+    [InlineData(new[] { Job.CRP, Job.BSM, Job.MIN, Job.BTN }, false, Job.BTN)]
+    [InlineData(new[] { Job.WAR, Job.CRP, Job.MIN }, true, null)]
+    public void HandJob_UsesPreferredJob(Job[] questJobs, bool preferCraft, Job? expected)
+    {
+        var configuration = new Configuration();
+        configuration.General.CraftingJob = Job.BSM;
+        configuration.General.GatheringJob = Job.BTN;
+
+        Assert.Equal(expected, Interact.HandJob(questJobs, preferCraft, configuration));
+    }
+
+    [Theory]
+    [InlineData(Job.CRP, Job.BSM, Job.BSM)]
+    [InlineData(Job.BSM, Job.BSM, null)]
+    [InlineData(Job.CRP, Job.ADV, null)]
+    [InlineData(Job.CRP, Job.CUL, null)]
+    public void SocietyCraft_SwitchesToPreferred(Job current, Job preferred, Job? expected) =>
+        Assert.Equal(expected, Interact.SocietyJobSwitch([Job.CRP, Job.BSM], current, EAlliedSociety.Moogles, preferred,
+            lowest: false, () => Job.WAR));
+
     [Fact]
     public void Namazu_NoCrafterLevelled_KeepsGatherer() =>
         Assert.False(Interact.WrongNamazuKind(Job.MIN, [Job.MIN, Job.BTN], EAlliedSociety.Namazu, true));
@@ -113,19 +138,36 @@ public sealed class InteractJobSelectionTests
 
     [Fact]
     public void LowestCombatJob_SkipsCrafters() =>
-        Assert.Equal(Job.PLD, Interact.LowestCombatJob([Job.WAR, Job.CRP, Job.PLD, Job.DRG],
+        Assert.Equal(Job.PLD, ClassJobUtils.LowestCombatJob([Job.WAR, Job.CRP, Job.PLD, Job.DRG],
             x => x switch { Job.WAR => 100, Job.CRP => 10, Job.PLD => 72, _ => 90 }, _ => true));
+
+    [Theory]
+    [InlineData(50, Job.PLD)]
+    [InlineData(72, Job.PLD)]
+    [InlineData(73, Job.DRG)]
+    [InlineData(91, Job.WAR)]
+    [InlineData(101, Job.ADV)]
+    public void LowestQuestJob_ReachesQuestLevel(int questLevel, Job expected) =>
+        Assert.Equal(expected, ClassJobUtils.LowestQuestJob([Job.WAR, Job.DRG, Job.BLU, Job.PLD, Job.CRP, Job.BST], questLevel,
+            x => x switch { Job.WAR => 100, Job.DRG => 90, Job.PLD => 72, Job.CRP => 60, _ => 80 }, _ => true));
 
     [Theory]
     [InlineData(Job.PLD, Job.DRG)]
     [InlineData(Job.DRG, Job.PLD)]
     public void LowestCombatJob_SkipsMissingWeapon(Job missing, Job expected) =>
-        Assert.Equal(expected, Interact.LowestCombatJob([Job.WAR, Job.PLD, Job.DRG],
+        Assert.Equal(expected, ClassJobUtils.LowestCombatJob([Job.WAR, Job.PLD, Job.DRG],
             x => x switch { Job.WAR => 100, Job.PLD => 72, _ => 90 }, x => x != missing));
+
+    [Theory]
+    [InlineData(new[] { Job.GLA, Job.WHM, Job.DRG, Job.SMN }, Job.SMN)]
+    [InlineData(new[] { Job.GLA, Job.WHM }, Job.GLA)]
+    public void DamageFirst_ThenLowestLevel(Job[] jobs, Job expected) =>
+        Assert.Equal(expected, ClassJobUtils.LowestCombatJob(jobs,
+            x => x switch { Job.GLA => 20, Job.WHM => 30, Job.SMN => 50, _ => 90 }, _ => true, damageFirst: true));
 
     [Fact]
     public void LowestCombatJob_NoWeapons_IsNone() =>
-        Assert.Equal(Job.ADV, Interact.LowestCombatJob([Job.WAR, Job.PLD], _ => 50, _ => false));
+        Assert.Equal(Job.ADV, ClassJobUtils.LowestCombatJob([Job.WAR, Job.PLD], _ => 50, _ => false));
 
     [Theory]
     [InlineData(false, Job.ADV, Job.MCH)]

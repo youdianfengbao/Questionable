@@ -53,12 +53,13 @@ internal sealed class FakeQuestGameState : IQuestGameState
     public int ItemCount(uint itemId) => Items.GetValueOrDefault(itemId);
 
     public short CurrentLevel { get; set; } = 100;
+    public short? CombatJobLevel { get; set; }
+    public short StoryLevel => CombatJobLevel ?? CurrentLevel;
     public short MaxLevel { get; set; } = 100;
     public byte CurrentClassJobId { get; set; }
     public IReadOnlyList<short> ClassJobLevels { get; set; } = [];
     public Dictionary<Job, short> JobLevels { get; } = [];
     public short GetClassJobLevel(Job classJob) => JobLevels.GetValueOrDefault(classJob, CurrentLevel);
-    public byte StartTown { get; set; } = 1;
     public byte MaxExpansion { get; set; } = (byte)EExpansionVersion.Dawntrail;
     public byte FirstClass { get; set; }
     public byte GrandCompany { get; set; }
@@ -98,11 +99,13 @@ internal sealed class FakeQuestGameState : IQuestGameState
     public byte? DomanEnclaveMilestone { get; set; }
     public bool IsAchievementComplete(int[] achievementIds) => false;
     public bool IsMountUnlocked(ushort mountId) => false;
+    public uint GetCurrencyCount(uint itemId) => 0;
     public byte GetDeliveryRank(byte npcRowId) => 0;
     public bool IsUnlockLinkUnlocked(ushort unlockLinkId) => UnlockLinks.Contains(unlockLinkId);
     public bool IsAetherCurrentUnlocked(uint aetherCurrentId) => AetherCurrents.Contains(aetherCurrentId);
     public string AchievementName(int achievementId) => string.Create(CultureInfo.InvariantCulture, $"A{achievementId}");
     public string MountName(ushort mountId) => $"M{mountId}";
+    public string QuestName(ushort questId) => $"Q{questId}";
 }
 
 internal sealed class FakeQuestCatalog : IQuestCatalog
@@ -135,7 +138,6 @@ internal sealed class FakeQuestCatalog : IQuestCatalog
 
     public bool TryGetQuest(ElementId questId, [NotNullWhen(true)] out Quest? quest) => _quests.TryGetValue(questId, out quest);
     public bool IsKnownQuest(ElementId questId) => _quests.ContainsKey(questId);
-    public IReadOnlyList<(uint CfcId, ElementId QuestId, int Sequence)> LowPriorityCfcQuests => [];
     public List<QuestInfo> ClassJobQuests { get; } = [];
     public IReadOnlyList<QuestInfo> GetKnownClassJobQuests(Job classJob) => ClassJobQuests;
     public IEnumerable<QuestInfo> GetKnownSocietyStories(EAlliedSociety society) => _quests.Values.Select(x => x.Info)

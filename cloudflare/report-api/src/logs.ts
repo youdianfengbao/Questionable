@@ -5,19 +5,23 @@ export const MAX_ZIP_BYTES = 10 * 1024 * 1024;
 const ZIP_RETENTION_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LIST_LIMIT = 100;
+export const ZIPS_PER_PROBLEM = 3;
 // No 0/O, 1/I/L: players read the code off the chat and type it into Discord.
 const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const VERSION = /^\d{1,5}(\.\d{1,5}){1,3}$/;
 // Older builds report problems that are already fixed, and copies with an old version (15.756.3.1673) don't match our code.
-const MIN_VERSION = "16.0.0.19";
+const MIN_VERSION = "16.1.0.0";
 const ZIP_KINDS = ["path", "mtr", "death", "step", "other", "artisan", "autoduty", "feesh", "gatherchill", "knightshopper", "vnavmesh"] as const;
 
-const ZIP_COLUMNS = "code, quest_id, kind, version, size, created_at, sequence, step, path, interaction, territory, task, error, error_group";
+const ZIP_COLUMNS = "code, quest_id, kind, version, size, created_at, sequence, step, path, interaction, territory, task, error, error_group, mtr_version, failure_code, target_territory, stored";
 // report.json is a few hundred bytes; anything far bigger isn't ours.
 const MAX_SUMMARY_BYTES = 64 * 1024;
 const MAX_ERROR_LENGTH = 4000;
 const MAX_GROUP_LENGTH = 300;
-const GROUP_LIMIT = 100;
+const GROUP_LIMIT = 500;
+// MTR's errors name zones in the player's language, so their text can't group them.
+const GROUP = `COALESCE(problem,
+  error_group || ' | ' || COALESCE(quest_id || ' ' || sequence || '/' || step, quest_id, 'no quest'))`;
 
 interface ZipRow {
   code: string;
@@ -34,6 +38,10 @@ interface ZipRow {
   task: string | null;
   error: string | null;
   error_group: string | null;
+  mtr_version: string | null;
+  failure_code: string | null;
+  target_territory: number | null;
+  stored: number;
 }
 
 // The fields of the zip's report.json the Worker keeps; quest, kind and version come from the query, as before.
@@ -45,6 +53,9 @@ export interface ZipSummary {
   territory: number | null;
   task: string | null;
   error: string | null;
+  mtrVersion: string | null;
+  failureCode: string | null;
+  targetTerritory: number | null;
 }
 
 interface ZipEntry {
@@ -180,6 +191,8 @@ export function parseSummary(text: string | null): ZipSummary {
     ? value.trim().slice(0, max) : null;
   const path = str(raw.path, 16);
   const interaction = str(raw.interaction, 40);
+  const mtrVersion = str(raw.mtrVersion, 23);
+  const failureCode = str(raw.failureCode, 40);
   return {
     sequence: int(raw.sequence, 255),
     step: int(raw.step, 65535),
@@ -188,6 +201,9 @@ export function parseSummary(text: string | null): ZipSummary {
     territory: int(raw.territory, 65535),
     task: str(raw.task, 300),
     error: str(raw.error, MAX_ERROR_LENGTH),
+    mtrVersion: mtrVersion !== null && VERSION.test(mtrVersion) ? mtrVersion : null,
+    failureCode: failureCode !== null && /^[A-Za-z]+$/.test(failureCode) ? failureCode : null,
+    targetTerritory: int(raw.targetTerritory, 65535),
   };
 }
 
@@ -203,6 +219,14 @@ export function errorGroup(error: string | null): string | null {
     .trim()
     .slice(0, MAX_GROUP_LENGTH);
   return group.length > 0 ? group : null;
+}
+
+// One statement: with a separate count, uploads at the same moment could all be left out.
+async function leaveOut(env: Env, code: string): Promise<boolean> {
+  const { meta } = await env.DB.prepare(`UPDATE zips SET stored = 0 WHERE code = ?
+    AND (SELECT COUNT(*) FROM zips kept WHERE kept.problem = zips.problem AND kept.stored = 1) > ?`)
+    .bind(code, ZIPS_PER_PROBLEM).run();
+  return meta.changes > 0;
 }
 
 export async function postZip(request: Request, env: Env, url: URL,
@@ -241,13 +265,17 @@ export async function postZip(request: Request, env: Env, url: URL,
     const code = newCode();
     const inserted = await env.DB.prepare(`
       INSERT INTO zips (code, character, quest_id, kind, version, size, created_at,
-        sequence, step, path, interaction, territory, task, error, error_group)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (code) DO NOTHING`)
+        sequence, step, path, interaction, territory, task, error, error_group, mtr_version, failure_code, target_territory)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (code) DO NOTHING`)
       .bind(code, hashed, quest, kind, version, bytes.byteLength, now, summary.sequence, summary.step, summary.path,
-        summary.interaction, summary.territory, summary.task, summary.error, group)
+        summary.interaction, summary.territory, summary.task, summary.error, group, summary.mtrVersion, summary.failureCode,
+        summary.targetTerritory)
       .run();
     if (inserted.meta.changes === 1) {
       try {
+        if (await leaveOut(env, code)) {
+          return json({ code });
+        }
         await env.ZIPS.put(code, bytes, { httpMetadata: { contentType: "application/zip" } });
       } catch (error) {
         await env.DB.prepare("DELETE FROM zips WHERE code = ?").bind(code).run();
@@ -291,6 +319,8 @@ async function zipFilters(env: Env, params: URLSearchParams): Promise<{ where: s
   const kind = params.get("kind");
   if (kind === "none") {
     where.push("kind IS NULL");
+  } else if (kind === "notmtr") {
+    where.push("kind IS NOT 'mtr'");
   } else if (kind !== null) {
     if (!(ZIP_KINDS as readonly string[]).includes(kind)) {
       return json({ error: "invalid parameters" }, 400);
@@ -298,22 +328,25 @@ async function zipFilters(env: Env, params: URLSearchParams): Promise<{ where: s
     where.push("kind = ?");
     binds.push(kind);
   }
-  // "from" keeps zips from this QST version or newer; D1 can't compare dotted versions, so the matching ones are listed first.
-  const from = params.get("from");
-  if (from !== null) {
+  // "from" and "mtr" keep zips from this QST or MTR version or newer; D1 can't compare dotted versions, so the matching ones are listed first.
+  for (const [name, column] of [["from", "version"], ["mtr", "mtr_version"]]) {
+    const from = params.get(name);
+    if (from === null) {
+      continue;
+    }
     if (!/^\d{1,5}(\.\d{1,5}){0,3}$/.test(from)) {
       return json({ error: "invalid parameters" }, 400);
     }
-    const { results: versions } = await env.DB.prepare("SELECT DISTINCT version FROM zips WHERE version IS NOT NULL")
+    const { results: versions } = await env.DB.prepare(`SELECT DISTINCT ${column} AS version FROM zips WHERE ${column} IS NOT NULL`)
       .all<{ version: string }>();
     const newer = versions.map(x => x.version).filter(x => atLeast(x, from));
     // Matches nothing, without a separate empty reply for each caller.
-    where.push(newer.length === 0 ? "0" : `version IN (${newer.map(() => "?").join(", ")})`);
+    where.push(newer.length === 0 ? "0" : `${column} IN (${newer.map(() => "?").join(", ")})`);
     binds.push(...newer);
   }
   const group = params.get("group");
   if (group !== null) {
-    where.push("error_group = ?");
+    where.push(`${GROUP} = ?`);
     binds.push(group);
   }
   return { where, binds };
@@ -331,6 +364,9 @@ export async function listZips(env: Env, params: URLSearchParams): Promise<Respo
     return filters;
   }
   const { where, binds } = filters;
+  if (!params.has("quest") && !params.has("group")) {
+    where.push("stored = 1");
+  }
   const total = await env.DB.prepare(`SELECT COUNT(*) AS n FROM zips ${where.length > 0 ? `WHERE ${where.join(" AND ")}` : ""}`)
     .bind(...binds).first<number>("n");
   // created_at:code of the last zip on the previous page; the code keeps zips from the same millisecond apart.
@@ -360,18 +396,28 @@ export async function listGroups(env: Env, params: URLSearchParams): Promise<Res
   }
   const where = ["error_group IS NOT NULL", ...filters.where].join(" AND ");
   const { results } = await env.DB.prepare(`
-    SELECT error_group AS "group", COUNT(*) AS zips, COUNT(DISTINCT quest_id) AS quests, COUNT(DISTINCT character) AS players,
-      GROUP_CONCAT(DISTINCT kind) AS kinds, MIN(created_at) AS first, MAX(created_at) AS latest, MAX(error) AS example
+    SELECT ${GROUP} AS "group", COUNT(*) AS zips, COUNT(DISTINCT quest_id) AS quests, COUNT(DISTINCT character) AS players,
+      GROUP_CONCAT(DISTINCT kind) AS kinds, MIN(created_at) AS first, MAX(created_at) AS latest, MIN(error) AS example,
+      MIN(CASE WHEN problem IS NULL THEN quest_id END) AS quest, MIN(CASE WHEN problem IS NULL THEN sequence END) AS sequence,
+      MIN(CASE WHEN problem IS NULL THEN step END) AS step
     FROM zips WHERE ${where}
-    GROUP BY error_group ORDER BY zips DESC, latest DESC LIMIT ?`)
+    GROUP BY ${GROUP} ORDER BY zips DESC, latest DESC LIMIT ?`)
     .bind(...filters.binds, GROUP_LIMIT).all<{
       group: string; zips: number; quests: number; players: number; kinds: string | null; first: number; latest: number; example: string;
+      quest: string | null; sequence: number | null; step: number | null;
     }>();
   return json({ groups: results.map(x => ({ ...x, kinds: x.kinds === null ? [] : x.kinds.split(",") })) });
 }
 
 export async function downloadZip(env: Env, code: string): Promise<Response> {
-  const object = /^[A-Z0-9]{6}$/.test(code) ? await env.ZIPS.get(code) : null;
+  if (!/^[A-Z0-9]{6}$/.test(code)) {
+    return json({ error: "not found" }, 404);
+  }
+  const kept = await env.DB.prepare(`
+    SELECT other.code FROM zips own JOIN zips other ON other.problem = own.problem AND other.stored = 1
+    WHERE own.code = ? AND own.stored = 0
+    ORDER BY other.quest_id IS own.quest_id DESC, other.created_at DESC LIMIT 1`).bind(code).first<string>("code");
+  const object = await env.ZIPS.get(kept ?? code);
   if (!object) {
     return json({ error: "not found" }, 404);
   }
@@ -389,8 +435,13 @@ export async function deleteZip(env: Env, code: string): Promise<Response> {
   }
   // Object first: a row left behind is still pruned after 30 days, an orphaned object never is.
   await env.ZIPS.delete(code);
-  const { meta } = await env.DB.prepare("DELETE FROM zips WHERE code = ?").bind(code).run();
-  return meta.changes > 0 ? json({ deleted: code }) : json({ error: "not found" }, 404);
+  const deleted = await env.DB.prepare("DELETE FROM zips WHERE code = ? RETURNING problem, stored").bind(code)
+    .first<{ problem: string | null; stored: number }>();
+  if (deleted?.stored === 1 && deleted.problem !== null) {
+    await env.DB.prepare(`DELETE FROM zips WHERE problem = ?1 AND stored = 0
+      AND NOT EXISTS (SELECT 1 FROM zips kept WHERE kept.problem = ?1 AND kept.stored = 1)`).bind(deleted.problem).run();
+  }
+  return deleted ? json({ deleted: code }) : json({ error: "not found" }, 404);
 }
 
 export async function pruneZips(env: Env, now: number): Promise<void> {

@@ -71,7 +71,7 @@ internal sealed class ItemUseModule(IServiceProvider serviceProvider, ICondition
 
     private static bool IsQuestEnemy(CombatController.CombatData data, IGameObject enemy) =>
         data.KillEnemyDataIds.Contains(GameFunctions.GetBaseId(enemy)) ||
-        data.ComplexCombatDatas.Any(x => x.DataId == GameFunctions.GetBaseId(enemy) &&
+        data.ComplexCombatDatas.Exists(x => x.DataId == GameFunctions.GetBaseId(enemy) &&
                                          (x.NameId == null || (enemy is ICharacter character && x.NameId == character.NameId)));
 
     private void CheckEarlyKill(CombatController.CombatData data)
@@ -143,7 +143,8 @@ internal sealed class ItemUseModule(IServiceProvider serviceProvider, ICondition
             if (nextTarget.Position.DistanceToXZ(Svc.Objects[0]!.Position) > 3f)
             {
                 logger.LogInformation("Too far from target, moving closer");
-                movementController.NavigateTo(EMovementType.Combat, nextTarget.BaseId, nextTarget.Position, new() { StopDistance = 3f });
+                movementController.NavigateTo(EMovementType.Combat, nextTarget.BaseId, nextTarget.Position,
+                    new() { StopDistance = 3f, TargetId = nextTarget.GameObjectId });
                 _continueAt = DateTime.Now.AddSeconds(1);
                 return;
             }

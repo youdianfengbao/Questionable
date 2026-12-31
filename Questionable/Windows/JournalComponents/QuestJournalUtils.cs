@@ -1,4 +1,3 @@
-using Dalamud.Game.Text.SeStringHandling.Payloads;
 using Questionable.AutoGen.Plugin;
 namespace Questionable.Windows.JournalComponents;
 
@@ -42,7 +41,7 @@ internal sealed class QuestJournalUtils
         }));
 
         bool inPriority = quest != null && questController.PriorityManager.Contains(quest);
-        if (source != QueueComponent.Source || inPriority)
+        if (!string.Equals(source, QueueComponent.Source, StringComparison.Ordinal) || inPriority)
         {
             using (ImRaii.Disabled(disabled: true))
             {
@@ -51,7 +50,7 @@ internal sealed class QuestJournalUtils
 
             using (ImRaii.PushIndent())
             {
-                if (source != QueueComponent.Source)
+                if (!string.Equals(source, QueueComponent.Source, StringComparison.Ordinal))
                 {
                     using (ImRaii.Disabled(quest == null))
                     {
@@ -232,12 +231,12 @@ internal sealed class QuestJournalUtils
         if (!popup)
             return;
 
-        if (ImGui.Checkbox(_L("Show only available quests"), ref journal.Filter.AvailableOnly) ||
-            ImGui.Checkbox(_L("Show only feature quests"), ref journal.Filter.BlueOnly) ||
-            ImGui.Checkbox(_L("Hide quests without a path"), ref journal.Filter.HideNoPaths) ||
-            ImGui.Checkbox(_L("Hide completed quests"), ref journal.Filter.HideCompleted) ||
-            ImGui.Checkbox(_L("Hide unobtainable quests"), ref journal.Filter.HideUnobtainable) ||
-            ImGui.Checkbox(_L("Hide repeatable quests"), ref journal.Filter.HideRepeatable))
+        if (Genesis.Widgets.Check(_L("Show only available quests"), ref journal.Filter.AvailableOnly) ||
+            Genesis.Widgets.Check(_L("Show only feature quests"), ref journal.Filter.BlueOnly) ||
+            Genesis.Widgets.Check(_L("Hide quests without a path"), ref journal.Filter.HideNoPaths) ||
+            Genesis.Widgets.Check(_L("Hide completed quests"), ref journal.Filter.HideCompleted) ||
+            Genesis.Widgets.Check(_L("Hide unobtainable quests"), ref journal.Filter.HideUnobtainable) ||
+            Genesis.Widgets.Check(_L("Hide repeatable quests"), ref journal.Filter.HideRepeatable))
         {
             journal.UpdateFilter();
             journal.SaveFilter();
@@ -297,13 +296,7 @@ internal sealed class QuestJournalUtils
             return;
 
         var location = info.IssuerLocation;
-        var mapLink = new MapLinkPayload(
-            location.Territory.RowId,
-            location.Map.RowId,
-            location.MapCoords.X,
-            location.MapCoords.Z
-        );
-        var _ = gameGui.OpenMapWithMapLink(mapLink);
+        gameGui.OpenMapWithMapLink(location.TerritoryId, location.Map.RowId, location.Position);
         if (!travel)
             return;
         // Thrown from window drawing it breaks the whole window.

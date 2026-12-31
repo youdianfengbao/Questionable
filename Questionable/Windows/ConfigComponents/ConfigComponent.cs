@@ -8,16 +8,16 @@ internal abstract class ConfigComponent(IDalamudPluginInterface pluginInterface,
 
     protected readonly string[] SupportedCfcOptions =
     [
-        $"{SeIconChar.Circle.ToIconChar()} " + _L("启用 (默认)"),
-        $"{SeIconChar.Circle.ToIconChar()} " + _L("启用"),
-        $"{SeIconChar.Cross.ToIconChar()} " + _L("禁用")
+        $"{SeIconChar.Circle.ToIconChar()} " + _L("Enabled (default)"),
+        $"{SeIconChar.Circle.ToIconChar()} " + _L("Enabled"),
+        $"{SeIconChar.Cross.ToIconChar()} " + _L("Disabled"),
     ];
 
     protected readonly string[] UnsupportedCfcOptions =
     [
-        $"{SeIconChar.Cross.ToIconChar()} " + _L("禁用 (默认)"),
-        $"{SeIconChar.Circle.ToIconChar()} " + _L("启用"),
-        $"{SeIconChar.Cross.ToIconChar()} " + _L("禁用")
+        $"{SeIconChar.Cross.ToIconChar()} " + _L("Disabled (default)"),
+        $"{SeIconChar.Circle.ToIconChar()} " + _L("Enabled"),
+        $"{SeIconChar.Cross.ToIconChar()} " + _L("Disabled"),
     ];
 
     protected Configuration Configuration { get; } = configuration;
@@ -31,6 +31,18 @@ internal abstract class ConfigComponent(IDalamudPluginInterface pluginInterface,
     {
         bool value = get();
         if (Widgets.SwitchRow(label, ref value, help))
+        {
+            set(value);
+            Save();
+        }
+
+        return value;
+    }
+
+    protected bool DrawCheck(string label, Func<bool> get, Action<bool> set, string? help = null)
+    {
+        bool value = get();
+        if (Widgets.CheckRow(label, ref value, help))
         {
             set(value);
             Save();
@@ -79,21 +91,19 @@ internal abstract class ConfigComponent(IDalamudPluginInterface pluginInterface,
         }, help);
     }
 
-    protected bool DrawCheckbox(string label, Func<bool> get, Action<bool> set, string? help = null)
+    protected bool DrawFold(string title, string key, Dictionary<string, bool> states)
     {
-        bool value = get();
-        if (ImGui.Checkbox(label, ref value))
+        bool wasOpen = states.GetValueOrDefault(key);
+        // The saved state wins over ImGui's: a profile switch changes it.
+        ImGui.GetStateStorage().SetBool(ImGui.GetID($"###{key}"), wasOpen);
+        bool open = Widgets.FoldSection($"{title}###{key}", wasOpen);
+        if (open != wasOpen)
         {
-            set(value);
+            states[key] = open;
             Save();
         }
 
-        if (help != null)
-        {
-            ImGuiComponents.HelpMarker(help);
-        }
-
-        return value;
+        return open;
     }
 
     protected static string FormatLevel(int level, bool includePrefix = true)
@@ -123,7 +133,7 @@ internal abstract class ConfigComponent(IDalamudPluginInterface pluginInterface,
         using ImRaii.TooltipDisposable _ = ImRaii.Tooltip();
 
         ImGui.TextColored(QstTheme.Amber,
-            _L("在我们测试时发现了以下问题:"));
+            _L("While testing, the following issues have been found:"));
         foreach (string note in notes)
             ImGui.BulletText(note);
     }

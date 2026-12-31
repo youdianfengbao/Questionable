@@ -65,7 +65,7 @@ internal sealed class QuestSelectionWindow : LWindow
         SizeCondition = ImGuiCond.Once;
         SizeConstraints = new WindowSizeConstraints
         {
-            MinimumSize = new(500, 200)
+            MinimumSize = new(500, 200),
         };
     }
 
@@ -83,7 +83,7 @@ internal sealed class QuestSelectionWindow : LWindow
             {
                 List<string?> answers = DialogueChoiceHandler.GetChoices(addon);
                 _offeredQuests = _quests
-                    .Where(x => answers.Any(y => GameFunctions.GameStringEquals(x.Name, y)))
+                    .Where(x => answers.Exists(y => GameFunctions.GameStringEquals(x.Name, y)))
                     .ToList();
             }
             else
@@ -115,7 +115,7 @@ internal sealed class QuestSelectionWindow : LWindow
         foreach (MarkerInfo unacceptedQuest in Map.Instance()->UnacceptedQuestMarkers)
         {
             QuestId questId = QuestId.FromRowId(unacceptedQuest.ObjectiveId);
-            if (_quests.All(q => q.QuestId != questId) && !_questFunctions.IsDailyAlliedSocietyQuest(questId))
+            if (_quests.TrueForAll(q => q.QuestId != questId) && !_questFunctions.IsDailyAlliedSocietyQuest(questId))
                 _quests.Add(_questData.GetQuestInfo(questId));
         }
 
@@ -145,7 +145,7 @@ internal sealed class QuestSelectionWindow : LWindow
         if (_offeredQuests.Count != 0)
         {
             ImGui.SameLine();
-            ImGui.Checkbox(_L("Only show quests currently offered"), ref _onlyOffered);
+            Genesis.Widgets.Check(_L("Only show quests currently offered"), ref _onlyOffered);
         }
 
         using ImRaii.TableDisposable table = ImRaii.Table("QuestSelection", 4, ImGuiTableFlags.Borders | ImGuiTableFlags.ScrollY);
@@ -235,6 +235,7 @@ internal sealed class QuestSelectionWindow : LWindow
                         QstWidgets.Tooltip(_L("Add to Priority Quests"));
                     if (priority)
                         _questController.PriorityManager.Add(quest.QuestId);
+                    ImGui.SameLine();
                 }
                 else if (_draftQuestPathService.CanGenerateDrafts)
                 {
@@ -242,8 +243,8 @@ internal sealed class QuestSelectionWindow : LWindow
                         _draftQuestPathService.GenerateDraft(quest);
                     if (ImGui.IsItemHovered())
                         QstWidgets.Tooltip(_L("Generate draft path"));
+                    ImGui.SameLine();
                 }
-                ImGui.SameLine();
 
                 bool copy = ImGuiComponentsLocal.IconButton(FontAwesomeIcon.Copy);
                 if (ImGui.IsItemHovered())

@@ -9,25 +9,12 @@
     },
     {
       "Sequence": 1,
-      "TerritoryId": 152,
-      "Steps": [
-        {
-          "Position": [190.6642, 8.673417, 187.67012],
-          "InteractionType": "Emote",
-          "Emote": "lookout"
-        }
-      ]
+      "Position": [190.6642, 8.673417, 187.67012],
+      "Steps": []
     },
     {
       "Sequence": 255,
-      "TerritoryId": 132,
-      "Steps": [
-        {
-          "DataId": 1000168,
-          "Position": [-75.48645, -0.5013741, -5.081299],
-          "InteractionType": "CompleteQuest"
-        }
-      ]
+      "Steps": []
     }
   ]
 }

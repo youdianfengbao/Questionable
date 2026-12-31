@@ -35,7 +35,7 @@ internal sealed class PathEditorWindow : LWindow
         SizeCondition = ImGuiCond.Once;
         SizeConstraints = new WindowSizeConstraints
         {
-            MinimumSize = new Vector2(640, 360)
+            MinimumSize = new Vector2(640, 360),
         };
 
         _questSelector.OnSelect = quest => Request(quest.Id);
@@ -143,7 +143,7 @@ internal sealed class PathEditorWindow : LWindow
         {
             ImGui.SameLine();
             if (ImGuiComponentsLocal.CtrlIconButtonWithText(FontAwesomeIcon.Trash, _L("Remove my saved copy"),
-                    _L("Hold CTRL to delete your saved file. Questionable's own path is used again."), QstTheme.Danger))
+                    _L("Hold CTRL to delete your saved file. Questionable's own path is used again."), QstTheme.DangerButton))
                 RemoveSavedCopy(savedId);
         }
 
@@ -152,8 +152,8 @@ internal sealed class PathEditorWindow : LWindow
         {
             if (ImGuiComponentsLocal.IconButton(FontAwesomeIcon.Sync))
             {
-                _questController.Reload();
-                _session.Reload();
+                _session.RevertJson();
+                _questController.Reload(_session.Refresh);
             }
         }
 
@@ -265,7 +265,7 @@ internal sealed class PathEditorWindow : LWindow
             if (sequence.Steps.Count == 0)
             {
                 ImGui.SameLine();
-                if (ImGuiComponentsLocal.IconButton(FontAwesomeIcon.Trash, QstTheme.Danger))
+                if (ImGuiComponentsLocal.IconButton(FontAwesomeIcon.Trash, QstTheme.DangerButton))
                 {
                     root.QuestSequence.RemoveAt(sequenceIndex);
                     _session.SelectedSequenceIndex = 0;
@@ -290,11 +290,9 @@ internal sealed class PathEditorWindow : LWindow
             QuestSequence newSequence = new()
             {
                 Sequence = (byte)Math.Min(nextSequence + 1, 254),
-                Steps = []
+                Steps = [],
             };
-            int insertIndex = root.QuestSequence.FindIndex(x => x.Sequence == 255);
-            if (insertIndex < 0)
-                insertIndex = root.QuestSequence.Count;
+            int insertIndex = root.QuestSequence.TakeWhile(x => x.Sequence != 255).Count();
             root.QuestSequence.Insert(insertIndex, newSequence);
             _session.Dirty = true;
         }
@@ -332,8 +330,9 @@ internal sealed class PathEditorWindow : LWindow
     {
         int removed = QuestRegistry.RemoveUserPath(questId);
         _chatGui.Print(_LF("Removed {0} saved file(s) for this quest.", removed), CommandHandler.MessageTag, CommandHandler.TagColor);
-        _questController.Reload();
-        _session.Load(questId);
+        _session.RevertJson();
+        _session.Dirty = false;
+        _questController.Reload(_session.Refresh);
     }
 
     private bool Save()
@@ -346,8 +345,8 @@ internal sealed class PathEditorWindow : LWindow
         {
             _chatGui.Print(_LF("Saved quest path to '{0}'", message), CommandHandler.MessageTag,
                 CommandHandler.TagColor);
-            _questController.Reload();
-            _session.Reload();
+            _session.Dirty = false;
+            _questController.Reload(_session.Refresh);
         }
         else
             _chatGui.PrintError(message, CommandHandler.MessageTag, CommandHandler.TagColor);

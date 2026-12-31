@@ -70,7 +70,7 @@ public sealed class StopPresetTests
 
         Assert.Equal([Second, First], _priority.Quests.Select(x => x.Id.Value));
         Assert.Equal([expected], _chat.ReceivedCalls()
-            .Where(call => call.GetMethodInfo().Name == nameof(IChatGui.Print))
+            .Where(call => string.Equals(call.GetMethodInfo().Name, nameof(IChatGui.Print), StringComparison.Ordinal))
             .Select(call => (string)call.GetArguments()[0]!));
         Assert.Contains(new QuestId(Stop), _configuration.Stop.QuestsToStopAfter);
     }
@@ -84,7 +84,7 @@ public sealed class StopPresetTests
         state.IsComplete(Arg.Any<ElementId>()).Returns(true);
         TestQuestController.Set(_controller, "_selectionState", state);
         TestQuestController.Set(_controller, "_questFunctions", new QuestFunctions(new FakeQuestCatalog(), new FakeQuestGameState(),
-            new AlliedSocietyData(), _configuration, _chat));
+            new AlliedSocietyData(), _configuration));
         typeof(QuestController).GetProperty(nameof(QuestController.StartedQuest))!
             .SetValue(_controller, new QuestController.QuestProgress(_quests[new QuestId(Stop)], 0));
 
@@ -105,7 +105,7 @@ public sealed class StopPresetTests
         Assert.False(TryLoad());
 
         Assert.True(_priority.IsEmpty);
-        Assert.Single(_chat.ReceivedCalls(), call => call.GetMethodInfo().Name == nameof(IChatGui.PrintError));
+        Assert.Single(_chat.ReceivedCalls(), call => string.Equals(call.GetMethodInfo().Name, nameof(IChatGui.PrintError), StringComparison.Ordinal));
     }
 
     [Fact]

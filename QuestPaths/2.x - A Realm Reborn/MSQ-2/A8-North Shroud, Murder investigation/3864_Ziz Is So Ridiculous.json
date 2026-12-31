@@ -9,24 +9,8 @@
     },
     {
       "Sequence": 1,
-      "TerritoryId": 154,
-      "Steps": [
-        {
-          "InteractionType": "AttuneAetheryte",
-          "Aetheryte": "North Shroud - Fallgourd Float"
-        },
-        {
-          "Position": [-276.81464, -56.335888, 302.93182],
-          "InteractionType": "Combat",
-          "EnemySpawnType": "OverworldEnemies",
-          "ComplexCombatData": [
-            {
-              "DataId": 179,
-              "MinimumKillCount": 3
-            }
-          ]
-        }
-      ]
+      "Position": [-276.81464, -56.335888, 302.93182],
+      "Steps": []
     },
     {
       "Sequence": 255,

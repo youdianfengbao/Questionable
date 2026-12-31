@@ -1,7 +1,6 @@
 ﻿using Dalamud.Game.ClientState.Objects.Enums;
 using Dalamud.Game.ClientState.Objects.SubKinds;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
-using Questionable.Controller.Steps.Movement;
 using Questionable.Model.Common.Converter;
 namespace Questionable.Controller;
 
@@ -20,10 +19,9 @@ internal sealed class MovementController
     public const float DefaultVerticalDistance = 1.95f;
 
     private Task? _route;
-    private Func<Task>? _waitingRoute;
 
     // True until Update has seen how the route ended, so a failed route can't pass as arrival.
-    public bool IsPathRunning => _route != null || _waitingRoute != null;
+    public bool IsPathRunning => _route != null;
     public DestinationData? Destination { get; private set; }
     public NavigationFailureSnapshot? LastFailure { get; private set; }
     public DateTime StartedAt { get; private set; } = DateTime.Now;
@@ -32,7 +30,7 @@ internal sealed class MovementController
 
     public void Update()
     {
-        if (Destination == null)
+        if (Destination == null || _route == null)
             return;
 
         if (externalOperations.Value.HasMovingOperation)
@@ -41,10 +39,24 @@ internal sealed class MovementController
             return;
         }
 
-        if (_route == null)
+        if (Destination.TargetId is { } targetId)
         {
-            TryStartRoute();
-            return;
+            if (objectTable.SearchById(targetId) is { } target)
+                Destination = Destination with { Position = target.Position };
+
+            if (_route.IsFaulted)
+            {
+                if (string.Equals(MappingTheRealmIpc.FailureCode(_route.Exception), MappingTheRealmIpc.TargetNotLoaded, StringComparison.Ordinal))
+                {
+                    ClearLocalState();
+                    return;
+                }
+
+                logger.LogInformation("No way to the target itself, going near it: {Reason}", _route.Exception!.GetBaseException().Message);
+                Destination = Destination with { TargetId = null };
+                _route = GoNear(Destination, OptionsFor(Destination.MovementType));
+                return;
+            }
         }
 
         if (_route.IsFaulted || _route.IsCanceled)
@@ -55,16 +67,20 @@ internal sealed class MovementController
             throw failure;
         }
 
-        if (_route.IsCompleted && mappingTheRealm.GetPathing() != true)
+        if (_route.IsCompleted)
             ClearLocalState();
-        else if (HasArrived(Destination))
+        else if (!Destination.Lands && HasArrived(Destination))
             Stop();
     }
 
     private bool HasArrived(DestinationData destination)
     {
-        if (clientState.TerritoryType != destination.TerritoryId || objectTable[0]?.Position is not { } position ||
-            (position - destination.Position).Length() >= destination.StopDistance)
+        if (clientState.TerritoryType != destination.TerritoryId || objectTable[0]?.Position is not { } position)
+            return false;
+        // MappingTheRealm counts height too and never gets close enough to an enemy in the air.
+        if (destination.TargetId != null)
+            return position.DistanceToXZ(destination.Position) < destination.StopDistance;
+        if ((position - destination.Position).Length() >= destination.StopDistance)
             return false;
 
         if (position.Y - destination.Position.Y <= destination.VerticalStopDistance || destination.DataId == null)
@@ -79,21 +95,17 @@ internal sealed class MovementController
         return true;
     }
 
-    public void NavigateTo(EMovementType type, uint? dataId, List<Vector3> to, NavigationOptions options) =>
-        NavigateTo(type, dataId, to[^1], options);
-
     public void NavigateTo(EMovementType type, uint? dataId, Vector3 to, NavigationOptions options, uint? territoryId = null)
     {
         if (!CanNavigate())
             return;
 
-        if (_route != null)
-            mappingTheRealm.Stop();
-
         uint territory = territoryId ?? clientState.TerritoryType;
         Destination = new(type, dataId, territory, to,
             options.StopDistance ?? (QuestStep.DefaultStopDistance - 0.2f),
-            options.VerticalStopDistance ?? DefaultVerticalDistance);
+            options.VerticalStopDistance ?? DefaultVerticalDistance,
+            options.MayRide ? null : options.TargetId,
+            options.MayRide && options.MayLand);
 
         if (!mappingTheRealm.IsReady())
         {
@@ -112,27 +124,28 @@ internal sealed class MovementController
         float range = Destination.StopDistance;
         // MappingTheRealm only changes zones for position and id routes.
         bool elsewhere = territory != clientState.TerritoryType;
-        bool withHeight = Destination.VerticalStopDistance < float.MaxValue;
-        _route = null;
-        _waitingRoute = dataId is { } id && (elsewhere || ById(gameFunctions.FindObjectByDataId(id)?.ObjectKind))
-            ? () => mappingTheRealm.Travel(territory, to, id, range)
-            : elsewhere
-                ? () => mappingTheRealm.Travel(territory, to, null)
-                : () => mappingTheRealm.TravelNear(territory, to, range, withHeight);
+        MappingTheRealmIpc.MovementOptions? travel = OptionsFor(type, options.MayRide, options.MayLand);
         StartedAt = DateTime.Now;
-        TryStartRoute();
+        if (dataId is { } id && (elsewhere || ById(gameFunctions.FindObjectByDataId(id)?.ObjectKind)))
+            _route = mappingTheRealm.Travel(territory, to, id, range, travel);
+        else if (elsewhere)
+            _route = mappingTheRealm.Travel(territory, to, null, options: travel);
+        else if (Destination.TargetId is { } targetId)
+            _route = mappingTheRealm.Approach(targetId, range);
+        else
+            _route = GoNear(Destination, travel);
     }
 
-    // MappingTheRealm 1.2.3.4 refuses a new route until the stopped one has ended.
-    private void TryStartRoute()
-    {
-        if (_waitingRoute == null || (MappingTheRealmIpc.ReplacesVnavmesh &&
-                Travel.Executor.WaitsForOldRoute(mappingTheRealm.GetPathing() == true, DateTime.Now - StartedAt)))
-            return;
+    private Task GoNear(DestinationData destination, MappingTheRealmIpc.MovementOptions? options) =>
+        mappingTheRealm.TravelNear(destination.TerritoryId, destination.Position, destination.StopDistance,
+            destination.VerticalStopDistance < float.MaxValue, options, gameFunctions.IsQuestMount(GameFunctions.GetMountId()));
 
-        _route = _waitingRoute();
-        _waitingRoute = null;
-    }
+    // Combat plugins never attack from a mount (1121), and MappingTheRealm can't land at an enemy in water.
+    internal static MappingTheRealmIpc.MovementOptions? OptionsFor(EMovementType type, bool mayRide = false, bool mayLand = false) =>
+        type != EMovementType.Combat ? null
+        : !mayRide ? new() { UseMount = false }
+        : mayLand ? new() { LandAndDismount = true }
+        : new() { UseFlight = false };
 
     internal static bool ById(ObjectKind? kind) => kind is ObjectKind.EventNpc or ObjectKind.EventObj or ObjectKind.Aetheryte;
 
@@ -217,7 +230,6 @@ internal sealed class MovementController
     {
         Destination = null;
         _route = null;
-        _waitingRoute = null;
     }
 
     public sealed record DestinationData(
@@ -226,12 +238,17 @@ internal sealed class MovementController
         uint TerritoryId,
         Vector3 Position,
         float StopDistance,
-        float VerticalStopDistance);
+        float VerticalStopDistance,
+        ulong? TargetId = null,
+        bool Lands = false);
 
     public sealed record NavigationOptions
     {
         public float? StopDistance { get; init; }
         public float? VerticalStopDistance { get; init; }
+        public bool MayRide { get; init; }
+        public bool MayLand { get; init; }
+        public ulong? TargetId { get; init; }
     }
 
     public enum PathfindingFailureReason

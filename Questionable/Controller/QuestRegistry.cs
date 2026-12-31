@@ -16,19 +16,24 @@ internal sealed class QuestRegistry : IDisposable
 {
     private readonly IChatGui _chatGui;
     private readonly IFramework _framework;
-    private readonly Dictionary<uint, (ElementId QuestId, QuestStep Step)> _cfcSteps = [];
+    private Dictionary<uint, (ElementId QuestId, QuestStep Step)> _cfcSteps = [];
     private readonly JsonSchemaValidator _jsonSchemaValidator;
     private readonly ILogger<QuestRegistry> _logger;
-    private readonly List<(uint CfcId, ElementId QuestId, int Sequence)> _lowPriorityCfcQuests = [];
     private readonly IDalamudPluginInterface _pluginInterface;
     private readonly QuestData _questData;
-    private readonly Dictionary<ElementId, Quest> _quests = [];
+    private Dictionary<ElementId, Quest> _quests = [];
     private readonly QuestValidator _questValidator;
     private readonly Configuration _configuration;
 
     private readonly ICallGateProvider<object> _reloadDataIpc;
+    private readonly StageTargets _stageTargets;
+    private readonly AetherCurrentData _aetherCurrents;
     private readonly TerritoryData _territoryData;
-    private CancellationTokenSource? _projectLoad;
+    private CancellationTokenSource? _load;
+    private Action? _afterLoad;
+    private QuestSet _tested = new([], []);
+    private QuestSet _withUntested = new([], []);
+    private bool _showsUntested;
 
     public QuestRegistry(
         IDalamudPluginInterface pluginInterface,
@@ -39,8 +44,12 @@ internal sealed class QuestRegistry : IDisposable
         TerritoryData territoryData,
         Configuration configuration,
         IFramework framework,
-        IChatGui chatGui)
+        IChatGui chatGui,
+        StageTargets stageTargets,
+        AetherCurrentData aetherCurrents)
     {
+        _aetherCurrents = aetherCurrents;
+        _stageTargets = stageTargets;
         _framework = framework;
         _pluginInterface = pluginInterface;
         _questData = questData;
@@ -63,66 +72,67 @@ internal sealed class QuestRegistry : IDisposable
     public int ValidationIssueCount => _questValidator.IssueCount;
     public int ValidationErrorCount => _questValidator.ErrorCount;
 
-    public IReadOnlyList<(uint CfcId, ElementId QuestId, int Sequence)>
-        LowPriorityCfcQuests => _lowPriorityCfcQuests;
-
     public event EventHandler? Reloaded;
 
-    public void Reload() => Reload(projectInBackground: false);
-
-    // Reading the project folder can take longer than Dalamud waits for a plugin.
-    public void Reload(bool projectInBackground)
+    public void Reload(Action? then = null)
     {
-        _projectLoad?.Cancel();
-        _projectLoad = null;
-        _questValidator.Reset();
-        _quests.Clear();
-        _cfcSteps.Clear();
-        _lowPriorityCfcQuests.Clear();
+        _load?.Cancel();
+        _afterLoad += then;
+        Loading = LoadAsync(_load = new CancellationTokenSource());
+    }
 
-        if (!LoadFromBundle())
-            _logger.LogWarning("Bundled quests were not loaded, we have no quests!");
-        bool withProject = _configuration.Advanced.Debug || Svc.PluginInterface.IsDev
-#if DEBUG
-        || true
-#endif
-        ;
-        if (withProject && projectInBackground && GetProjectDirectory() is { } projectDirectory)
-            StartProjectLoad(projectDirectory);
-        else
+    // Reading takes seconds and would freeze the game; only the swap has to be on its thread.
+    private async Task LoadAsync(CancellationTokenSource load)
+    {
+        CancellationToken token = load.Token;
+        try
         {
-            if (withProject)
-                LoadFromProject();
-            LoadFromUserDirectory();
+            Loaded loaded = await Task.Run(() => Read(token), token).ConfigureAwait(false);
+            await _framework.RunOnFrameworkThread(() => Swap(loaded, load)).ConfigureAwait(false);
         }
-
-        FinishReload();
+        catch (Exception) when (token.IsCancellationRequested)
+        {
+        }
+        catch (Exception e)
+        {
+            Interlocked.CompareExchange(ref _load, null, load);
+            _logger.LogError(e, "Failed to load quests");
+        }
     }
 
     public void Dispose()
     {
-        _projectLoad?.Cancel();
-        _projectLoad?.Dispose();
-        _projectLoad = null;
+        _load?.Cancel();
+        _load?.Dispose();
+        _load = null;
     }
 
-    private void LoadFromUserDirectory()
+    private Loaded Read(CancellationToken token)
     {
-        try
-        {
-            var _ = LoadFromDirectory(new(Path.Combine(_pluginInterface.ConfigDirectory.FullName, "Quests")),
-                Quest.ESource.UserDirectory);
-        }
-        catch (Exception e)
-        {
-            _logger.LogError(e,
-                "Failed to load all quests from user directory (some may have been successfully loaded)");
-        }
+        Loaded loaded = ReadProject(token) ?? ReadBundle(token) ?? new();
+        bool empty = loaded.Quests.Count == 0;
+        if (empty)
+            _logger.LogWarning("Bundled quests were not loaded, we have no quests!");
+        AddUserDirectory(loaded, token);
+        AddCurrentZones(loaded.Quests);
+        loaded.Tested = new(loaded.Quests, FindCfcSteps(loaded.Quests));
+        loaded.WithUntested = empty ? loaded.Tested : AddUntested(loaded.Quests, token);
+        return loaded;
     }
 
-    private void FinishReload()
+    private void Swap(Loaded loaded, CancellationTokenSource load)
     {
-        LoadCfcIds();
+        if (_load != load || load.IsCancellationRequested)
+            return;
+
+        _load = null;
+        load.Dispose();
+        _questValidator.Reset();
+        _tested = loaded.Tested;
+        _withUntested = loaded.WithUntested;
+        ShowQuests();
+        foreach (ParsedQuest quest in loaded.Written)
+            _jsonSchemaValidator.Enqueue(quest.QuestId, quest.Node);
         ValidateQuests();
         Reloaded?.Invoke(this, EventArgs.Empty);
         try
@@ -135,36 +145,106 @@ internal sealed class QuestRegistry : IDisposable
         }
 
         _logger.LogInformation("Loaded {Count} quests in total", _quests.Count);
+        Action? then = _afterLoad;
+        _afterLoad = null;
+        then?.Invoke();
     }
 
-    private void LoadFromProject()
+    // Written paths and the checked list always win.
+    private QuestSet AddUntested(Dictionary<ElementId, Quest> tested, CancellationToken token)
     {
-        DirectoryInfo? solutionDirectory = _pluginInterface.AssemblyLocation.Directory?.Parent?.Parent;
-        if (solutionDirectory != null)
+        Dictionary<ElementId, Quest> quests = new(tested);
+        foreach (IQuestInfo info in _questData.GetAll())
         {
-            DirectoryInfo pathProjectDirectory = new(Path.Combine(solutionDirectory.FullName, "QuestPaths"));
-            if (pathProjectDirectory.Exists)
-            {
-                try
-                {
-                    uint count = 0;
-                    foreach (string expansionFolder in ExpansionData.ExpansionFolders.Values)
-                    {
-                        count += LoadFromDirectory(
-                            new(Path.Combine(pathProjectDirectory.FullName, expansionFolder)),
-                            Quest.ESource.ProjectDirectory,
-                            LogLevel.Trace);
-                    }
-                    _logger.LogInformation("Loaded {Count} quests from project directory", count);
-                }
-                catch (Exception e)
-                {
-                    _quests.Clear();
+            token.ThrowIfCancellationRequested();
+            if (info.QuestId is not QuestId { Value: var id } || tested.ContainsKey(info.QuestId) ||
+                QuestFunctions.IsQuestRemoved(info.QuestId) || _stageTargets.NeedsPath(id))
+                continue;
 
-                    _chatGui.PrintError(_LF("加载任务预设失败 - {0}: {1}", e.GetType().Name, e.Message), CommandHandler.MessageTag, CommandHandler.TagColor);
-                    _logger.LogError(e, "Failed to load quests from project directory");
-                }
-            }
+            QuestRoot root = ImplicitSteps.EmptyRoot(_stageTargets.Stages(id));
+            if (ImplicitSteps.Fill(root, stage => _stageTargets.For(id, stage)))
+                quests[info.QuestId] = new Quest { Id = info.QuestId, Root = root, Info = info, Source = Quest.ESource.GameData };
+        }
+
+        _logger.LogInformation("Found {Count} untested quests without a path", quests.Count - tested.Count);
+        return new(quests, FindCfcSteps(quests));
+    }
+
+    private void AddCurrentZones(Dictionary<ElementId, Quest> quests)
+    {
+        if (quests.Count == 0)
+            return;
+
+        foreach (AetherCurrentZoneInfo zone in _questData.GetAll().OfType<AetherCurrentZoneInfo>())
+        {
+            uint territoryId = zone.QuestId.Value;
+            quests.TryAdd(zone.QuestId, new Quest
+            {
+                Id = zone.QuestId,
+                Root = new()
+                {
+                    QuestSequence =
+                    [
+                        new()
+                        {
+                            Sequence = 0,
+                            Steps =
+                            [
+                                .. _aetherCurrents.Spots(territoryId).Select(x =>
+                                    new QuestStep(EInteractionType.AttuneAetherCurrent, x.DataId, x.Position, territoryId) { AetherCurrentId = x.Id }),
+                            ],
+                        },
+                    ],
+                },
+                Info = zone,
+                Source = Quest.ESource.Assembly,
+            });
+        }
+    }
+
+    // Logging in, switching profiles and other plugins all change the setting.
+    public void Update()
+    {
+        if (IsLoading || _showsUntested == _configuration.General.TryQuestsWithoutPath)
+            return;
+
+        ShowQuests();
+        Reloaded?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ShowQuests()
+    {
+        _showsUntested = _configuration.General.TryQuestsWithoutPath;
+        (_quests, _cfcSteps) = _showsUntested ? _withUntested : _tested;
+    }
+
+    private Loaded? ReadProject(CancellationToken token)
+    {
+        bool withProject = _configuration.Advanced.Debug || _pluginInterface.IsDev
+#if DEBUG
+        || true
+#endif
+        ;
+        if (!withProject || GetProjectDirectory() is not { } directory)
+            return null;
+
+        try
+        {
+            Loaded loaded = new();
+            AddListed(loaded, CheckedQuests.ReadFrom(directory), Quest.ESource.ProjectDirectory, token);
+            int listed = loaded.Quests.Count;
+            ReadProject(directory, x => AddWritten(loaded, x, Quest.ESource.ProjectDirectory), token);
+            _logger.LogInformation("Loaded {Count} quests from project directory ({Files} path files, {Listed} from game data)",
+                loaded.Quests.Count, loaded.Quests.Count - listed, listed);
+            return loaded;
+        }
+        catch (Exception e) when (!token.IsCancellationRequested)
+        {
+            _logger.LogError(e, "Failed to load quests from project directory");
+            _ = _framework.RunOnFrameworkThread(() => _chatGui.PrintError(
+                _LF("Unable to load quests from the project folder - {0}: {1}", e.GetType().Name, e.Message),
+                CommandHandler.MessageTag, CommandHandler.TagColor));
+            return null;
         }
     }
 
@@ -178,45 +258,17 @@ internal sealed class QuestRegistry : IDisposable
         return directory.Exists ? directory : null;
     }
 
-    private void StartProjectLoad(DirectoryInfo projectDirectory)
+    internal static void ReadProject(DirectoryInfo projectDirectory, Action<ParsedQuest> add, CancellationToken token)
     {
-        CancellationTokenSource load = new();
-        CancellationToken token = load.Token;
-        _projectLoad = load;
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                List<ParsedQuest> quests = ReadProject(projectDirectory, token);
-                await _framework.RunOnFrameworkThread(() => ApplyProject(quests, load)).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-            }
-            catch (Exception e) when (!token.IsCancellationRequested)
-            {
-                _logger.LogError(e, "Failed to load quests from project directory");
-                _ = _framework.RunOnFrameworkThread(() => _chatGui.PrintError(
-                    _LF("Unable to load quests from the project folder - {0}: {1}", e.GetType().Name, e.Message),
-                    CommandHandler.MessageTag, CommandHandler.TagColor));
-            }
-        }, token);
-    }
-
-    internal static List<ParsedQuest> ReadProject(DirectoryInfo projectDirectory, CancellationToken token)
-    {
-        List<ParsedQuest> quests = [];
         foreach (string expansionFolder in ExpansionData.ExpansionFolders.Values)
         {
             DirectoryInfo directory = new(Path.Combine(projectDirectory.FullName, expansionFolder));
             if (directory.Exists)
-                ReadDirectory(directory, quests, token);
+                ReadDirectory(directory, add, token);
         }
-
-        return quests;
     }
 
-    private static void ReadDirectory(DirectoryInfo directory, List<ParsedQuest> quests, CancellationToken token)
+    private static void ReadDirectory(DirectoryInfo directory, Action<ParsedQuest> add, CancellationToken token)
     {
         foreach (FileInfo fileInfo in directory.GetFiles("*.json"))
         {
@@ -225,7 +277,7 @@ internal sealed class QuestRegistry : IDisposable
             {
                 using FileStream stream = new(fileInfo.FullName, FileMode.Open, FileAccess.Read);
                 if (ParseQuest(fileInfo.Name, stream) is { } quest)
-                    quests.Add(quest);
+                    add(quest);
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
@@ -234,37 +286,41 @@ internal sealed class QuestRegistry : IDisposable
         }
 
         foreach (DirectoryInfo childDirectory in directory.GetDirectories())
-            ReadDirectory(childDirectory, quests, token);
+            ReadDirectory(childDirectory, add, token);
     }
 
-    private void ApplyProject(List<ParsedQuest> quests, CancellationTokenSource load)
+    private void AddUserDirectory(Loaded loaded, CancellationToken token)
     {
-        if (_projectLoad != load || load.IsCancellationRequested)
+        DirectoryInfo directory = new(Path.Combine(_pluginInterface.ConfigDirectory.FullName, "Quests"));
+        if (!directory.Exists)
             return;
 
-        _projectLoad = null;
-        load.Dispose();
-        foreach (ParsedQuest quest in quests)
-            AddQuest(quest, Quest.ESource.ProjectDirectory);
-        _logger.LogInformation("Loaded {Count} quests from project directory", quests.Count);
-        LoadFromUserDirectory();
-        FinishReload();
+        _logger.LogInformation("Loading quests from {DirectoryName}", directory);
+        try
+        {
+            ReadDirectory(directory, x => AddWritten(loaded, x, Quest.ESource.UserDirectory), token);
+        }
+        catch (Exception e) when (!token.IsCancellationRequested)
+        {
+            _logger.LogError(e, "Failed to load all quests from user directory (some may have been successfully loaded)");
+        }
     }
 
-    private bool LoadFromBundle()
+    private Loaded? ReadBundle(CancellationToken token)
     {
         string bundlePath = PathDataBundle.GetFilePath(_pluginInterface);
         if (!File.Exists(bundlePath))
-            return false;
+            return null;
 
         try
         {
-            using ZipArchive archive = ZipFile.OpenRead(bundlePath);
+            // Newer paths can't be installed while the file is open.
+            using ZipArchive archive = new(new MemoryStream(File.ReadAllBytes(bundlePath)));
             PathDataManifest? manifest = PathDataBundle.ReadManifest(archive);
             if (manifest == null)
             {
                 _logger.LogWarning("Downloaded path bundle has no manifest; ignoring it");
-                return false;
+                return null;
             }
 
             if (!manifest.IsCompatibleWith(PathDataFormat.CurrentVersion))
@@ -272,21 +328,30 @@ internal sealed class QuestRegistry : IDisposable
                 _logger.LogWarning(
                     "Ignoring downloaded path bundle (data version {DataVersion}): it requires plugin data format {MinFormat}, this plugin supports {CurrentFormat}",
                     manifest.DataVersion, manifest.MinPluginDataFormat, PathDataFormat.CurrentVersion);
-                return false;
+                return null;
             }
 
-            int loaded = 0, failed = 0;
+            Loaded loaded = new();
+            if (archive.GetEntry(PathDataBundle.QuestPathPrefix + CheckedQuests.FileName) is { } list)
+            {
+                using Stream stream = list.Open();
+                AddListed(loaded, CheckedQuests.Read(stream), Quest.ESource.DownloadedBundle, token);
+            }
+
+            int failed = 0;
             foreach (ZipArchiveEntry entry in archive.Entries)
             {
+                token.ThrowIfCancellationRequested();
                 if (!entry.FullName.StartsWith(PathDataBundle.QuestPathPrefix, StringComparison.Ordinal) ||
-                    !entry.Name.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                    !entry.Name.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ||
+                    entry.Name.Equals(CheckedQuests.FileName, StringComparison.Ordinal))
                     continue;
 
                 try
                 {
                     using Stream stream = entry.Open();
-                    LoadQuestFromStream(entry.Name, stream, Quest.ESource.DownloadedBundle);
-                    ++loaded;
+                    if (ParseQuest(entry.Name, stream) is { } quest)
+                        AddWritten(loaded, quest, Quest.ESource.DownloadedBundle);
                 }
                 catch (Exception e)
                 {
@@ -297,52 +362,55 @@ internal sealed class QuestRegistry : IDisposable
             }
 
             _logger.LogInformation("Loaded {Loaded} quests from downloaded path bundle (data version {DataVersion}){Failed}",
-                loaded, manifest.DataVersion, failed > 0 ? string.Create(CultureInfo.InvariantCulture, $", {failed} skipped") : string.Empty);
+                loaded.Quests.Count, manifest.DataVersion, failed > 0 ? string.Create(CultureInfo.InvariantCulture, $", {failed} skipped") : string.Empty);
+            return loaded;
         }
-        catch (Exception e)
+        catch (Exception e) when (!token.IsCancellationRequested)
         {
-            _logger.LogError(e, "Failed to load downloaded path bundle; falling back to the compiled baseline");
-            return false;
+            _logger.LogError(e, "Failed to load downloaded path bundle");
+            return null;
         }
-        return true;
     }
 
-    private void LoadCfcIds()
+    private Dictionary<uint, (ElementId QuestId, QuestStep Step)> FindCfcSteps(Dictionary<ElementId, Quest> quests)
     {
-        foreach (Quest quest in _quests.Values)
+        Dictionary<uint, (ElementId QuestId, QuestStep Step)> steps = [];
+        foreach (Quest quest in quests.Values)
         {
-            foreach ((QuestSequence sequence, int _, QuestStep step) in quest.AllSteps())
+            foreach ((QuestSequence _, int _, QuestStep step) in quest.AllSteps())
             {
                 if (step is { InteractionType: EInteractionType.Duty, DutyOptions: { } dutyOptions })
                 {
-                    _cfcSteps[dutyOptions.ContentFinderConditionId] = (quest.Id, step);
-                    if (dutyOptions.LowPriority)
-                    {
-                        _lowPriorityCfcQuests.Add((dutyOptions.ContentFinderConditionId,
-                            quest.Id, sequence.Sequence));
-                    }
+                    steps[dutyOptions.ContentFinderConditionId] = (quest.Id, step);
                 }
                 else if (step.InteractionType == EInteractionType.SinglePlayerDuty &&
                          _territoryData.TryGetQuestBattleCfc(quest.Id,
                              step.SinglePlayerDutyIndex, out TerritoryData.CfcData? cfcData))
                 {
-                    _cfcSteps[cfcData.Id] = (quest.Id, step);
+                    steps[cfcData.Id] = (quest.Id, step);
                 }
             }
         }
+
+        return steps;
     }
 
     private void ValidateQuests() => _questValidator.Validate(_quests.Values
-        .Where(x => x.Source is not (Quest.ESource.Assembly or Quest.ESource.DownloadedBundle))
+        .Where(x => x.Source is not (Quest.ESource.Assembly or Quest.ESource.DownloadedBundle or Quest.ESource.GameData))
         .ToList());
 
-    private void LoadQuestFromStream(string fileName, Stream stream, Quest.ESource source)
-    {
-        if (ParseQuest(fileName, stream) is { } quest)
-            AddQuest(quest, source);
-    }
-
     internal sealed record ParsedQuest(ElementId QuestId, JsonNode Node, QuestRoot Root);
+
+    internal sealed record QuestSet(Dictionary<ElementId, Quest> Quests, Dictionary<uint, (ElementId QuestId, QuestStep Step)> CfcSteps);
+
+    internal sealed class Loaded
+    {
+        public Dictionary<ElementId, Quest> Quests { get; } = [];
+        public List<ParsedQuest> Written { get; } = [];
+        public QuestSet Tested { get; set; } = new([], []);
+        public QuestSet WithUntested { get; set; } = new([], []);
+        public CheckedQuests? Listed { get; set; }
+    }
 
     private static ParsedQuest? ParseQuest(string fileName, Stream stream)
     {
@@ -355,53 +423,49 @@ internal sealed class QuestRegistry : IDisposable
         return new ParsedQuest(questId, questNode, questNode.Deserialize<QuestRoot>()!);
     }
 
-    private void AddQuest(ParsedQuest parsed, Quest.ESource source)
+    private void AddWritten(Loaded loaded, ParsedQuest parsed, Quest.ESource source)
     {
+        AddQuest(loaded, parsed.QuestId, parsed.Root, _questData.GetQuestInfo(parsed.QuestId), source);
         if (source != Quest.ESource.DownloadedBundle)
-            _jsonSchemaValidator.Enqueue(parsed.QuestId, parsed.Node);
+            loaded.Written.Add(parsed);
+    }
 
-        IQuestInfo info = _questData.GetQuestInfo(parsed.QuestId);
-        if (!ImplicitSteps.Fill(parsed.Root, info))
-            _logger.LogWarning("Quest {QuestId} has an empty sequence the game data can't fill", parsed.QuestId);
+    private void FillSteps(ElementId questId, QuestRoot root, CheckedQuests? listed)
+    {
+        if (!ImplicitSteps.Place(root, _stageTargets.SpotOf))
+            _logger.LogWarning("Quest {QuestId} has a step without a position the game data doesn't know either", questId);
+        if (!ImplicitSteps.Fill(root, stage => questId is QuestId quest
+                ? listed?.TargetsOf(quest.Value, stage, _stageTargets) ?? _stageTargets.For(quest.Value, stage)
+                : []))
+            _logger.LogWarning("Quest {QuestId} has an empty sequence the game data can't fill", questId);
+    }
 
-        _quests[parsed.QuestId] = new Quest
+    private void AddQuest(Loaded loaded, ElementId questId, QuestRoot root, IQuestInfo info, Quest.ESource source)
+    {
+        FillSteps(questId, root, loaded.Listed);
+        loaded.Quests[questId] = new Quest
         {
-            Id = parsed.QuestId,
-            Root = parsed.Root,
+            Id = questId,
+            Root = root,
             Info = info,
-            Source = source
+            Source = source,
         };
     }
 
-    private uint LoadFromDirectory(DirectoryInfo directory, Quest.ESource source,
-        LogLevel logLevel = LogLevel.Information)
+    private void AddListed(Loaded loaded, CheckedQuests? listed, Quest.ESource source, CancellationToken token)
     {
-        uint count = 0;
-        if (!directory.Exists)
-        {
-            _logger.LogDebug("Not loading quests from {DirectoryName} (doesn't exist)", directory);
-            return count;
-        }
+        loaded.Listed = listed;
+        if (listed == null)
+            return;
 
-        if (source == Quest.ESource.UserDirectory || source == Quest.ESource.ProjectDirectory)
-            _logger.Log(logLevel, "Loading quests from {DirectoryName}", directory);
-        foreach (FileInfo fileInfo in directory.GetFiles("*.json"))
+        foreach (ushort id in listed.Quests.Keys)
         {
-            try
-            {
-                using FileStream stream = new(fileInfo.FullName, FileMode.Open, FileAccess.Read);
-                LoadQuestFromStream(fileInfo.Name, stream, source);
-                count += 1;
-            }
-            catch (Exception e)
-            {
-                throw new InvalidDataException($"Unable to load file {fileInfo.FullName}", e);
-            }
+            token.ThrowIfCancellationRequested();
+            QuestId questId = new(id);
+            // The list can be newer than this client's game.
+            if (_questData.TryGetQuestInfo(questId, out IQuestInfo? info))
+                AddQuest(loaded, questId, listed.CreateRoot(id, _stageTargets.Stages(id)), info, source);
         }
-
-        foreach (DirectoryInfo childDirectory in directory.GetDirectories())
-            count += LoadFromDirectory(childDirectory, source, logLevel);
-        return count;
     }
 
     private static ElementId? ExtractQuestIdFromName(string resourceName)
@@ -418,6 +482,11 @@ internal sealed class QuestRegistry : IDisposable
 
     public bool IsKnownQuest(ElementId questId) => _quests.ContainsKey(questId);
 
+    // While quests are replaced, questing goes on with the old ones.
+    public bool IsLoading => _load != null && _quests is not { Count: > 0 };
+
+    public Task Loading { get; private set; } = Task.CompletedTask;
+
     public bool TryGetQuest(ElementId questId, [NotNullWhen(true)] out Quest? quest) => _quests.TryGetValue(questId, out quest);
 
     public List<QuestInfo> GetKnownClassJobQuests(Job classJob, bool includeRoleQuests = true)
@@ -427,7 +496,7 @@ internal sealed class QuestRegistry : IDisposable
         if (followUp != classJob)
             allQuests.AddRange(_questData.GetClassJobQuests(followUp, includeRoleQuests));
 
-        if (classJob.Equals(Job.FSH) && allQuests.Any(x => x.QuestId.Value.Equals(2898)))
+        if (classJob.Equals(Job.FSH) && allQuests.Exists(x => x.QuestId.Value.Equals(2898)))
             allQuests.Insert(allQuests.IndexOf(x => x.QuestId.Value.Equals(2898)), (QuestInfo)_questData.GetQuestInfo(new QuestId(2922)));
 
         return allQuests
@@ -458,8 +527,8 @@ internal sealed class QuestRegistry : IDisposable
             {
                 Sequence = 0,
                 Steps = [CreateStep(EInteractionType.AcceptQuest, info.IssuerDataId, info.IssuerLocation.Position,
-                    info.IssuerLocation.Territory.RowId)]
-            }
+                    info.IssuerLocation.Territory.RowId)],
+            },
         ];
         for (var i = 0; i <= info.NumSequences; i++)
         {
@@ -474,7 +543,7 @@ internal sealed class QuestRegistry : IDisposable
                 Steps = [CreateStep(objectId != 0 ? EInteractionType.Interact : EInteractionType.WalkTo,
                     objectId != 0 ? objectId : null,
                     level.Position + new System.Numerics.Vector3(0, objectId == 0 ? 30 : 0, 0),
-                    level.Territory.RowId)]
+                    level.Territory.RowId)],
             });
         }
 
@@ -483,13 +552,13 @@ internal sealed class QuestRegistry : IDisposable
         {
             Sequence = 255,
             Steps = [CreateStep(EInteractionType.CompleteQuest, completion.Object.RowId, completion.Position,
-                completion.Territory.RowId)]
+                completion.Territory.RowId)],
         });
         var name = Configuration.Instance().General.DisplayName;
         return new QuestRoot()
         {
             Author = [name],
-            QuestSequence = sequences
+            QuestSequence = sequences,
         };
     }
     private static QuestStep CreateStep(EInteractionType interactionType, uint? dataId,
@@ -658,7 +727,7 @@ internal sealed class QuestRegistry : IDisposable
         {
             FileName = file.FullName,
             WorkingDirectory = file.DirectoryName,
-            UseShellExecute = true
+            UseShellExecute = true,
         });
         return (true, file.FullName);
     }
@@ -671,7 +740,7 @@ internal sealed class QuestRegistry : IDisposable
         {
             FileName = parentDirectory,
             UseShellExecute = true,
-            Verb = "open"
+            Verb = "open",
         });
     }
 

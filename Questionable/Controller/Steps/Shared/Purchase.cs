@@ -1,5 +1,4 @@
 using FFXIVClientStructs.FFXIV.Client.Game;
-using Questionable.Controller.Steps.Movement;
 using static Questionable.Controller.Steps.ITaskExecutor;
 using LuminaItem = Lumina.Excel.Sheets.Item;
 
@@ -16,8 +15,8 @@ internal static class Purchase
         if (step is not { InteractionType: EInteractionType.PurchaseItem, ItemId: { } itemId })
             return null;
 
-        if (step.PurchaseMenu?.ExcelSheet == "SpecialShop")
-            return step.PurchaseMenu.Key is { Type: ExcelRef.EType.RowId } shop &&
+        if (step.PurchaseMenu is { ExcelSheet: "SpecialShop" } menu)
+            return menu.Key is { Type: ExcelRef.EType.RowId } shop &&
                    tomestoneShopData.IsSoldForTomestones(shop.AsRowId(), itemId)
                 ? Tomestone
                 : null;
@@ -38,12 +37,13 @@ internal static class Purchase
                 return [];
 
             return [new BuyTask(step.ItemId!.Value, Math.Max(1, step.ItemCount.GetValueOrDefault(1)), step.ItemQuality,
-                currency, Vendor: currency == Tomestone ? null : step.DataId)];
+                currency, Vendor: currency == Tomestone ? null : step.DataId,
+                Price: currency == Tomestone ? tomestoneShopData.GetPrice(step.PurchaseMenu!.Key!.AsRowId(), step.ItemId.Value) : null)];
         }
     }
 
     internal sealed record BuyTask(uint ItemId, int ItemCount, EItemQuality Quality = EItemQuality.Any,
-        int Currency = Gil, bool Optional = false, uint? Vendor = null) : ITask
+        int Currency = Gil, bool Optional = false, uint? Vendor = null, TomestonePrice? Price = null) : ITask
     {
         public override string ToString() => $"Buy({ItemCount}x {ItemId})";
     }
@@ -61,11 +61,13 @@ internal static class Purchase
         private static readonly TimeSpan LoadWait = TimeSpan.FromSeconds(30);
         private static readonly TimeSpan LoadRetry = TimeSpan.FromSeconds(2);
         private static readonly TimeSpan VendorWait = TimeSpan.FromSeconds(10);
+        private static readonly TimeSpan StopWait = TimeSpan.FromSeconds(15);
 
         private Guid? _operationId;
         private Task<uint?>? _vendor;
         private long _vendorAsked;
-        private long? _routeSeen;
+        private System.Threading.Tasks.Task? _stopped;
+        private long _stopAsked;
         private long? _completedAt;
         private long? _loadingSince;
         private long _lastTry;
@@ -91,7 +93,7 @@ internal static class Purchase
             _completedAt = null;
             _loadingSince = null;
             _vendor = null;
-            _routeSeen = null;
+            _stopped = null;
             _fightFirst = false;
             try
             {
@@ -118,8 +120,10 @@ internal static class Purchase
             }
         }
 
-        private string ItemName() =>
-            _dataManager?.ItemName(Task.ItemId) ?? Task.ItemId.ToString(CultureInfo.InvariantCulture);
+        private string ItemName() => ItemName(Task.ItemId);
+
+        private string ItemName(uint itemId) =>
+            _dataManager?.ItemName(itemId) ?? itemId.ToString(CultureInfo.InvariantCulture);
 
         private void Skip(TaskException e)
         {
@@ -142,6 +146,10 @@ internal static class Purchase
 
             if (Task.Currency == Gil)
                 CheckGil(Task.ItemCount - owned);
+            else if (Task.Price is { } price &&
+                     TomestoneShortage(price.Amount, Task.ItemCount - owned, Inventory.Count(price.ItemId), ItemName(),
+                         ItemName(price.ItemId)) is { } reason)
+                throw new NeedsPlayerException(reason);
 
             if (!_knightshopperIpc.IsReady())
                 throw NeedsPlayerException.PluginMissing("Knightshopper", _LE("buying quest items"));
@@ -157,8 +165,13 @@ internal static class Purchase
             _movementController.Stop();
             long now = TimeProvider.System.GetTimestamp();
             // MappingTheRealm refuses Knightshopper's route until the stopped one ends (1509).
-            _routeSeen ??= now;
-            if (Travel.Executor.WaitsForOldRoute(_mappingTheRealm?.GetPathing() == true, TimeProvider.System.GetElapsedTime(_routeSeen.Value)))
+            if (_stopped == null)
+            {
+                _stopped = _mappingTheRealm?.StopAsync() ?? System.Threading.Tasks.Task.CompletedTask;
+                _stopAsked = now;
+            }
+
+            if (WaitsForStop(_stopped.IsCompleted, TimeProvider.System.GetElapsedTime(_stopAsked)))
                 return true;
 
             // Knightshopper's own pick teleported a new Limsa character away from Summerford's vendor (463).
@@ -190,7 +203,7 @@ internal static class Purchase
                     _LE("Knightshopper blocked the purchase. Enable its IPC permissions and add Questionable to its allowed plugins.")),
                 KnightshopperIpc.EStartResult.InvalidCurrency when Task.Currency == CompanySeals => throw new TaskException(
                     _LE("This Knightshopper version can't buy with company seals. Update Knightshopper, then restart Questionable.")),
-                var _ => throw new TaskException(_LE("Knightshopper didn't buy {0}x {1} ({2}): {3}", Task.ItemCount, Task.ItemId, result, message))
+                var _ => throw new TaskException(_LE("Knightshopper didn't buy {0}x {1} ({2}): {3}", Task.ItemCount, Task.ItemId, result, message)),
             };
         }
 
@@ -199,13 +212,15 @@ internal static class Purchase
 
         internal static bool WaitsForVendor(bool answered, TimeSpan waited) => !answered && waited < VendorWait;
 
+        internal static bool WaitsForStop(bool stopped, TimeSpan waited) => !stopped && waited < StopWait;
+
         internal static bool FightsFirst(bool started, bool inCombat) => !started && inCombat;
 
         private bool InCombat => _condition?[ConditionFlag.InCombat] == true;
 
         private ETaskResult UpdateBuying()
         {
-            if (_operationId == null && (_fightFirst || _loadingSince != null || _vendor != null || _routeSeen != null))
+            if (_operationId == null && (_fightFirst || _loadingSince != null || _vendor != null || _stopped != null))
             {
                 if (_vendor != null && WaitsForVendor(_vendor.IsCompleted, TimeProvider.System.GetElapsedTime(_vendorAsked)))
                     return ETaskResult.StillRunning;
@@ -292,5 +307,13 @@ internal static class Purchase
     {
         long need = (long)price * count;
         return need > gil ? _LE("Not enough gil to buy {0}x {1}: it costs {2} gil and you have {3}.", count, item, need, gil) : null;
+    }
+
+    internal static LocalText? TomestoneShortage(uint price, int count, int owned, string item, string tomestone)
+    {
+        long need = (long)price * count;
+        return need > owned
+            ? _LE("Not enough {0} to buy {1}x {2}: it costs {3} and you have {4}.", tomestone, count, item, need, owned)
+            : null;
     }
 }

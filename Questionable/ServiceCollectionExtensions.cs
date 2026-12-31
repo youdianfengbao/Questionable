@@ -88,10 +88,13 @@ internal static class ServiceCollectionExtensions
             .AddTaskFactoryAndExecutor<StepDisabled.Task, StepDisabled.Factory,
                 StepDisabled.Executor>();
         serviceCollection.AddTaskFactory<EquipRecommended.BeforeDutyOrInstance>();
-        serviceCollection.AddTaskExecutor<AetheryteShortcut.Task, AetheryteShortcut.Executor>();
         serviceCollection.AddTaskFactoryAndExecutor<Gather.Task, Gather.Factory, Gather.Executor>();
         serviceCollection
             .AddTaskFactoryAndExecutor<WaitAtStart.WaitDelay, WaitAtStart.Factory, WaitAtStart.WaitDelayExecutor>();
+        serviceCollection.AddTaskFactoryAndExecutor<Meld.Task, Meld.Factory, Meld.Executor>();
+        serviceCollection.AddTaskFactory<AttuneNearby.Factory>();
+        serviceCollection.AddTaskExecutor<AttuneNearby.CheckWalk, AttuneNearby.CheckWalkExecutor>();
+        serviceCollection.AddTaskExecutor<AttuneNearby.Done, AttuneNearby.DoneExecutor>();
         serviceCollection.AddTaskFactoryAndExecutor<MoveTo.Task, MoveTo.Factory, MoveTo.Executor>();
         serviceCollection.AddTaskExecutor<Travel.Task, Travel.Executor>();
         serviceCollection.AddTaskExecutor<MoveTo.WaitNearTask, MoveTo.WaitNearExecutor>();
@@ -126,10 +129,8 @@ internal static class ServiceCollectionExtensions
         serviceCollection.AddTaskFactoryAndExecutor<FillGauge.Task, FillGauge.Factory, FillGauge.Executor>();
         serviceCollection.AddTaskFactoryAndExecutor<AssignBattlehorn.Task, AssignBattlehorn.Factory, AssignBattlehorn.Executor>();
         serviceCollection.AddTaskFactoryAndExecutor<Capture.Task, Capture.Factory, Capture.Executor>();
+        serviceCollection.AddTaskFactoryAndExecutor<FieldZone.Enter, FieldZone.Factory, FieldZone.EnterExecutor>();
         serviceCollection.AddTaskFactoryAndExecutor<Interact.Task, Interact.Factory, Interact.Executor>();
-        serviceCollection.AddTaskFactory<Jump.Factory>();
-        serviceCollection.AddTaskExecutor<Jump.SingleTask, Jump.SingleExecutor>();
-        serviceCollection.AddTaskExecutor<Jump.RepeatedTask, Jump.RepeatedExecutor>();
         serviceCollection.AddTaskFactoryAndExecutor<Say.Task, Say.Factory, Say.Executor>();
         serviceCollection.AddTaskFactory<UseItem.Factory>();
         serviceCollection.AddTaskExecutor<UseItem.UseOnGround, UseItem.UseOnGroundExecutor>();
@@ -171,6 +172,7 @@ internal static class ServiceCollectionExtensions
         serviceCollection.AddTaskExecutor<WaitAtEnd.TerritoryEntered, WaitAtEnd.TerritoryEnteredExecutor>();
         serviceCollection.AddTaskExecutor<WaitAtEnd.NextStep, WaitAtEnd.NextStepExecutor>();
         serviceCollection.AddTaskExecutor<WaitAtEnd.EndAutomation, WaitAtEnd.EndAutomationExecutor>();
+        serviceCollection.AddTaskExecutor<WaitAtEnd.Unfilled, WaitAtEnd.UnfilledExecutor>();
         serviceCollection.AddTaskExecutor<WaitAtEnd.ConditionActive, WaitAtEnd.ConditionActiveExecutor>();
         serviceCollection.AddTaskExecutor<WaitAtEnd.ConditionCleared, WaitAtEnd.ConditionClearedExecutor>();
     }

@@ -111,7 +111,7 @@ internal sealed class CommandHandler : IDisposable
         string[] help = [_L("打开任务窗口"), .. HelpLines()];
         _commandManager.AddHandler("/qst", new(ProcessCommand)
         {
-            HelpMessage = string.Join($"{Environment.NewLine}\t", help)
+            HelpMessage = string.Join($"{Environment.NewLine}\t", help),
         });
     }
 
@@ -326,9 +326,9 @@ internal sealed class CommandHandler : IDisposable
                 break;
 
             case "navcheck":
-                if (parts.Length > 1 && parts[1] == "stop")
+                if (parts.Length > 1 && string.Equals(parts[1], "stop", StringComparison.Ordinal))
                     _navCheck.Stop();
-                else if (parts.Length > 1 && parts[1] == "all")
+                else if (parts.Length > 1 && string.Equals(parts[1], "all", StringComparison.Ordinal))
                     _navCheck.Start(_questRegistry.AllQuests.ToList(), "all");
                 else if (parts.Length > 1 && ElementId.TryFromString(parts[1], out ElementId? navQuestId) &&
                          navQuestId != null && _questRegistry.TryGetQuest(navQuestId, out Quest? navQuest))

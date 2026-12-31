@@ -12,7 +12,9 @@ The latest result per character per quest path, plus report history:
 
 Reports are deleted after 180 days, and once a path has been replaced: a newer path for the same quest has been around for 30 days and the old one got no reports in that time. The client's IP address is only used by the rate limiter.
 
-Players who also opt in to zip uploads send Questionable's troubleshooting zip when a quest errors. The zip is kept in R2 under a 6-character code for 30 days; D1 keeps the code, the same salted character hash, quest, problem kind, Questionable version, size and time. From clients that put a `report.json` in the zip, D1 also keeps the sequence, step, path fingerprint, step type, territory, failed task and error text, and the error with its numbers and positions taken out (`error_group`), so zips that failed the same way can be listed together.
+Players who also opt in to zip uploads send Questionable's troubleshooting zip when a quest errors. The zip is kept in R2 under a 6-character code for 30 days; D1 keeps the code, the same salted character hash, quest, problem kind, Questionable version, size and time. From clients that put a `report.json` in the zip, D1 also keeps the sequence, step, path fingerprint, step type, territory, failed task and error text, and the error with its numbers and positions taken out (`error_group`), so zips that failed the same way can be listed together. Newer clients also send MappingTheRealm's version, its failure code and the zone the trip went to.
+
+Of MappingTheRealm failures only 3 zips are kept per problem and zone the trip went to (`ZIPS_PER_PROBLEM`; `problem` is worked out from the error in `0006_mtr_details.sql`). Later ones keep their report and code (`stored = 0`) but not their file; downloading one gives a kept zip of the same problem, from the same quest if there is one. Deleting the last kept zip of a problem also deletes its other reports, so after a fix new zips are kept again.
 
 History records keep their own IDs. Resolving an old report therefore cannot accidentally resolve a later report from the same character. Admin verification records the admin, time and viewed report cutoff for one exact path fingerprint; it does not add successful player reports.
 
@@ -32,7 +34,8 @@ npm run deploy
 
 With a `DISCORD_WEBHOOK_URL` secret, the Worker posts to that channel:
 
-- each uploaded error zip: its code, quest, problem, QST version, step, territory, task and error, after the upload has answered;
+- each error zip that is kept: its code, quest, problem, QST version, step, territory, task and error, after the upload has answered;
+- the paths that turned verified since the last status refresh (every 10 minutes), as one message with the quest names;
 - a daily summary at midnight Central European time (summer time included), right after the daily clean-up: the last 24 hours' problem reports, worked reports and zips, the status page's counts, the quests with the most problems and errors seen in more than one zip. Days with no reports and no zips are skipped.
 
 Make the webhook in the channel's settings (Integrations → Webhooks → New Webhook → Copy Webhook URL). Without the secret nothing is sent. A failed post is logged and never fails an upload or the clean-up. No character hashes are sent, and player text can't ping anyone.
@@ -67,13 +70,14 @@ PowerShell for a random salt: `$b = [byte[]]::new(32); [Security.Cryptography.Ra
 | --- | --- | --- |
 | `POST /v1/reports` | players | `{ character, quest, path, outcome: "worked" \| "problem", kind?, sequence?, step?, versions?, actions? }`. 30 per minute per IP. |
 | `GET /` | anyone | Status page: quests with issues, needing verification and verified, by the plugin's rules. Quest names come from XIVAPI in the viewer's browser. At the bottom, admins and viewers sign in with their token (kept for that browser tab only) to list uploaded zips (newest, by quest ID or report code) and download them. |
-| `GET /v2/status` | anyone | `{ at, quests: { "<quest>": { "<path>": status } } }`; timestamps are Unix milliseconds. No character or admin identities. Shared cache for 10 minutes. `?fresh=1` with an admin `Authorization: Bearer` token bypasses it (used after an admin action); without a valid token it gets the cached reply. 30 per minute per IP. |
+| `GET /v2/status` | anyone | `{ at, quests: { "<quest>": { "<path>": status } } }`; timestamps are Unix milliseconds. No character or admin identities. Worked out every 10 minutes and stored. `?fresh=1` with an admin `Authorization: Bearer` token works it out again (used after an admin action); without a valid token it gets the stored reply. 30 per minute per IP. |
+| `GET /v2/quests` | anyone | `{ quests: ["<quest>"] }`: every quest in the live path bundle, from the `quests.json` that `publish-paths.yml` publishes with it. Empty when that can't be read; the status page then shows only quests with reports. |
 | `GET /v2/admin/reports?quest=<quest>` | admins | `{ snapshot, reports }`, including historical problem reports, report IDs, resolution time/admin and whether each is the current meaningful report for that character/path. |
 | `POST /v2/admin/resolve` | admins | `{ quest, id }`; resolves that report ID only, preserving history. |
 | `POST /v2/admin/verify` | admins | `{ quest, path, snapshot }`; records verification and atomically resolves that path's problems through the viewed snapshot. Newer reports stay open. |
-| `POST /v2/logs?character=&quest=&kind=&version=` | players | Body: the zip (must contain `report.txt`, at most 10 MB); `quest`, `kind` and `version` are optional; a `version` below 16.0.0.19 is refused with 400. Returns `{ code }`. 1 per minute per IP. |
-| `GET /v2/admin/logs` | admins, viewers | `{ zips, next, total }` (total = every zip the filters match): newest 100; `?quest=<quest>`, `?kind=path\|mtr\|death\|step\|other\|none` (none = no problem sent), `?from=<version>` for this QST version or newer (e.g. `16.0.0.4`), `?group=<error_group>` for one error group, `?before=<next>` for the next page; `?code=<code>` for one zip. Each zip also has `sequence`, `step`, `path`, `interaction`, `territory`, `task`, `error` and `error_group`, null for zips without a `report.json`. |
-| `GET /v2/admin/logs/groups` | admins, viewers | `{ groups }`: up to 100 error groups, most zips first, each `{ group, zips, quests, players, kinds, first, latest, example }`; `players` counts distinct characters. Takes the same `quest`, `kind` and `from` filters. The status page shows them with "Group by error". |
+| `POST /v2/logs?character=&quest=&kind=&version=` | players | Body: the zip (must contain `report.txt`, at most 10 MB); `quest`, `kind` and `version` are optional; a `version` below 16.1.0.0 is refused with 400. Returns `{ code }`. 1 per minute per IP. |
+| `GET /v2/admin/logs` | admins, viewers | `{ zips, next, total }` (total = every zip the filters match): newest 100; `?quest=<quest>`, `?kind=path\|mtr\|death\|step\|other\|none` (none = no problem sent, `notmtr` = everything but MappingTheRealm), `?from=<version>` for this QST version or newer (e.g. `16.0.0.4`), `?mtr=<version>` for this MappingTheRealm version or newer, `?group=<group>` for one error group, `?before=<next>` for the next page; `?code=<code>` for one zip. Reports whose zip wasn't kept (`stored: 0`) are only listed with `quest`, `group` or `code`. Each zip also has `sequence`, `step`, `path`, `interaction`, `territory`, `task`, `error`, `error_group`, `mtr_version`, `failure_code` and `target_territory`, null for zips without a `report.json` or from older clients. |
+| `GET /v2/admin/logs/groups` | admins, viewers | `{ groups }`: up to 500 error groups, most zips first, each `{ group, zips, quests, players, kinds, first, latest, example, quest, sequence, step }`; `players` counts distinct characters. MappingTheRealm's are grouped by problem and zone (e.g. `no route \| 153`), the rest by error text, quest and step (`quest`, `sequence` and `step` are null for MappingTheRealm's). Takes the same `quest`, `kind`, `from` and `mtr` filters. The status page shows them with "Group by error". |
 | `GET /v2/admin/logs/<code>` | admins, viewers | The zip as a download. |
 | `DELETE /v2/admin/logs/<code>` | admins | Deletes the zip and its row; 404 if it's already gone. |
 
@@ -81,15 +85,17 @@ Viewers can use the read-only admin routes; resolve and verify answer 403.
 
 Problem kinds: `stuck`, `deaths`, `questBattle`, `missingPath`, `playerStopped`, `wrongTarget`, `other`.
 
-The v2 status has `worked`, `total`, `recentWorked`, `recentProblems`, `lastReportAt`, `lastWorkedAt`, `fifthWorkedAt`, `lastProblemAt`, `lastProblemVersion` and `verifiedAt`. Missing timestamps are null. `lastProblemVersion` is the Questionable version sent with the newest unresolved problem, or null; the status page shows it for quests with issues. Recent counts use an inclusive 30-day window. A manual stop is ignored before choosing each character's latest meaningful report, so it cannot erase earlier evidence. Resolved problems remain in the totals/history but are not unresolved problems and never become successful runs.
+The v2 status has `worked`, `total`, `recentWorked`, `recentProblems`, `lastReportAt`, `lastWorkedAt`, `fifthWorkedAt`, `lastProblemAt`, `lastProblemVersion` and `verifiedAt`. Missing timestamps are null. `lastProblemVersion` is the Questionable version sent with the newest unresolved problem, or null; the status page shows it for quests with issues. `repeatStopAt` is set when three or more players stopped by hand at the same sequence; the status page lists those quests apart from the ones with issues. Recent counts use an inclusive 30-day window. A manual stop is ignored before choosing each character's latest meaningful report, so it cannot erase earlier evidence. Resolved problems remain in the totals/history but are not unresolved problems and never become successful runs.
 
 The client gives recent unresolved problems priority over verification, then uses five recent successful character reports or a verification within 30 days for green. Older or insufficient reports are orange; no evidence is grey. `fifthWorkedAt` and `lastProblemAt` let the client age those decisions accurately between refreshes.
 
-Status aggregation reads each character/path's latest meaningful pointer, not the full 180-day event history. Ordinary reads share the 10-minute cache; a new successful run does not force every client to rebuild it. Fresh reads are not cached and do not overwrite shared snapshots, so a delayed cache rebuild cannot replace the acting admin's response. Mutations also invalidate the current location's status cache; other locations age out normally.
+Status aggregation reads each character/path's latest meaningful pointer, not the full 180-day event history. It still reads every report, so a cron runs it every 10 minutes and stores the result as `status.json` in the zip bucket; ordinary reads only return that file. When it is missing, the first read creates it. Fresh reads are not stored, so everyone else sees an admin's action after the next run.
 
 ## Upgrade an existing deployment
 
 A migration can also be pasted into the dashboard's D1 console. Leave out the `--` comments, and finish with `INSERT INTO d1_migrations (name) VALUES ('<file name>');` so `wrangler d1 migrations apply` doesn't run it again.
+
+For the cap on MappingTheRealm zips: apply `0005_zip_cap.sql`, then deploy. The old Worker keeps working in between, and zips already stored count towards the cap.
 
 For error groups: apply `0004_zip_summary.sql`, then deploy. It only adds nullable columns, so the old Worker keeps working until the new one is deployed, and zips uploaded before stay without an error.
 

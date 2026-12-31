@@ -9,131 +9,45 @@
     },
     {
       "Sequence": 1,
-      "TerritoryId": 962,
-      "Steps": [
-        {
-          "DataId": 1038584,
-          "Position": [47.68445, -16.246998, 147.02063],
-          "InteractionType": "Interact"
-        }
-      ]
+      "Steps": []
     },
     {
       "Sequence": 2,
-      "TerritoryId": 962,
-      "Steps": [
-        {
-          "DataId": 1038578,
-          "Position": [49.69861, -16.246998, 145.2201],
-          "InteractionType": "Interact"
-        }
-      ]
+      "Steps": []
     },
     {
       "Sequence": 3,
-      "TerritoryId": 962,
-      "Steps": [
-        {
-          "InteractionType": "AttuneAethernetShard",
-          "AethernetShard": "[Old Sharlayan] Scholar's Harbor"
-        },
-        {
-          "DataId": 1038578,
-          "Position": [-56.737106, -15.127001, 130.76611],
-          "InteractionType": "Interact"
-        }
-      ]
+      "Position": [-56.737106, -15.127001, 130.76611],
+      "Steps": []
     },
     {
       "Sequence": 4,
-      "TerritoryId": 962,
-      "Steps": [
-        {
-          "DataId": 1038578,
-          "Position": [-0.03130532, 3.2249997, 8.909777],
-          "InteractionType": "Interact"
-        }
-      ]
+      "Position": [-0.03130532, 3.2249997, 8.909777],
+      "Steps": []
     },
     {
       "Sequence": 5,
-      "TerritoryId": 962,
-      "Steps": [
-        {
-          "InteractionType": "AttuneAetheryte",
-          "Aetheryte": "Old Sharlayan"
-        },
-        {
-          "DataId": 1038578,
-          "Position": [66.10567, 5.0999994, -63.37148],
-          "InteractionType": "Interact"
-        }
-      ]
+      "Position": [66.10567, 5.0999994, -63.37148],
+      "Steps": []
     },
     {
       "Sequence": 6,
-      "TerritoryId": 962,
-      "Steps": [
-        {
-          "DataId": 1038578,
-          "Position": [-0.4629783, 41.37599, -142.5033],
-          "InteractionType": "Interact"
-        }
-      ]
+      "Position": [-0.4629783, 41.37599, -142.5033],
+      "Steps": []
     },
     {
       "Sequence": 7,
-      "TerritoryId": 962,
-      "Steps": [
-        {
-          "InteractionType": "AttuneAethernetShard",
-          "AethernetShard": "[Old Sharlayan] The Rostra"
-        },
-        {
-          "DataId": 1038578,
-          "Position": [149.26689, 18.800978, -142.65858],
-          "InteractionType": "Interact"
-        }
-      ]
+      "Position": [149.26689, 18.800978, -142.65858],
+      "Steps": []
     },
     {
       "Sequence": 8,
-      "TerritoryId": 962,
-      "Steps": [
-        {
-          "InteractionType": "AttuneAethernetShard",
-          "AethernetShard": "[Old Sharlayan] The Leveilleur Estate"
-        },
-        {
-          "InteractionType": "AttuneAethernetShard",
-          "AethernetShard": "[Old Sharlayan] Journey's End"
-        },
-        {
-          "DataId": 1038578,
-          "Position": [-82.642426, 1.0594833, 30.052902],
-          "InteractionType": "Interact"
-        }
-      ]
+      "Position": [-82.642426, 1.0594833, 30.052902],
+      "Steps": []
     },
     {
       "Sequence": 255,
-      "TerritoryId": 962,
-      "Steps": [
-        {
-          "InteractionType": "AttuneAethernetShard",
-          "AethernetShard": "[Old Sharlayan] The Baldesion Annex"
-        },
-        {
-          "InteractionType": "AttuneAethernetShard",
-          "AethernetShard": "[Old Sharlayan] The Studium"
-        },
-        {
-          "DataId": 1038586,
-          "Position": [-0.015319824, 1.9073486e-6, -0.77819824],
-          "TerritoryId": 987,
-          "InteractionType": "CompleteQuest"
-        }
-      ]
+      "Steps": []
     }
   ]
 }

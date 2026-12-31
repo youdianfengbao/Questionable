@@ -58,13 +58,13 @@ internal sealed class AutoDutyProvider : PluginOperationProvider, IDisposable
     private readonly IClientState _clientState;
     private readonly ICondition _condition;
     private readonly IDutyState _dutyState;
-    private readonly NavmeshIpc _navmesh;
+    private readonly MappingTheRealmIpc _mappingTheRealm;
     private readonly IDutyState.DutyCompletedDelegate _dutyCompleted;
     private bool _loggedSwitchBackFailure;
 
     public AutoDutyProvider(AutoDutyIpc ipc, Configuration configuration, TerritoryData territoryData,
         ILogger<AutoDutyProvider> logger, AutoDutyState operation, IClientState clientState,
-        ICondition condition, IDutyState dutyState, NavmeshIpc navmesh) : base(operation)
+        ICondition condition, IDutyState dutyState, MappingTheRealmIpc mappingTheRealm) : base(operation)
     {
         _ipc = ipc;
         _configuration = configuration;
@@ -74,7 +74,7 @@ internal sealed class AutoDutyProvider : PluginOperationProvider, IDisposable
         _clientState = clientState;
         _condition = condition;
         _dutyState = dutyState;
-        _navmesh = navmesh;
+        _mappingTheRealm = mappingTheRealm;
         _dutyCompleted = _ =>
         {
             if (_clientState.IsLoggedIn)
@@ -128,7 +128,7 @@ internal sealed class AutoDutyProvider : PluginOperationProvider, IDisposable
     {
         var data = FindContent(cfcId);
         return data != null && IpcInvoke.SafeFunc(() => _ipc.ContentHasPath(data.TerritoryId), false,
-            _logger, "Unable to query AutoDuty for path in territory {TerritoryType}", data.TerritoryId);
+            _logger, string.Create(CultureInfo.InvariantCulture, $"Unable to query AutoDuty for path in territory {data.TerritoryId}"));
     }
 
     private TerritoryData.CfcData? FindContent(uint cfcId) =>
@@ -167,11 +167,7 @@ internal sealed class AutoDutyProvider : PluginOperationProvider, IDisposable
 
         try
         {
-            ApplySetting("Meta.Unsynced", (dutyMode == Duty.Mode.Regular).ToString());
-            ApplySetting("Meta.DutyModeEnum", dutyMode.ToString());
-            ApplySetting("DutyConfig.AutoExitDuty", "True");
-            ApplySetting("DutyConfig.LootTreasure", loot.ToString());
-            ApplySetting("DutyConfig.LootBossTreasureOnly", "False");
+            ApplySettings(dutyMode, loot);
             if (_ipc.GetStopped() != true)
             {
                 Operation.RequireConfirmation(_LE("AutoDuty started something else during setup; check it before restarting"));
@@ -236,16 +232,29 @@ internal sealed class AutoDutyProvider : PluginOperationProvider, IDisposable
         try
         {
             var state = GameState();
-            if (_navmesh.GetPathRunning() is not { } running ||
-                _navmesh.GetPathfindInProgress() is not { } pathfinding ||
-                _navmesh.GetSimpleMoveInProgress() is not { } simpleMove)
+            if (_mappingTheRealm.GetPathing() is not { } pathing ||
+                _mappingTheRealm.GetMoving() is not { } moving ||
+                _mappingTheRealm.GetPathfinding() is not { } pathfinding)
                 return default;
-            return state with { Idle = state.Idle && !running && !pathfinding && !simpleMove };
+            return state with { Idle = state.Idle && !pathing && !moving && !pathfinding };
         }
         catch (Exception)
         {
             return default;
         }
+    }
+
+    internal void ApplySettings(Duty.Mode dutyMode, bool loot)
+    {
+        ApplySetting("Meta.Unsynced", (dutyMode == Duty.Mode.Regular).ToString());
+        // First, as AutoDuty reads back the playlist's duty mode while it's on Playlist.
+        ApplySetting("Meta.AutoDutyModeEnum", "Looping");
+        ApplySetting("Meta.DutyModeEnum", dutyMode.ToString());
+        ApplySetting("DutyConfig.AutoExitDuty", "True");
+        // The Hall of the Novice never reports that it's complete.
+        ApplySetting("DutyConfig.OnlyExitWhenDutyDone", (dutyMode != Duty.Mode.NoviceHall).ToString());
+        ApplySetting("DutyConfig.LootTreasure", loot.ToString());
+        ApplySetting("DutyConfig.LootBossTreasureOnly", "False");
     }
 
     // Every write saves the profile to disk, and an unknown key reads back empty.
@@ -424,12 +433,12 @@ internal sealed class AutoDutyState(TimeProvider? timeProvider = null)
     private LocalText _text = new("", "");
 
     // A cleared or newer Message means _text belongs to an earlier status.
-    public LocalText Text => _text.Shown == Message ? _text : new(Message, Message);
+    public LocalText Text => string.Equals(_text.Shown, Message, StringComparison.Ordinal) ? _text : new(Message, Message);
 
     private void SetStatus(ExternalOperationStatus status, LocalText message)
     {
         // Repeating a status would reset the idle streak.
-        if (Id is { } id && (Status != status || Message != message.Shown))
+        if (Id is { } id && (Status != status || !string.Equals(Message, message.Shown, StringComparison.Ordinal)))
         {
             _text = message;
             ObserveStatus(id, status, message.Shown);

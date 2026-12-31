@@ -14,8 +14,6 @@ internal sealed class GeneralConfigComponent : ConfigComponent
     private readonly string[] _grandCompanyNames =
         [_L("Auto"), _L("Maelstrom"), _L("Twin Adder"), _L("Immortal Flames")];
 
-    private readonly QuestRegistry _questRegistry;
-    private readonly TerritoryData _territoryData;
     private readonly PathDataUpdater _pathDataUpdater;
     private readonly IDataManager _dataManager;
     private readonly ItemBlacklistSelector _itemBlacklistSelector;
@@ -39,8 +37,6 @@ internal sealed class GeneralConfigComponent : ConfigComponent
         Configuration configuration,
         IDataManager dataManager,
         ClassJobUtils classJobUtils,
-        QuestRegistry questRegistry,
-        TerritoryData territoryData,
         PathDataUpdater pathDataUpdater,
         PluginConfigComponent plugins,
         AutoRetainerIpc autoRetainer,
@@ -49,8 +45,6 @@ internal sealed class GeneralConfigComponent : ConfigComponent
     {
         _plugins = plugins;
         _autoRetainer = autoRetainer;
-        _questRegistry = questRegistry;
-        _territoryData = territoryData;
         _pathDataUpdater = pathDataUpdater;
         _dataManager = dataManager;
         _itemBlacklistSelector = new(dataManager);
@@ -141,8 +135,9 @@ internal sealed class GeneralConfigComponent : ConfigComponent
     {
         using var _ = ImRaii.TextWrapPos(ImGui.GetWindowContentRegionMax().X);
         DrawQuesting();
+        DrawStoryQuests();
+        DrawExtraQuests();
         DrawRecovery();
-        DrawOptionalQuests();
     }
 
     public void DrawRewardsPage()
@@ -188,18 +183,18 @@ internal sealed class GeneralConfigComponent : ConfigComponent
 
     private void DrawPreferences()
     {
-        using Widgets.CardScope card = QstWidgets.TitledCard(_L("Preferences"));
+        using IDisposable section = QstWidgets.Section(_L("Preferences"));
         Vector2 size = ControlSize;
         Dictionary<string, string> languages = new(StringComparer.Ordinal){
             { "en",    _L("English") },
             { "ja-jp", _L("Japanese") },
             { "zh-cn", _L("Chinese (Simplified)") },
             { "zh-tw", _L("Chinese (Traditional)") },
-            { "ko",    _L("Korean") }
+            { "ko",    _L("Korean") },
         };
         string language = Configuration.General.Language;
         // Dalamud only loads Korean / Chinese glyphs when Dalamud itself uses that language; without them the window is boxes.
-        string[] codes = languages.Keys.Where(x => x == language || CanDraw(LanguageSamples.Value.GetValueOrDefault(x, ""))).ToArray();
+        string[] codes = languages.Keys.Where(x => string.Equals(x, language, StringComparison.Ordinal) || CanDraw(LanguageSamples.Value.GetValueOrDefault(x, ""))).ToArray();
         string[] names = codes.Select(x => CanDraw(languages[x]) ? languages[x] : EnglishNames[x]).ToArray();
         Widgets.SettingRow(_L("Language"), size, () =>
         {
@@ -231,10 +226,12 @@ internal sealed class GeneralConfigComponent : ConfigComponent
         _plugins.DrawCombatPicker();
 
         (Job[] combatJobIds, string[] combatJobNames) = _combatJobs.Value;
-        DrawComboOption(_L("Preferred combat job"), combatJobIds, combatJobNames,
-            () => Configuration.General.CombatJob,
-            v => Configuration.General.CombatJob = v,
-            _L("The job Questionable switches to when a quest needs a combat job and you're on another one, such as after a crafting or gathering quest, some A Realm Reborn side quests and allied society quests. Jobs without a gearset are skipped, so with only one levelled job it just uses that one."));
+        DrawComboOption(_L("Preferred combat job"),
+            [(combatJobIds[0], false), (combatJobIds[0], true), .. combatJobIds[1..].Select(x => (x, false))],
+            [combatJobNames[0], _L("Lowest level that can take the quest"), .. combatJobNames[1..]],
+            () => (Configuration.General.CombatJob, Configuration.General.LowestCombatJob),
+            v => (Configuration.General.CombatJob, Configuration.General.LowestCombatJob) = v,
+            _L("The job Questionable switches to when a quest needs a combat job and you're on another one, such as after a crafting or gathering quest, some A Realm Reborn side quests and allied society quests. Jobs without a gearset are skipped, so with only one levelled job it just uses that one. 'Lowest level' picks your lowest combat job that can take the quest; a combat job you're already on stays while it can take the quest too."));
 
         DrawComboOption(_L("Arcanist job line"), [Job.SMN, Job.SCH], [_L("Summoner"), _L("Scholar")],
             () => Configuration.General.ArcanistJob,
@@ -252,13 +249,14 @@ internal sealed class GeneralConfigComponent : ConfigComponent
             v => Configuration.General.GatheringJob = v);
 
         DrawComboOption(_L("Allied society combat job"),
-            [(Job.ADV, false), (Job.ADV, true), .. combatJobIds[1..].Select(x => (x, false))],
-            [_L("Same as preferred combat job"), _L("Lowest level that can take the quest"), .. combatJobNames[1..]],
-            () => (Configuration.General.SocietyCombatJob, Configuration.General.SocietyLowestJob),
-            v => (Configuration.General.SocietyCombatJob, Configuration.General.SocietyLowestJob) = v,
-            _L("Battle society quests switch to this job. 'Lowest level' picks your lowest combat job that can take the quest, to level alt jobs. The next other quest switches back to your preferred combat job."));
+            [(Job.ADV, false, false), (Job.ADV, true, false), (Job.ADV, true, true), .. combatJobIds[1..].Select(x => (x, false, false))],
+            [_L("Same as preferred combat job"), _L("Lowest level that can take the quest"), _L("Lowest level, damage jobs first"), .. combatJobNames[1..]],
+            () => (Configuration.General.SocietyCombatJob, Configuration.General.SocietyLowestJob, Configuration.General.SocietyDamageFirst),
+            v => (Configuration.General.SocietyCombatJob, Configuration.General.SocietyLowestJob, Configuration.General.SocietyDamageFirst) = v,
+            _L("Battle society quests switch to this job. 'Lowest level' picks your lowest combat job that can take the quest, to level alt jobs. The next other quest switches back to your preferred combat job.") + "\n" +
+            _L("'Damage jobs first' only picks a tank or healer when no damage job can take the quest."));
 
-        DrawSwitch(_L("Namazu: do them as a crafter, not a gatherer"),
+        DrawCheck(_L("Namazu: do them as a crafter, not a gatherer"),
             () => Configuration.Advanced.NamazuPreferCraft,
             value => Configuration.Advanced.NamazuPreferCraft = value,
             _L("Namazu quests can be done as a crafter or a gatherer; this picks which."));
@@ -280,50 +278,41 @@ internal sealed class GeneralConfigComponent : ConfigComponent
                 Configuration.General.ChocoboName = chocoboName;
 
             if (ImGui.IsItemDeactivatedAfterEdit())
-            {
-                if (string.IsNullOrWhiteSpace(Configuration.General.ChocoboName))
-                    Configuration.General.ChocoboName = randomName;
                 Save();
-            }
         }, _L("The name to give your chocobo during the \"My Little Chocobo\" quest.") + "\n" +
            _L("Generates a random name if invalid or left blank."));
     }
 
     private void DrawUi()
     {
-        using Widgets.CardScope card = QstWidgets.TitledCard(_L("UI"));
-        DrawSwitch(_L("Use Dalamud theme"),
-            () => Configuration.General.UseDalamudTheme,
-            value => Theme.UseDalamudTheme = Configuration.General.UseDalamudTheme = value,
-            _L("Shows Questionable in the colors of your own Dalamud theme instead of its grey and coral."));
-
-        bool showEvents = DrawSwitch(_L("Show seasonal events"),
+        using IDisposable section = QstWidgets.Section(_L("UI"));
+        bool showEvents = DrawCheck(_L("Show seasonal events"),
             () => Configuration.General.ShowIncompleteSeasonalEvents,
             value => Configuration.General.ShowIncompleteSeasonalEvents = value);
 
         using (ImRaii.Disabled(!showEvents))
         using (ImRaii.PushIndent())
         {
-            DrawSwitch(_L("Also show finished event quests"),
+            DrawCheck(_L("Also show finished event quests"),
                 () => Configuration.General.ShowCompleteSeasonalEvents,
                 value => Configuration.General.ShowCompleteSeasonalEvents = value);
         }
 
-        DrawSwitch(_L("Hide quest window in all instanced duties"),
+        DrawCheck(_L("Hide quest window in all instanced duties"),
             () => Configuration.General.HideInAllInstances,
             value => Configuration.General.HideInAllInstances = value);
 
-        DrawSwitch(_L("Show remaining tasks"),
+        DrawCheck(_L("Show remaining tasks"),
             () => Configuration.General.ShowRemainingTasks,
             value => Configuration.General.ShowRemainingTasks = value,
             _L("Lists what Questionable is doing now and the next few steps in the quest window."));
 
-        DrawSwitch(_L("Show window on start"),
+        DrawCheck(_L("Show window on start"),
             () => Configuration.Advanced.ShowWindowOnStart,
             value => Configuration.Advanced.ShowWindowOnStart = value,
             _L("When enabled, the quest window opens when the plugin loads."));
 
-        DrawSwitch(_L("Start minimized"),
+        DrawCheck(_L("Start minimized"),
             () => Configuration.Advanced.StartMinimized,
             value => Configuration.Advanced.StartMinimized = value,
             _L("When enabled, the quest window starts minimized."));
@@ -331,7 +320,7 @@ internal sealed class GeneralConfigComponent : ConfigComponent
 
     private void DrawQuesting()
     {
-        using Widgets.CardScope card = QstWidgets.TitledCard(_L("While questing"));
+        using IDisposable section = QstWidgets.Section(_L("While questing"));
         bool textAdvance = DrawSwitch(_L("Set up TextAdvance for questing"),
             () => Configuration.General.ConfigureTextAdvance,
             value => Configuration.General.ConfigureTextAdvance = value,
@@ -341,14 +330,14 @@ internal sealed class GeneralConfigComponent : ConfigComponent
         {
             using (ImRaii.PushIndent())
             {
-                DrawSwitch(_L("Don't skip cutscenes or dialogue"),
+                DrawCheck(_L("Don't skip cutscenes or dialogue"),
                     () => Configuration.General.DontSkipCutscenes,
                     value => Configuration.General.DontSkipCutscenes = value,
                     _L("TextAdvance still accepts and turns in quests, but you watch cutscenes and click through dialogue yourself."));
             }
         }
 
-        DrawSwitch(_L("Keep going when a reward goes over a currency cap"),
+        DrawCheck(_L("Keep going when a reward goes over a currency cap"),
             () => Configuration.General.ConfirmCurrencyOverCap,
             value => Configuration.General.ConfirmCurrencyOverCap = value,
             _L("When a quest reward would take your gil, company seals or tomestones over the cap. Off: Questionable stops so you can spend them. On: it keeps going and the extra is lost."));
@@ -372,11 +361,16 @@ internal sealed class GeneralConfigComponent : ConfigComponent
             () => Configuration.General.ClearTimeManeuvers,
             value => Configuration.General.ClearTimeManeuvers = value,
             _L("Presses the buttons for you when a prompt appears in a duty or quest battle while Questionable runs. Off: you press them yourself."));
+
+        DrawSwitch(_L("Try quests without a path"),
+            () => Configuration.General.TryQuestsWithoutPath,
+            value => Configuration.General.TryQuestsWithoutPath = value,
+            _L("Also does quests nobody has made a path for, when the game's own data says clearly what to do. Nobody has tested these, so stay at your keyboard; the journal marks them with a flask. Quests with duties, quest battles or items to bring stay out."));
     }
 
     private void DrawBetweenQuests()
     {
-        using Widgets.CardScope card = QstWidgets.TitledCard(_L("Between quests"));
+        using IDisposable section = QstWidgets.Section(_L("Between quests"));
         DrawSwitch(_L("Collect free job gear"),
             () => Configuration.General.CollectJobGear,
             value => Configuration.General.CollectJobGear = value,
@@ -385,7 +379,7 @@ internal sealed class GeneralConfigComponent : ConfigComponent
         bool repairGear = DrawSwitch(_L("Repair gear"),
             () => Configuration.General.RepairGear,
             value => Configuration.General.RepairGear = value,
-            _L("Between quests, Questionable repairs gear below the set condition: with Dark Matter when one of your crafters can, otherwise at your Grand Company's mender (or your starting city's) for gil."));
+            _L("Between quests, Questionable repairs gear below the set condition: with Dark Matter when one of your crafters can, otherwise at the nearest mender for gil."));
 
         using (ImRaii.Disabled(!repairGear))
         using (ImRaii.PushIndent())
@@ -409,7 +403,7 @@ internal sealed class GeneralConfigComponent : ConfigComponent
     public void DrawRetainersPage()
     {
         using var _ = ImRaii.TextWrapPos(ImGui.GetWindowContentRegionMax().X);
-        using Widgets.CardScope card = QstWidgets.TitledCard(_L("AutoRetainer"));
+        using IDisposable section = QstWidgets.Section(_L("AutoRetainer"));
         using var disabled = ImRaii.Disabled(!_autoRetainer.IsReady());
         Configuration.GeneralConfiguration general = Configuration.General;
 
@@ -433,32 +427,16 @@ internal sealed class GeneralConfigComponent : ConfigComponent
                     value => general.RetainerBell = value);
             }
 
-            DrawSwitch(_L("Retainers"), () => general.SendVentures, value => general.SendVentures = value);
+            DrawCheck(_L("Retainers"), () => general.SendVentures, value => general.SendVentures = value);
             using (ImRaii.Disabled(general.RetainersAtBell))
-                DrawSwitch(_L("Submersibles"), () => general.SendSubmersibles, value => general.SendSubmersibles = value,
+                DrawCheck(_L("Submersibles"), () => general.SendSubmersibles, value => general.SendSubmersibles = value,
                     general.RetainersAtBell ? _L("Submersibles go through AutoRetainer's multi-mode only.") : null);
         }
     }
 
     private void DrawRecovery()
     {
-        using Widgets.CardScope card = QstWidgets.TitledCard(_L("Recovery and reports"));
-        bool retry = DrawSwitch(_L("Retry the current step when stuck"),
-            () => Configuration.General.AutoStepRefreshEnabled,
-            value => Configuration.General.AutoStepRefreshEnabled = value,
-            _L("Retries movement and simple interactions (talking, attuning, emotes) when nothing has changed for the set time. Combat, cutscenes, dialogue and duties pause the timer."));
-
-        using (ImRaii.Disabled(!retry))
-        using (ImRaii.PushIndent())
-        {
-            DrawNumber(_L("Retry after (seconds)"),
-                () => Configuration.General.AutoStepRefreshDelaySeconds,
-                value => Configuration.General.AutoStepRefreshDelaySeconds = value, 30, 180, 5);
-            DrawNumber(_L("Retries before stopping"),
-                () => Configuration.General.AutoStepRefreshMaxTries,
-                value => Configuration.General.AutoStepRefreshMaxTries = value, 1, 10);
-        }
-
+        using IDisposable section = QstWidgets.Section(_L("Recovery and reports"));
         DrawNumber(_L("Deaths on one step before stopping"),
             () => Configuration.General.DeathLimit,
             value => Configuration.General.DeathLimit = value, 1, 10,
@@ -470,49 +448,65 @@ internal sealed class GeneralConfigComponent : ConfigComponent
             _L("After each quest Questionable runs, it sends whether the path worked. If it stopped, also the step, what went wrong, plugin versions and its last ten actions. When a quest errors, it also uploads the troubleshooting zip (Questionable's logs and settings, with your character names removed), kept for 30 days. Never your account or IP address. Reports are kept for 180 days."));
     }
 
-    private void DrawOptionalQuests()
+    private void DrawStoryQuests()
     {
-        using (QstWidgets.TitledCard(_L("Optional quests")))
+        using IDisposable section = QstWidgets.Section(_L("Needed for the main story"));
+        DrawPickUp(_L("Pick up ARR hard mode primal quests"),
+            () => Configuration.Advanced.SkipARealmRebornHardModePrimals,
+            value => Configuration.Advanced.SkipARealmRebornHardModePrimals = value,
+            _L("Hard mode Ifrit/Garuda/Titan are required for the Patch 2.5 quest 'Good Intentions' and to start Heavensward."));
+
+        DrawPickUp(_L("Pick up Crystal Tower quests"),
+            () => Configuration.Advanced.SkipCrystalTowerRaids,
+            value => Configuration.Advanced.SkipCrystalTowerRaids = value,
+            _L("Crystal Tower raids are required for the Patch 2.55 quest 'A Time to Every Purpose' and to start Heavensward."));
+
+        if (Configuration.Advanced.SkipARealmRebornHardModePrimals || Configuration.Advanced.SkipCrystalTowerRaids)
         {
-            DrawPickUp(_L("Pick up aether currents and aether current quests"),
-                () => Configuration.Advanced.SkipAetherCurrents,
-                value => Configuration.Advanced.SkipAetherCurrents = value,
-                _L("When off, you pick up aether currents yourself, or later with an aether current preset in Priority Quests."));
-
-            DrawPickUp(_L("Pick up class/job/role quests"),
-                () => Configuration.Advanced.SkipClassJobQuests,
-                value => Configuration.Advanced.SkipClassJobQuests = value,
-                _L("ARR, Heavensward and Stormblood (level 70) skills come from these quests. Not recommended if you queue with the Duty Finder or Party Finder."));
-
-            DrawPickUp(_L("Pick up ARR hard mode primal quests"),
-                () => Configuration.Advanced.SkipARealmRebornHardModePrimals,
-                value => Configuration.Advanced.SkipARealmRebornHardModePrimals = value,
-                _L("Hard mode Ifrit/Garuda/Titan are required for the Patch 2.5 quest 'Good Intentions' and to start Heavensward."));
-
-            DrawPickUp(_L("Pick up Crystal Tower quests"),
-                () => Configuration.Advanced.SkipCrystalTowerRaids,
-                value => Configuration.Advanced.SkipCrystalTowerRaids = value,
-                _L("Crystal Tower raids are required for the Patch 2.55 quest 'A Time to Every Purpose' and to start Heavensward."));
-
-            DrawPickUp(_L("Pick up \"My Feisty Little Chocobo\""),
-                () => Configuration.Advanced.SkipFeistyLittleChocobo,
-                value => Configuration.Advanced.SkipFeistyLittleChocobo = value,
-                _L("'My Feisty Little Chocobo' lets your chocobo companion fight with you in the field. When on, it is done automatically after 'My Little Chocobo'."));
-
-            IEnumerable<string> duties = _questRegistry.LowPriorityCfcQuests
-                .Select(x => _territoryData.TryGetCfc(x.CfcId, out TerritoryData.CfcData? cfc) ? cfc.Name : null)
-                .OfType<string>();
-            DrawSwitch(_L("Don't wait on optional dungeons and raids"),
-                () => Configuration.General.SkipLowPriorityDuties,
-                value => Configuration.General.SkipLowPriorityDuties = value,
-                _L("Some optional quests (aether currents, ARR alliance raids) end in a duty. When on, Questionable moves on to other quests instead of waiting for you to run it.") +
-                "\n\n" + _L("This affects the following dungeons and raids:") + "\n- " + string.Join("\n- ", duties));
+            using (ImRaii.PushColor(ImGuiCol.Text, QstTheme.Amber))
+                ImGui.TextWrapped(_L("With one of these off, you have to do those quests yourself before Heavensward."));
         }
+    }
+
+    private void DrawExtraQuests()
+    {
+        using IDisposable section = QstWidgets.Section(_L("Extras along the way"));
+        DrawPickUp(_L("Pick up aether currents and aether current quests"),
+            () => Configuration.Advanced.SkipAetherCurrents,
+            value => Configuration.Advanced.SkipAetherCurrents = value,
+            _L("When off, you pick up aether currents yourself, or later with an aether current preset in Priority Quests."));
+
+        DrawPickUp(_L("Pick up class and job quests"),
+            () => Configuration.Advanced.SkipClassJobQuests,
+            value =>
+            {
+                Configuration.Advanced.SkipRoleQuests ??= Configuration.Advanced.SkipClassJobQuests;
+                Configuration.Advanced.SkipClassJobQuests = value;
+            },
+            _L("Turning this off isn't recommended if you queue with the Duty Finder or Party Finder: ARR, Heavensward and Stormblood (level 70) skills come from these quests."));
+
+        DrawPickUp(_L("Pick up role quests"),
+            () => Configuration.Advanced.SkipRoleQuests ?? Configuration.Advanced.SkipClassJobQuests,
+            value => Configuration.Advanced.SkipRoleQuests = value,
+            _L("The Shadowbringers role quests for your current job, until you finish one role's story."));
+
+        DrawPickUp(_L("Pick up \"My Feisty Little Chocobo\""),
+            () => Configuration.Advanced.SkipFeistyLittleChocobo,
+            value => Configuration.Advanced.SkipFeistyLittleChocobo = value,
+            _L("'My Feisty Little Chocobo' lets your chocobo companion fight with you in the field. When on, it is done automatically after 'My Little Chocobo'."));
+
+        DrawCheck(_L("Pick up basic unlocks"),
+            () => Configuration.Advanced.BasicUnlocks,
+            value => Configuration.Advanced.BasicUnlocks = value,
+            _L("Four short quests at level 15-19: 'Color Your World' (dyes), 'If I Had a Glamour' (glamour), 'Rising to the Challenge' (challenge log) and 'Marvelously Mutable Materia' (materia)."));
+
+        using (ImRaii.PushColor(ImGuiCol.Text, QstTheme.TextMuted))
+            ImGui.TextWrapped(_L("Custom deliveries, delivery moogles, levequests, job unlocks and more are presets in Priority Quests."));
     }
 
     private void DrawRewardRules()
     {
-        using Widgets.CardScope card = QstWidgets.TitledCard(_L("Quest reward choice"));
+        using IDisposable section = QstWidgets.Section(_L("Quest reward choice"));
         using (ImRaii.PushColor(ImGuiCol.Text, QstTheme.TextMuted))
             ImGui.TextWrapped(_L("The first ticked rule that matches picks the reward; otherwise the highest vendor value. Needs \"Set up TextAdvance for questing\" on the Questing page."));
 
@@ -537,17 +531,7 @@ internal sealed class GeneralConfigComponent : ConfigComponent
 
             ImGui.SameLine();
             bool enabled = !Configuration.General.RewardRulesOff.Contains(rule);
-            bool changed = ImGui.Checkbox("##Enabled", ref enabled);
-            ImGui.SameLine();
-            ImGui.AlignTextToFramePadding();
-            ImGui.TextUnformatted(RewardRuleLabel(rule));
-            if (ImGui.IsItemClicked())
-            {
-                enabled = !enabled;
-                changed = true;
-            }
-
-            if (changed)
+            if (Widgets.CheckRow(RewardRuleLabel(rule), ref enabled))
             {
                 if (enabled)
                     Configuration.General.RewardRulesOff.Remove(rule);
@@ -576,11 +560,11 @@ internal sealed class GeneralConfigComponent : ConfigComponent
 
     // The settings store "skip".
     private void DrawPickUp(string label, Func<bool> getSkip, Action<bool> setSkip, string help) =>
-        DrawSwitch(label, () => !getSkip(), value => setSkip(!value), help);
+        DrawCheck(label, () => !getSkip(), value => setSkip(!value), help);
 
     private void DrawRewardRedemption()
     {
-        using (QstWidgets.TitledCard(_L("Reward item redemption")))
+        using (QstWidgets.Section(_L("Reward item redemption")))
         {
             bool autoRedeemRewardItems = DrawSwitch(_L("Automatically open redeemable items (coffers, minions, emotes, etc.)"),
                 () => Configuration.Advanced.AutoRedeemRewardItems,
@@ -647,14 +631,14 @@ internal sealed class GeneralConfigComponent : ConfigComponent
 
     private void DrawUpdates()
     {
-        using (QstWidgets.TitledCard(_L("Updates")))
+        using (QstWidgets.Section(_L("Updates")))
         {
             DrawSwitch(_L("Automatically download quest/gathering path updates"),
                 () => Configuration.PathData.AutoUpdate,
                 value => Configuration.PathData.AutoUpdate = value,
                 _L("Downloads newer quest/gathering paths without needing a full plugin update."));
 
-            DrawSwitch(_L("Show community quest results"),
+            DrawCheck(_L("Show community quest results"),
                 () => Configuration.Reports.ShowCounts,
                 value => Configuration.Reports.ShowCounts = value,
                 _L("Shows how often each quest's path worked for others in the last 30 days: green works, orange needs more reports, red has problems, grey has no data. Sends nothing about you."));
@@ -686,7 +670,7 @@ internal sealed class GeneralConfigComponent : ConfigComponent
         if (!_pluginInterface.InstalledPlugins.Any(x => x is { InternalName: "DailyRoutines", IsLoaded: true }))
             return;
 
-        using (QstWidgets.TitledCard(_L("DailyRoutines 兼容性")))
+        using (QstWidgets.Section(_L("DailyRoutines 兼容性")))
         {
             DrawSwitch("插件工作时临时禁用 Daily Routines 中的冲突模块",
                 () => Configuration.General.ConfigureDailyRoutines,

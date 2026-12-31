@@ -1,7 +1,6 @@
 using System.Numerics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using System.Text.Json;
 using Dalamud.Plugin.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
@@ -24,15 +23,14 @@ public sealed class DailiesSafetyTests
     private readonly QuestFunctions _functions;
 
     public DailiesSafetyTests() => _functions = new(_catalog, _state, new AlliedSocietyData(),
-        new Configuration(), Substitute.For<IChatGui>());
+        new Configuration());
 
     private Quest Load(ushort id, EAlliedSociety society, bool repeatable = false)
     {
-        string resource = typeof(EmbeddedQuest).Assembly.GetManifestResourceNames()
-            .Single(x => x.StartsWith("QuestPaths/", StringComparison.Ordinal) &&
+        string? resource = typeof(EmbeddedQuest).Assembly.GetManifestResourceNames()
+            .SingleOrDefault(x => x.StartsWith("QuestPaths/", StringComparison.Ordinal) &&
                 x.Contains($"/{id}_", StringComparison.Ordinal) && x.EndsWith(".json", StringComparison.Ordinal));
-        using Stream stream = new EmbeddedQuest(resource).OpenStream();
-        QuestRoot root = JsonSerializer.Deserialize<QuestRoot>(stream)!;
+        QuestRoot root = resource != null ? new EmbeddedQuest(resource).ReadFilled() : EmbeddedQuest.ReadListed(id);
         Quest quest = _catalog.Add(TestQuestInfo.Create(id).With(nameof(QuestInfo.AlliedSociety), society)
                 .With(nameof(QuestInfo.IsRepeatable), repeatable),
             [.. root.QuestSequence]);
@@ -206,7 +204,8 @@ public sealed class DailiesSafetyTests
     [InlineData(false, true)]
     [InlineData(true, false)]
     public void SnipeDaily_NeedsAutoSnipe(bool autoSnipe, bool needsPlayer) =>
-        Assert.Equal(needsPlayer, QuestFunctions.NeedsPlayer(Load(2991, EAlliedSociety.Kojin, repeatable: true), autoSnipe));
+        Assert.Equal(needsPlayer, QuestFunctions.NeedsPlayer(_catalog.Add(TestQuestInfo.Create(2991).With(nameof(QuestInfo.IsRepeatable), true),
+            [QuestTestData.Seq(1, new QuestStep { InteractionType = EInteractionType.Snipe })]), autoSnipe));
 
     [Theory]
     [InlineData(true, false, true, true)]
@@ -324,7 +323,7 @@ public sealed class DailiesSafetyTests
         });
         catalog.GetLockedClassQuests(default).ReturnsForAnyArgs(new HashSet<ElementId>());
         var functions = new QuestFunctions(catalog, _state, new AlliedSocietyData(),
-            new Configuration(), Substitute.For<IChatGui>());
+            new Configuration());
         _state.Complete.Add(id.Value);
         _state.AvailableAlliedSocietyQuests[EAlliedSociety.Ixal] = [id];
 

@@ -9,7 +9,7 @@ internal sealed class TomestoneShopData(IDataManager dataManager)
 
     private readonly Lazy<HashSet<uint>> _tomestoneRows = new(() =>
     [
-        .. dataManager.GetExcelSheet<TomestonesItem>().Select(x => x.Tomestones.RowId).Where(x => x != 0)
+        .. dataManager.GetExcelSheet<TomestonesItem>().Select(x => x.Tomestones.RowId).Where(x => x != 0),
     ]);
 
     private readonly Lazy<IReadOnlyList<uint>> _items = new(() =>
@@ -20,21 +20,28 @@ internal sealed class TomestoneShopData(IDataManager dataManager)
             .Where(entry => entry.ItemCosts.Any(x => x.ItemCost.RowId != 0))
             .SelectMany(entry => entry.ReceiveItems.Select(x => x.Item.RowId))
             .Where(x => x != 0)
-            .Distinct()
+            .Distinct(),
     ]);
 
     public IReadOnlyList<uint> Items => _items.Value;
 
-    public bool IsSoldForTomestones(uint shopId, uint itemId)
+    public bool IsSoldForTomestones(uint shopId, uint itemId) => GetPrice(shopId, itemId) != null;
+
+    public TomestonePrice? GetPrice(uint shopId, uint itemId)
     {
         if (dataManager.GetExcelSheet<SpecialShop>().GetRowOrDefault(shopId) is not { } shop)
-            return false;
+            return null;
 
-        return shop.Item.Any(entry =>
-            entry.ReceiveItems.Any(x => x.Item.RowId == itemId) &&
-            entry.ItemCosts.Any(x => IsTomestoneCost(x.ItemCost.RowId, shop.UseCurrencyType, _tomestoneRows.Value)));
+        foreach (var entry in shop.Item.Where(entry => entry.ReceiveItems.Any(x => x.Item.RowId == itemId)))
+            foreach (var cost in entry.ItemCosts)
+                if (IsTomestoneCost(cost.ItemCost.RowId, shop.UseCurrencyType, _tomestoneRows.Value))
+                    return new(dataManager.GetExcelSheet<TomestonesItem>()
+                        .First(x => x.Tomestones.RowId == cost.ItemCost.RowId).Item.RowId, cost.CurrencyCost);
+        return null;
     }
 
     internal static bool IsTomestoneCost(uint costId, int shopType, IReadOnlySet<uint> tomestoneRows) =>
         shopType == TomestoneShopType && tomestoneRows.Contains(costId);
 }
+
+internal readonly record struct TomestonePrice(uint ItemId, uint Amount);

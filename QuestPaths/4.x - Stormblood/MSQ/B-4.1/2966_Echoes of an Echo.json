@@ -9,113 +9,24 @@
     },
     {
       "Sequence": 1,
-      "TerritoryId": 621,
-      "Steps": [
-        {
-          "DataId": 1024113,
-          "Position": [754.26855, 70, 424.70435],
-          "InteractionType": "Interact",
-          "DialogueChoices": [
-            {
-              "Type": "YesNo",
-              "Prompt": "TEXT_STMBDB105_02966_Q1_000_000",
-              "Yes": true
-            }
-          ]
-        }
-      ]
+      "Steps": []
     },
     {
       "Sequence": 2,
-      "TerritoryId": 738,
-      "Steps": [
-        {
-          "DataId": 1024114,
-          "Position": [5.2338257, 0.054396715, -3.3417358],
-          "InteractionType": "Interact"
-        }
-      ]
+      "Steps": []
     },
     {
       "Sequence": 3,
-      "TerritoryId": 738,
-      "Steps": [
-        {
-          "Position": [-2.9216702, -2.0000002, -34.863174],
-          "InteractionType": "Jump",
-          "JumpDestination": {
-            "Position": [-2.9769177, -1.3092512, -36.29651],
-            "DelaySeconds": 0.1
-          },
-          "Comment": "From the 1.x path (jump); MappingTheRealm can't jump",
-          "SkipConditions": {
-            "StepIf": {
-              "NewMappingTheRealm": true
-            }
-          }
-        },
-        {
-          "Position": [-2.9769177, -1.3092512, -36.29651],
-          "InteractionType": "Jump",
-          "JumpDestination": {
-            "Position": [-2.8188858, 0.16235979, -38.626305],
-            "DelaySeconds": 0.1
-          },
-          "Comment": "From the 1.x path (jump); MappingTheRealm can't jump",
-          "SkipConditions": {
-            "StepIf": {
-              "NewMappingTheRealm": true
-            }
-          }
-        },
-        {
-          "DataId": 2009058,
-          "Position": [-2.8188858, 0.16235979, -38.626305],
-          "InteractionType": "Interact",
-          "DelaySecondsAtStart": 3,
-          "$": "QW: 0 0 0 0 0 0 -> QW: 16 16 0 0 0 128"
-        },
-        {
-          "Position": [-2.8188858, 0.16235979, -38.626305],
-          "InteractionType": "Jump",
-          "JumpDestination": {
-            "Position": [-0.01923807, -2.0000002, -35.31207]
-          },
-          "Comment": "From the 1.x path (straight walk); MappingTheRealm can't leave the navmesh",
-          "SkipConditions": {
-            "StepIf": {
-              "NewMappingTheRealm": true
-            }
-          }
-        },
-        {
-          "DataId": 1024118,
-          "Position": [24.612793, -0.3670061, 5.0201416],
-          "InteractionType": "Interact"
-        }
-      ]
+      "DelaySecondsAtStart": 3,
+      "Steps": []
     },
     {
       "Sequence": 4,
-      "TerritoryId": 738,
-      "Steps": [
-        {
-          "DataId": 1024114,
-          "Position": [5.2338257, 0.054396715, -3.3417358],
-          "InteractionType": "Interact"
-        }
-      ]
+      "Steps": []
     },
     {
       "Sequence": 255,
-      "TerritoryId": 621,
-      "Steps": [
-        {
-          "DataId": 1024119,
-          "Position": [758.6632, 70, 446.31104],
-          "InteractionType": "CompleteQuest"
-        }
-      ]
+      "Steps": []
     }
   ]
 }

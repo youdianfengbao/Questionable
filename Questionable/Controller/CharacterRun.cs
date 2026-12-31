@@ -36,7 +36,6 @@ internal sealed class CharacterRun : IDisposable
     private readonly QuestController _questController;
     private readonly QuestStarter _questStarter;
     private readonly ConfigShare _configShare;
-    private readonly ICommandManager _commandManager;
     private readonly QuestStopPolicy _stopPolicy;
     private readonly IClientState _clientState;
     private readonly IObjectTable _objectTable;
@@ -58,7 +57,7 @@ internal sealed class CharacterRun : IDisposable
 
     public CharacterRun(Configuration configuration, AutoRetainerIpc autoRetainer, LifestreamIpc lifestream,
         NotificationMasterIpc notifications, QuestController questController, QuestStarter questStarter,
-        ConfigShare configShare, AetheryteFunctions aetheryteFunctions, ICommandManager commandManager, QuestStopPolicy stopPolicy, IClientState clientState, IObjectTable objectTable, ICondition condition,
+        ConfigShare configShare, AetheryteFunctions aetheryteFunctions, QuestStopPolicy stopPolicy, IClientState clientState, IObjectTable objectTable, ICondition condition,
         IFramework framework, IChatGui chatGui, ILogger<CharacterRun> logger, IQuestGameState gameState,
         IDalamudPluginInterface pluginInterface)
     {
@@ -72,7 +71,6 @@ internal sealed class CharacterRun : IDisposable
         _questStarter = questStarter;
         _configShare = configShare;
         _aetheryteFunctions = aetheryteFunctions;
-        _commandManager = commandManager;
         _stopPolicy = stopPolicy;
         _clientState = clientState;
         _objectTable = objectTable;
@@ -91,6 +89,13 @@ internal sealed class CharacterRun : IDisposable
 
     public bool CanStart => !IsActive && !_questController.IsRunning &&
                             _questController.AutomationType == EAutomationType.Manual;
+
+    public bool HasLifestream => _lifestream.IsLoaded();
+
+    public bool CanLogIn => CanStart && _lifestream.IsReady() && !_autoRetainer.IsMultiModeOn &&
+                            (_clientState.IsLoggedIn
+                                ? IsPlayerReady() && !_condition[ConditionFlag.InCombat] && !_condition[ConditionFlag.BoundByDuty]
+                                : _lifestream.IsAtTitleScreen);
 
     public string? Status
     {
@@ -135,9 +140,8 @@ internal sealed class CharacterRun : IDisposable
     internal static bool SameQuests(IEnumerable<ushort> before, IEnumerable<ushort> now) =>
         before.ToHashSet().SetEquals(now);
 
-    internal static EResult GetResult(string stopKind, string reason, bool setAside) =>
-        stopKind != QuestController.FinishedReason ? EResult.Problem
-        : reason == QuestController.GroupDutyReason || (setAside && reason == QuestController.NoQuestReason) ? EResult.Duty
+    internal static EResult GetResult(string stopKind, string reason, bool setAside) => !string.Equals(stopKind, QuestController.FinishedReason, StringComparison.Ordinal) ? EResult.Problem
+        : string.Equals(reason, QuestController.GroupDutyReason, StringComparison.Ordinal) || (setAside && string.Equals(reason, QuestController.NoQuestReason, StringComparison.Ordinal)) ? EResult.Duty
         : reason is QuestController.NoQuestReason or QuestController.LevelTooHighReason ? EResult.NothingLeft
         : EResult.Condition;
 
@@ -182,6 +186,12 @@ internal sealed class CharacterRun : IDisposable
         }
         else
             Leave();
+    }
+
+    public void LogIn(Character character)
+    {
+        if (CanLogIn)
+            _lifestream.ChangeCharacter(character.Name, character.World);
     }
 
     public void Cancel()
@@ -240,7 +250,7 @@ internal sealed class CharacterRun : IDisposable
                     return;
                 }
 
-                if (_clientState.IsLoggedIn && !IsPlayerReady())
+                if (_clientState.IsLoggedIn && (!IsPlayerReady() || _condition[ConditionFlag.InCombat]))
                     return;
 
                 if (_lifestream.ChangeCharacter(target.Name, target.World))
@@ -352,7 +362,7 @@ internal sealed class CharacterRun : IDisposable
                 return true;
 
             case EShareTrip.HomeWorld:
-                _commandManager.ProcessCommand("/li");
+                _lifestream.GoHome();
                 break;
 
             default:
@@ -367,14 +377,14 @@ internal sealed class CharacterRun : IDisposable
         return false;
     }
 
+    private bool IsQuesting() => State == EState.Questing;
+
     private void BeginQuesting()
     {
         // Set first: Start can stop and move on before it returns.
         State = EState.Questing;
         _questStarter.Start("Character list");
-#pragma warning disable CA1508 // Start's callbacks can change State.
-        if (State == EState.Questing && _questController.AutomationType == EAutomationType.Manual)
-#pragma warning restore CA1508
+        if (IsQuesting() && _questController.AutomationType == EAutomationType.Manual)
             Fail(_LF("Character list stopped: questing would not start on {0}.", _queue[_index].Name));
     }
 

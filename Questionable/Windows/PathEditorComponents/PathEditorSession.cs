@@ -35,14 +35,7 @@ internal sealed class PathEditorSession(QuestRegistry questRegistry, QuestData q
     {
         RevertJson();
         QuestId = questId;
-        try
-        {
-            Info = questData.GetQuestInfo(questId) as QuestInfo;
-        }
-        catch (Exception)
-        {
-            Info = null;
-        }
+        Info = questData.TryGetQuestInfo(questId, out IQuestInfo? info) ? info as QuestInfo : null;
 
         Source = null;
         if (questRegistry.TryGetQuest(questId, out Quest? quest))
@@ -73,6 +66,13 @@ internal sealed class PathEditorSession(QuestRegistry questRegistry, QuestData q
         (SelectedSequenceIndex, SelectedStepIndex) = (sequence, step);
         if (SelectedStep == null)
             (SelectedSequenceIndex, SelectedStepIndex) = (0, 0);
+    }
+
+    // Loading takes seconds; edits made meanwhile have to stay.
+    public void Refresh()
+    {
+        if (!Dirty && !HasPendingJson)
+            Reload();
     }
 
     public void EditJson(QuestStep step, string json)
@@ -124,7 +124,7 @@ internal sealed class PathEditorSession(QuestRegistry questRegistry, QuestData q
         JsonTypeInfo stepInfo = JsonOptions.Default.GetTypeInfo(typeof(QuestStep));
         errors.AddRange(stepObject
             .Select(x => x.Key)
-            .Where(key => key != "$" && stepInfo.Properties.All(x => x.Name != key))
+            .Where(key => !string.Equals(key, "$", StringComparison.Ordinal) && stepInfo.Properties.All(x => !string.Equals(x.Name, key, StringComparison.Ordinal)))
             .Select(key => _LF("Unknown property '{0}'.", key)));
         errors.AddRange(schemaCheck(node));
         if (errors.Count > 0)

@@ -4,65 +4,16 @@
   "QuestSequence": [
     {
       "Sequence": 0,
-      "TerritoryId": 920,
-      "Steps": [
-        {
-          "InteractionType": "Instruction",
-          "Comment": "Enter the Bozjan Southern Front, then start Questionable again",
-          "SkipConditions": {
-            "StepIf": {
-              "InTerritory": [920]
-            }
-          }
-        },
-        {
-          "DataId": 1034006,
-          "Position": [-182.727, 5, 813.229],
-          "InteractionType": "AcceptQuest"
-        }
-      ]
+      "Steps": []
     },
     {
       "Sequence": 1,
-      "TerritoryId": 920,
-      "Steps": [
-        {
-          "InteractionType": "Instruction",
-          "Comment": "Enter the Bozjan Southern Front, then start Questionable again",
-          "SkipConditions": {
-            "StepIf": {
-              "InTerritory": [920]
-            }
-          }
-        },
-        {
-          "Position": [12.0299, 1.60842, 663.292],
-          "InteractionType": "Combat",
-          "EnemySpawnType": "OverworldEnemies",
-          "KillEnemyDataIds": [11799, 11801],
-          "Comment": "4th Legion slashers and nimrods"
-        }
-      ]
+      "Position": [12.0299, 19.7, 663.292],
+      "Steps": []
     },
     {
       "Sequence": 255,
-      "TerritoryId": 920,
-      "Steps": [
-        {
-          "InteractionType": "Instruction",
-          "Comment": "Enter the Bozjan Southern Front, then start Questionable again",
-          "SkipConditions": {
-            "StepIf": {
-              "InTerritory": [920]
-            }
-          }
-        },
-        {
-          "DataId": 1034006,
-          "Position": [-182.727, 5, 813.229],
-          "InteractionType": "CompleteQuest"
-        }
-      ]
+      "Steps": []
     }
   ]
 }

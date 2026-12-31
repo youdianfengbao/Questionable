@@ -16,7 +16,7 @@ internal sealed class QuestScriptAnalysis
         "getNpcTradeItemInfo",
         "GetTodoArgs",
         "GetEventItems",
-        "IsEventItemUsable"
+        "IsEventItemUsable",
     ];
 
     private static readonly string[] TradeFunctions = ["GetNpcTradeItems", "getNpcTradeItemInfo"];
@@ -157,7 +157,7 @@ internal sealed class QuestScriptAnalysis
         return hint;
     }
 
-    private static IEnumerable<LuaProto> EnumerateNamedFunctions(LuaProto root)
+    internal static IEnumerable<LuaProto> EnumerateNamedFunctions(LuaProto root)
     {
         Queue<LuaProto> queue = new();
         queue.Enqueue(root);
